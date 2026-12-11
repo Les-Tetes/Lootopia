@@ -12,6 +12,8 @@ Prototype de Lootopia, plateforme de chasses au trésor géolocalisées (PWA + A
 
 Node.js >= 24.15 (voir `.nvmrc`).
 
+Le besoin est décrit dans le cahier des charges : [docs/cahier-des-charges.md](docs/cahier-des-charges.md) (version 5). C'est la référence pour les règles de gestion (RG-xx, § 5), les cas d'usage (CUx.y, § 6), le modèle de données (§ 7), l'architecture et les routes de l'API (§ 8). Les tickets y renvoient par ces numéros : l'agent lit les sections citées avant de coder.
+
 ## Rôle et charge de l'IA
 
 La production du code suit trois temps ; l'agent IA n'intervient qu'à l'étape 2 :
@@ -35,6 +37,11 @@ Une PR jugée non maîtrisée est rejetée et le ticket repris manuellement.
 En dehors du code, l'IA sert aussi à **relire et mettre en forme les documents de rendu** (orthographe, clarté, cohérence, mise en page). Elle ne change pas le fond sans le signaler, et chaque document passe par une **dernière relecture humaine** avant d'être rendu.
 
 ## Normes de développement
+
+### Tickets
+
+Les tickets GitHub suivent le format décrit dans [docs/tickets.md](docs/tickets.md) : titre `P001-<n°> <résumé>`, puis les sections Contexte, Comportement attendu, Données, Tests et doc.
+L'agent s'appuie sur ces sections pour traiter le ticket ; si l'une manque ou est ambiguë, il pose la question plutôt que de supposer.
 
 ### Commits et titres de PR
 
