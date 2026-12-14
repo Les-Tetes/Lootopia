@@ -80,6 +80,21 @@ Le titre de PR est vérifié en CI par `.github/workflows/pr-title.yml` (le chec
 - Un plan de tests est défini avant le développement de chaque fonctionnalité.
 - Tests automatisés : unitaires (Jest, `npm run test`) et bout en bout (Playwright, `npm run test:e2e`).
 
+### Revue d'optimisation de la base de données
+
+Cycle de revue supplémentaire, **seulement si le ticket touche à la base** : schéma Prisma, migration, ou requête ajoutée ou modifiée. Sinon, l'agent ne le fait pas et l'indique dans la PR (« pas de changement BDD »).
+
+Avant de livrer, l'agent relit son propre changement sous cet angle et vérifie :
+
+- **Index** : chaque colonne utilisée pour filtrer, trier ou joindre (clés étrangères comprises) a un index ; aucun index ajouté sans requête qui s'en sert.
+- **Requêtes N+1** : pas de requête dans une boucle ; les relations sont chargées en une fois (`include`, `select` ou requête groupée).
+- **Colonnes lues** : seules les colonnes utiles sont sélectionnées, en particulier jamais les empreintes de mot de passe ou de jeton.
+- **Listes** : toute liste est paginée (cahier § 8.6) et triée sur une colonne indexée.
+- **Transactions** : les écritures qui doivent réussir ou échouer ensemble sont dans une seule transaction, la plus courte possible.
+- **Migrations** : additives pendant le prototype (cahier § 8.9) ; pas de verrou long ni de réécriture de table évitable.
+
+L'agent corrige ce qu'il trouve, puis décrit dans la PR, sous un titre « Revue BDD », ce qu'il a vérifié et ce qu'il a changé. Il n'ajoute pas d'optimisation spéculative (cache, dénormalisation, SQL écrit à la main) sans accord de l'équipe : il la signale dans la PR.
+
 ### Versionnement
 
 La CI attribue automatiquement un numéro de version à chaque Pull Request.
