@@ -93,7 +93,15 @@ Avant de livrer, l'agent relit son propre changement sous cet angle et vérifie 
 - **Transactions** : les écritures qui doivent réussir ou échouer ensemble sont dans une seule transaction, la plus courte possible.
 - **Migrations** : additives pendant le prototype (cahier § 8.9) ; pas de verrou long ni de réécriture de table évitable.
 
-L'agent corrige ce qu'il trouve, puis décrit dans la PR, sous un titre « Revue BDD », ce qu'il a vérifié et ce qu'il a changé. Il n'ajoute pas d'optimisation spéculative (cache, dénormalisation, SQL écrit à la main) sans accord de l'équipe : il la signale dans la PR.
+**Mesurer avant d'appliquer.** Une correction de performance issue de cette revue (index, réécriture de requête, chargement groupé) n'est gardée que si son gain est mesuré :
+
+1. mesurer la requête **avant** la correction : plan d'exécution (`EXPLAIN ANALYZE`) et temps médian sur plusieurs exécutions ;
+2. appliquer la correction, puis refaire la même mesure, sur les mêmes données ;
+3. garder la correction si le gain est net ; sinon, la retirer.
+
+Les mesures se font sur un volume de données représentatif de l'usage visé, pas sur une base presque vide : l'agent indique ce volume. Si le gain est nul, incertain ou dans la marge de bruit, la correction n'est pas appliquée. Les corrections qui ne relèvent pas de la performance (transaction manquante, colonne sensible lue, liste non paginée) s'appliquent sans mesure.
+
+L'agent décrit dans la PR, sous un titre « Revue BDD », ce qu'il a vérifié, ce qu'il a changé, les mesures avant et après de chaque correction gardée, et les corrections écartées faute de gain. Il n'ajoute pas d'optimisation spéculative (cache, dénormalisation, SQL écrit à la main) sans accord de l'équipe : il la signale dans la PR.
 
 ### Versionnement
 
