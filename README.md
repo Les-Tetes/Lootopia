@@ -33,10 +33,12 @@ npm run dev:web   # http://localhost:5173
 - `src/lib/api-client.ts`: the single API client (`api` in `src/lib/api.ts`, routes under `/api/v1`).
   It adds the `Authorization: Bearer` header when an access token is set (`lib/access-token.ts`, memory only)
   and turns every error response into an `ApiError` (`status`, `code`, `detail`, `errors`) read from
-  the *Problem Details* body (RFC 9457, cahier § 8.6).
+  the *Problem Details* body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
+  client refuses an absolute base URL and paths with `..`, `//` or `\`; encode every dynamic part with
+  `pathSegment()` (for example `` `/hunts/${pathSegment(id)}` ``).
 - `src/features/reference-form/`: the reference form (TanStack Form + Zod + shadcn/ui fields) that the
   next screens copy: input errors under each field, API `errors` under the fields, API `detail` above
-  the form (`lib/form-errors.ts`). It is shown on `/design-system` with the buttons and the search bar;
+  the form (`lib/form-errors.ts`; a generic message for a 5xx, whose body may leak internals). It is shown on `/design-system` with the buttons and the search bar;
   there it sends nothing to the API (the nickname « erreur » simulates an API refusal).
 - Tests: unit tests next to the code (`*.test.ts(x)`, Jest + Testing Library, globals imported from
   `@jest/globals`, `npm run test`),

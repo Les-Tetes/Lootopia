@@ -1,17 +1,27 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router';
 
 import { RootLayout } from '@/components/RootLayout';
-import { RouteError, RoutePending } from '@/components/RouteError';
+import { PageRouteError, RouteError, RoutePending } from '@/components/RouteError';
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
 import { HomePage } from '@/pages/HomePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
+// Pages fail inside their layout's <main> (RouteError); the root and the layouts fail on a whole page (PageRouteError).
 // Routes declared in code (no file-based routing): the whole tree stays readable in this file.
-const rootRoute = createRootRoute({ component: RootLayout, notFoundComponent: NotFoundPage });
+const rootRoute = createRootRoute({
+  component: RootLayout,
+  notFoundComponent: NotFoundPage,
+  errorComponent: PageRouteError,
+});
 
 // Player template (mobile, bottom navigation)
-const playerLayoutRoute = createRoute({ getParentRoute: () => rootRoute, id: 'player', component: PlayerLayout });
+const playerLayoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'player',
+  component: PlayerLayout,
+  errorComponent: PageRouteError,
+});
 const homeRoute = createRoute({ getParentRoute: () => playerLayoutRoute, path: '/', component: HomePage });
 // Demo page and its form libraries: registered in development only, so the production build drops them.
 const designSystemRoutes = import.meta.env.DEV
@@ -29,6 +39,7 @@ const backOfficeLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'back-office',
   component: BackOfficeLayout,
+  errorComponent: PageRouteError,
 });
 const organizerRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,

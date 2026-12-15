@@ -4,7 +4,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { ApiError } from './api-error';
-import { toFormSubmitErrors, UNEXPECTED_ERROR_MESSAGE } from './form-errors';
+import { SERVER_ERROR_MESSAGE, toFormSubmitErrors, UNEXPECTED_ERROR_MESSAGE } from './form-errors';
 
 describe('toFormSubmitErrors', () => {
   it('toFormSubmitErrors_errorOnKnownField_putsMessageUnderField', () => {
@@ -42,5 +42,17 @@ describe('toFormSubmitErrors', () => {
       form: UNEXPECTED_ERROR_MESSAGE,
       fields: {},
     });
+  });
+
+  it('toFormSubmitErrors_serverError_showsGenericMessageInsteadOfDetail', () => {
+    const error = new ApiError({
+      status: 500,
+      code: 'UNKNOWN_ERROR',
+      title: 'Internal Server Error',
+      detail: 'QueryFailedError: relation "users" at /app/dist/main.js',
+      errors: [{ field: 'email', message: 'stack trace' }],
+    });
+
+    expect(toFormSubmitErrors(error, ['email'])).toEqual({ form: SERVER_ERROR_MESSAGE, fields: {} });
   });
 });

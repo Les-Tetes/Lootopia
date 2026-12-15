@@ -28,6 +28,35 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR';
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
 const INVALID_RESPONSE_CODE = 'INVALID_RESPONSE';
+const INVALID_ACCESS_TOKEN_CODE = 'INVALID_ACCESS_TOKEN';
+
+/**
+Encodes one dynamic part of a path (an id, a slug), so a value such as `../users/42` cannot change the route.
+*/
+export function pathSegment(value: string): string {
+  return encodeURIComponent(value);
+}
+
+/*
+The token must only reach our own API: the base URL is a same-origin path (`/api/v1`, not `//host` or `https://host`)
+and a route cannot climb out of it (`..`, `.` segments) or point to another host (`//`, `\\`).
+*/
+function isSameOriginPath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//') && !value.includes('\\');
+}
+
+// Browsers also read `%2e` as a dot in a path segment.
+function isDotSegment(segment: string): boolean {
+  const decoded = segment.toLowerCase().replaceAll('%2e', '.');
+  return decoded === '.' || decoded === '..';
+}
+
+function assertSafePath(path: string): void {
+  const route = path.split(/[?#]/, 1)[0] ?? '';
+  if (!isSameOriginPath(path) || route.split('/').some((segment) => isDotSegment(segment))) {
+    throw new TypeError(`Unsafe API path: ${path}`);
+  }
+}
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -42,7 +71,13 @@ A 2xx response without a body (204, or 200/201 with an empty body) gives `undefi
 a body that is not JSON becomes an ApiError, so callers handle a single error type.
 */
 async function readSuccessBody(response: Response): Promise<unknown> {
-  const text = await response.text();
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    // The body stalled past the timeout, or the caller cancelled while it was read.
+    throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE, title: 'Le serveur est injoignable.' });
+  }
   if (text === '') {
     return undefined;
   }
@@ -106,13 +141,27 @@ function withTimeout(callerSignal: AbortSignal | undefined): { signal: AbortSign
   };
 }
 
-export function createApiClient(options: ApiClientOptions): ApiClient {
-  async function request<T>(method: HttpMethod, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-    const headers = new Headers({ Accept: 'application/json, application/problem+json' });
-    const bearer = options.getAccessToken();
-    if (bearer !== null) {
-      headers.set('Authorization', `Bearer ${bearer}`);
+function buildHeaders(accessToken: string | null): Headers {
+  const headers = new Headers({ Accept: 'application/json, application/problem+json' });
+  if (accessToken !== null) {
+    try {
+      headers.set('Authorization', `Bearer ${accessToken}`);
+    } catch {
+      // A token with a character not allowed in a header (corrupt or truncated value): nothing is sent.
+      throw new ApiError({ status: 0, code: INVALID_ACCESS_TOKEN_CODE, title: 'La session est invalide.' });
     }
+  }
+  return headers;
+}
+
+export function createApiClient(options: ApiClientOptions): ApiClient {
+  if (!isSameOriginPath(options.baseUrl)) {
+    throw new TypeError(`The API base URL must be a same-origin path: ${options.baseUrl}`);
+  }
+
+  async function request<T>(method: HttpMethod, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    assertSafePath(path);
+    const headers = buildHeaders(options.getAccessToken());
     const init: RequestInit = { method, headers };
     if (body !== undefined) {
       headers.set('Content-Type', 'application/json');

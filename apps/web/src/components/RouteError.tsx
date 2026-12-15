@@ -1,19 +1,25 @@
 import { Link, useRouter } from '@tanstack/react-router';
 
+import { MAIN_CONTENT_ID } from '@/components/RootLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { usePageTitle } from '@/lib/page-title';
 
 import type { JSX } from 'react';
 
+interface RouteErrorProperties {
+  reset: () => void;
+}
+
 /**
 Shown when a page crashes while rendering or loading: clear message, a way to retry and a way out.
+It renders inside the layout's `<main>`, so it has no landmark of its own.
 */
-export function RouteError({ reset }: Readonly<{ reset: () => void }>): JSX.Element {
+export function RouteError({ reset }: Readonly<RouteErrorProperties>): JSX.Element {
   const router = useRouter();
   usePageTitle('Erreur');
   return (
-    <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-dvh max-w-xl flex-col items-start justify-center gap-4 px-4 focus:outline-none">
+    <section className="flex flex-col items-start gap-4">
       <h1 className="text-2xl font-bold">Une erreur est survenue</h1>
       <p role="alert" className="text-muted-foreground">
         Cette page n'a pas pu s'afficher. Réessayez, ou revenez à l'accueil.
@@ -32,6 +38,21 @@ export function RouteError({ reset }: Readonly<{ reset: () => void }>): JSX.Elem
           Retour à l'accueil
         </Link>
       </div>
+    </section>
+  );
+}
+
+/**
+Same message for a crash of the root or of a layout: nothing around it, so it brings its own `<main>`.
+*/
+export function PageRouteError({ reset }: Readonly<RouteErrorProperties>): JSX.Element {
+  return (
+    <main
+      id={MAIN_CONTENT_ID}
+      tabIndex={-1}
+      className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 focus:outline-none"
+    >
+      <RouteError reset={reset} />
     </main>
   );
 }

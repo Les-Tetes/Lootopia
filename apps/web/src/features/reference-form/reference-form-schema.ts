@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// No `new Function` probe: the forms keep working under a Content Security Policy without 'unsafe-eval'.
+z.config({ jitless: true });
+
 /**
 Input rules of the reference form; real screens declare their own schema the same way.
 */

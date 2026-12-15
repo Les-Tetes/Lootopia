@@ -3,7 +3,7 @@
 */
 import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import { REQUEST_TIMEOUT_MS, createApiClient } from './api-client';
+import { REQUEST_TIMEOUT_MS, createApiClient, pathSegment } from './api-client';
 import { ApiError } from './api-error';
 
 const fetchMock = jest.spyOn(globalThis, 'fetch');
@@ -227,5 +227,61 @@ describe('apiClient.request unexpected bodies', () => {
     const actual = clientWithToken(null).request('GET', '/hunts');
 
     await expect(actual).rejects.toMatchObject({ status: 500, code: 'UNKNOWN_ERROR' });
+  });
+});
+
+describe('apiClient.request body read failure', () => {
+  it('request_okBodyReadFails_throwsNetworkError', async () => {
+    const response = new Response('{"id":"hunt-1"}', { status: 200 });
+    jest.spyOn(response, 'text').mockRejectedValue(new DOMException('aborted', 'AbortError'));
+    fetchMock.mockResolvedValue(response);
+
+    const actual = clientWithToken(null).request('GET', '/hunts');
+
+    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+  });
+});
+
+describe('apiClient same-origin guard', () => {
+  it('createApiClient_absoluteBaseUrl_throwsTypeError', () => {
+    expect(() => createApiClient({ baseUrl: 'https://evil.example/api', getAccessToken: () => 'token' })).toThrow(
+      TypeError,
+    );
+  });
+
+  it('createApiClient_protocolRelativeBaseUrl_throwsTypeError', () => {
+    expect(() => createApiClient({ baseUrl: '//evil.example/api', getAccessToken: () => 'token' })).toThrow(TypeError);
+  });
+
+  it.each([
+    ['without a leading slash', '.evil.example/hunts'],
+    ['protocol-relative', '//evil.example/hunts'],
+    ['with a backslash', '/\\evil.example/hunts'],
+    ['with a dot-dot segment', '/hunts/../users/42'],
+    ['with an encoded dot-dot segment', '/hunts/%2E%2e/users/42'],
+  ])('request_unsafePath_rejectsWithoutFetch (%s)', async (_case, path) => {
+    const actual = clientWithToken('access-token-1').request('DELETE', path);
+
+    await expect(actual).rejects.toThrow(TypeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('request_pathWithQueryString_isSent', async () => {
+    await clientWithToken(null).request('GET', '/hunts?page=2&sort=name');
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/hunts?page=2&sort=name', expect.anything());
+  });
+
+  it('pathSegment_valueWithSlashesAndQuery_encodesThem', () => {
+    expect(pathSegment('a/b?c#d')).toBe('a%2Fb%3Fc%23d');
+  });
+});
+
+describe('apiClient access token', () => {
+  it('request_tokenNotValidInHeader_throwsApiErrorWithoutFetch', async () => {
+    const actual = clientWithToken('token\nX-Injected: 1').request('GET', '/me');
+
+    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'INVALID_ACCESS_TOKEN' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
