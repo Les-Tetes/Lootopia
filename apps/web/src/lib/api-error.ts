@@ -8,21 +8,29 @@ export interface ApiFieldError {
   message: string;
 }
 
-/**
-RFC 9457 Problem Details, plus the application `code` and the `errors` list (cahier § 8.6).
-Every member is optional: the client must not fail on a partial body.
-*/
 const fieldErrorSchema = z.object({ field: z.string(), message: z.string() });
 
+/*
+RFC 9457 Problem Details, plus the application `code` and the `errors` list (cahier § 8.6).
+Lenient on purpose: a malformed member is dropped (`catch`), the valid ones are kept.
+The real HTTP status comes from the response, not from the body.
+*/
 export const problemDetailsSchema = z.object({
-  type: z.string().optional(),
-  title: z.string().optional(),
-  status: z.number().optional(),
-  detail: z.string().optional(),
-  instance: z.string().optional(),
-  code: z.string().optional(),
-  errors: z.array(fieldErrorSchema).optional(),
+  title: z.string().optional().catch(undefined),
+  detail: z.string().optional().catch(undefined),
+  code: z.string().optional().catch(undefined),
+  errors: z.array(z.unknown()).optional().catch(undefined),
 });
+
+/**
+Keeps the items of the `errors` list that have the expected `{ field, message }` shape.
+*/
+export function toFieldErrors(items: readonly unknown[] | undefined): ApiFieldError[] {
+  return (items ?? []).flatMap((item) => {
+    const parsed = fieldErrorSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 /**
 Error thrown by the API client for any non-2xx response.

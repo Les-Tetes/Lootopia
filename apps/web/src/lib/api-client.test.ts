@@ -1,6 +1,8 @@
 /**
 @jest-environment node
 */
+import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+
 import { createApiClient } from './api-client';
 import { ApiError } from './api-error';
 
@@ -50,6 +52,14 @@ describe('apiClient.request success', () => {
     const actual = await clientWithToken(null).request<{ id: string }>('GET', '/hunts/hunt-1');
 
     expect(actual).toEqual({ id: 'hunt-1' });
+  });
+
+  it('request_emptyOkBody_returnsUndefined', async () => {
+    fetchMock.mockResolvedValue(new Response('', { status: 200 }));
+
+    const actual = await clientWithToken(null).request('PATCH', '/me', {});
+
+    expect(actual).toBeUndefined();
   });
 
   it('request_noContentResponse_returnsUndefined', async () => {
@@ -107,5 +117,55 @@ describe('apiClient.request errors', () => {
     const actual = clientWithToken(null).request('GET', '/hunts');
 
     await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+  });
+});
+
+describe('apiClient.request unexpected bodies', () => {
+  it('request_okBodyNotJson_throwsApiErrorWithInvalidResponseCode', async () => {
+    fetchMock.mockResolvedValue(new Response('<!doctype html>', { status: 200 }));
+
+    const actual = clientWithToken(null).request('GET', '/hunts');
+
+    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 200, code: 'INVALID_RESPONSE' });
+  });
+
+  it('request_problemWithMalformedErrorsItem_keepsCodeDetailAndValidErrors', async () => {
+    const problem = {
+      title: 'Conflit',
+      detail: 'La chasse est verrouillée.',
+      code: 'HUNT_LOCKED',
+      errors: [{ field: 'name' }, { field: 'startsAt', message: 'Date passée.' }],
+    };
+    fetchMock.mockResolvedValue(
+      Response.json(problem, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+    );
+
+    const actual = clientWithToken(null).request('PUT', '/hunts/hunt-1', {});
+
+    await expect(actual).rejects.toMatchObject({
+      code: 'HUNT_LOCKED',
+      detail: 'La chasse est verrouillée.',
+      errors: [{ field: 'startsAt', message: 'Date passée.' }],
+    });
+  });
+
+  it('request_problemBodyStatusDiffers_keepsHttpStatus', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({ status: 400, code: 'SESSION_EXPIRED' }, { status: 401 }),
+    );
+
+    const actual = clientWithToken(null).request('GET', '/me');
+
+    await expect(actual).rejects.toMatchObject({ status: 401, code: 'SESSION_EXPIRED' });
+  });
+
+  it('request_jsonErrorBodyUnreadable_throwsApiErrorWithUnknownCode', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('{not json', { status: 500, headers: { 'Content-Type': 'application/problem+json' } }),
+    );
+
+    const actual = clientWithToken(null).request('GET', '/hunts');
+
+    await expect(actual).rejects.toMatchObject({ status: 500, code: 'UNKNOWN_ERROR' });
   });
 });

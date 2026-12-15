@@ -1,4 +1,4 @@
-import { ApiError, problemDetailsSchema } from './api-error';
+import { ApiError, problemDetailsSchema, toFieldErrors } from './api-error';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -19,12 +19,33 @@ export interface ApiClient {
 
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR';
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
+const INVALID_RESPONSE_CODE = 'INVALID_RESPONSE';
 
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch {
     return null;
+  }
+}
+
+/*
+A 2xx response without a body (204, or 200/201 with an empty body) gives `undefined`;
+a body that is not JSON becomes an ApiError, so callers handle a single error type.
+*/
+async function readSuccessBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (text === '') {
+    return undefined;
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new ApiError({
+      status: response.status,
+      code: INVALID_RESPONSE_CODE,
+      title: 'La réponse du serveur est illisible.',
+    });
   }
 }
 
@@ -44,11 +65,11 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
   const problem = parsed.data;
   return new ApiError({
-    status: problem.status ?? fallback.status,
+    status: response.status,
     code: problem.code ?? fallback.code,
     title: problem.title ?? fallback.title,
     detail: problem.detail,
-    errors: problem.errors,
+    errors: toFieldErrors(problem.errors),
   });
 }
 
@@ -78,7 +99,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (!response.ok) {
       throw await toApiError(response);
     }
-    return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+    return (await readSuccessBody(response)) as T;
   }
 
   return { request };

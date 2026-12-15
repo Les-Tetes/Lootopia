@@ -1,5 +1,7 @@
 import { ApiError } from './api-error';
 
+export const UNEXPECTED_ERROR_MESSAGE = 'Une erreur inattendue est survenue. Réessayez plus tard.';
+
 /**
 Errors returned to TanStack Form by an `onSubmitAsync` validator.
 */
@@ -10,11 +12,11 @@ export interface FormSubmitErrors {
 
 /**
 Turns an error thrown by the API client into form errors: the `errors` list goes under the fields,
-the problem `detail` (or `title`) above the form. Any other error is rethrown.
+the problem `detail` (or `title`) above the form. Any other error gives a generic message above the form.
 */
 export function toFormSubmitErrors(error: unknown): FormSubmitErrors {
   if (!(error instanceof ApiError)) {
-    throw error;
+    return { form: UNEXPECTED_ERROR_MESSAGE, fields: {} };
   }
   const fields: Record<string, string> = {};
   for (const fieldError of error.errors) {
