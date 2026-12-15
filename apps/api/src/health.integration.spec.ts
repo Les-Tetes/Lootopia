@@ -15,14 +15,14 @@ const UNREACHABLE_DATABASE_URL = 'postgresql://user:password@127.0.0.1:1/lootopi
 
 async function readDatabaseUrl(): Promise<string> {
   let databaseUrl = process.env['DATABASE_URL'];
-  if (databaseUrl === undefined) {
+  if (databaseUrl === undefined || databaseUrl === '') {
     try {
       databaseUrl = parseEnv(await readFile('apps/api/.env', 'utf8'))['DATABASE_URL'];
     } catch {
       // No .env file: the error below explains what to do.
     }
   }
-  if (databaseUrl === undefined) {
+  if (databaseUrl === undefined || databaseUrl === '') {
     throw new Error('DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.');
   }
   return databaseUrl;

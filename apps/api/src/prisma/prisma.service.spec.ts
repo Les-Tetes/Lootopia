@@ -22,6 +22,22 @@ describe('PrismaService', () => {
     await expect(service.isDatabaseReachable()).resolves.toBe(false);
   });
 
+  it('reports the database as unreachable when the query never answers', async () => {
+    jest.useFakeTimers();
+    const service = createService();
+    jest.spyOn(service, '$queryRaw').mockReturnValue(
+      new Promise(() => {
+        // Never settles: the database accepted the connection but does not answer.
+      }) as never,
+    );
+
+    const result = service.isDatabaseReachable();
+    await jest.advanceTimersByTimeAsync(5000);
+
+    await expect(result).resolves.toBe(false);
+    jest.useRealTimers();
+  });
+
   it('disconnects when the module is destroyed', async () => {
     const service = createService();
     const disconnect = jest.spyOn(service, '$disconnect').mockResolvedValue();

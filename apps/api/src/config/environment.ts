@@ -16,27 +16,26 @@ function resolvePort(rawPort: string | undefined): number {
   return Number.isSafeInteger(port) && port > 0 ? port : DEFAULT_PORT;
 }
 
-function isPostgresUrl(rawUrl: string): boolean {
-  if (!URL.canParse(rawUrl)) {
-    return false;
-  }
-  const url = new URL(rawUrl);
-  return DATABASE_PROTOCOLS.has(url.protocol) && url.hostname !== '';
+// The host may be empty (Unix socket given by a `host` parameter): the connection reports it.
+function isPostgresUrl(url: string): boolean {
+  return URL.canParse(url) && DATABASE_PROTOCOLS.has(new URL(url).protocol);
 }
 
 // The messages never include the URL itself: it contains the database password.
 function validateDatabaseUrl(rawUrl: string | undefined): string {
-  if (rawUrl === undefined || rawUrl.trim() === '') {
+  // Trimmed so that stray spaces or a Windows line ending never reach the driver.
+  const url = rawUrl?.trim() ?? '';
+  if (url === '') {
     throw new Error(
       'Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).',
     );
   }
-  if (!isPostgresUrl(rawUrl)) {
+  if (!isPostgresUrl(url)) {
     throw new Error(
       'Invalid configuration: DATABASE_URL must be a PostgreSQL URL such as postgresql://user:password@host:5432/database.',
     );
   }
-  return rawUrl;
+  return url;
 }
 
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {

@@ -42,10 +42,14 @@ describe('validateEnvironment', () => {
     );
   });
 
-  it('throws when DATABASE_URL has no host', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'postgresql:///lootopia' })).toThrow(
-      'DATABASE_URL must be a PostgreSQL URL',
-    );
+  it('accepts a URL without host, such as a Unix socket given by a host parameter', () => {
+    const url = 'postgresql:///lootopia?host=/var/run/postgresql';
+
+    expect(validateEnvironment({ DATABASE_URL: url }).databaseUrl).toBe(url);
+  });
+
+  it('returns the URL without surrounding whitespace', () => {
+    expect(validateEnvironment({ DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(VALID_URL);
   });
 
   it('never puts the URL, which holds the password, in the error message', () => {

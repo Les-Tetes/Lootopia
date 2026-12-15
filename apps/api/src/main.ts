@@ -20,7 +20,12 @@ async function main(): Promise<void> {
   try {
     await bootstrap();
   } catch (error: unknown) {
-    Logger.error(error instanceof Error ? error.message : String(error), 'Bootstrap');
+    // The stack helps with unexpected errors; configuration errors read well from the message.
+    if (error instanceof Error) {
+      Logger.error(error.message, error.stack, 'Bootstrap');
+    } else {
+      Logger.error(String(error), 'Bootstrap');
+    }
     process.exitCode = 1;
   }
 }
