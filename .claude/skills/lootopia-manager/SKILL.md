@@ -11,10 +11,19 @@ User goal for this session: `$ARGUMENTS` (if empty, ask once, then proceed).
 
 The project rules are in `CLAUDE.md` (role of the AI, Conventional Commits, branches, quality thresholds). Every agent prompt carries them through the templates in `references/prompt-templates.md`.
 
+## 0. Prerequisites (every team member)
+
+- `gh` signed in with push rights on Les-Tetes/Lootopia, Docker (Compose v2), Node.js from `.nvmrc`, Python 3 (YAML check), Playwright Chromium (`npx playwright install chromium`).
+- Agents `lootopia-worker` and `lootopia-worker-sonnet`: in `.claude/agents/` of the repo.
+- Plugin `unit-tests-skills` (skills `generate-test-cases`, `generate-tests`): declared in `.claude/settings.json`, Claude Code offers to install it when the folder is trusted.
+- Plugin `postgres-optimisation`: comes from the team's claude.ai plugin catalog (not a public marketplace); each member enables it from that catalog before running a database review cycle.
+- `/code-review` is built into Claude Code.
+- `<repo>` below means the main checkout (first path of `git worktree list`), wherever it is on your machine.
+
 ## 1. Start-up
 
-1. The main checkout `C:/work/Lootopia` is the manager's: it stays on `develop`, clean. Only `git pull --ff-only` and `git worktree add/remove/prune` there; never edit or switch branch.
-2. Read the memory index `C:\Users\kerya\.claude\projects\C--work-Lootopia\memory\MEMORY.md` and the newest `project-*` file (last session's state and queue).
+1. The main checkout `<repo>` is the manager's: it stays on `develop`, clean. Only `git pull --ff-only` and `git worktree add/remove/prune` there; never edit or switch branch.
+2. Read the memory index `MEMORY.md` of this project's memory directory (given in your system prompt) and the newest `project-*` file (last session's state and queue).
 3. State check (one Bash call): `git worktree list`, `gh pr list --state open`, `bash .claude/skills/lootopia-manager/scripts/ready-issues.sh --all`, `date`.
    - Worktrees, branches and PRs you did not create belong to **collaborators or other sessions**: never touch them, and avoid the files their open PRs change.
 4. Scratchpad (session scratchpad dir): `queue.md` (append-only log `- HH:MM what happened`) and `plan.md` (issues in progress, PRs waiting for review, next ready issues).
@@ -26,13 +35,13 @@ The project rules are in `CLAUDE.md` (role of the AI, Conventional Commits, bran
 - An issue is **ready** when every issue it names after « Dépend de » is closed (merged into `develop`). `scripts/ready-issues.sh` computes it. Take the lowest ready number that has no open PR, no assignee other than the user, and no `vague-deps` tag. For a `vague-deps` issue (« dépend des modules… »), ask the user before starting it.
 - Never start an issue whose dependency is only in an unmerged PR (no stacked branches).
 - When you start an issue: `gh issue edit <n> --add-assignee @me` so the collaborators see it is taken.
-- One issue = one lot = one branch `<type>/<short-desc>` (`feat/`, `build/`, `ci/`… per CLAUDE.md, lowercase, dashes, no accents) and one worktree `C:/work/Lootopia/.claude/worktrees/<branch with / replaced by ->`.
+- One issue = one lot = one branch `<type>/<short-desc>` (`feat/`, `build/`, `ci/`… per CLAUDE.md, lowercase, dashes, no accents) and one worktree `<repo>/.claude/worktrees/<branch with / replaced by ->`.
 
 ## 3. Lot pipeline
 
 Each step is one background `Agent` whose prompt is only: « Read and execute exactly the task in `<scratchpad>\<lot>-<step>-prompt.md` (notes in that same folder). Final report ≤ N lines. » Copy the template, fill the specifics, write it to the scratchpad.
 
-Models: `pcr-worker` (Opus) for implementation, security and legal; `pcr-worker-sonnet` for UI/UX, performance, database and small lots. Never Haiku.
+Agents (defined in `.claude/agents/`): `lootopia-worker` (Opus) for implementation, security and legal; `lootopia-worker-sonnet` for UI/UX, performance, database and small lots. Never Haiku.
 
 1. **impl** — reads the issue and the sections of `docs/cahier-des-charges.md` it cites, implements, writes the test plan then the tests, runs the **local CI**, pushes the branch, runs ONE `/code-review <branch>` correctness self-check. No PR yet.
 2. **review cycles** — **one agent = one cycle of one review type**. Types, in this order, each only if relevant:
