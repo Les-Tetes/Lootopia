@@ -36,8 +36,10 @@ npm run dev:web   # http://localhost:5173
   the *Problem Details* body (RFC 9457, cahier § 8.6).
 - `src/features/reference-form/`: the reference form (TanStack Form + Zod + shadcn/ui fields) that the
   next screens copy: input errors under each field, API `errors` under the fields, API `detail` above
-  the form (`lib/form-errors.ts`). It is shown on `/design-system` with the buttons and the search bar.
-- Tests: unit tests next to the code (`*.test.ts(x)`, Jest + Testing Library, `npm run test`),
+  the form (`lib/form-errors.ts`). It is shown on `/design-system` with the buttons and the search bar;
+  there it sends nothing to the API (the nickname « erreur » simulates an API refusal).
+- Tests: unit tests next to the code (`*.test.ts(x)`, Jest + Testing Library, globals imported from
+  `@jest/globals`, `npm run test`),
   end-to-end tests in `e2e/` (Playwright, `npm run test:e2e`).
 
 ## Scripts
