@@ -35,7 +35,7 @@ The project rules are in `CLAUDE.md` (role of the AI, Conventional Commits, bran
 - An issue is **ready** when every issue it names after « Dépend de » is closed (merged into `develop`). `scripts/ready-issues.sh` computes it. Take the lowest ready number that has no open PR, no assignee other than the user, and no `vague-deps` tag. For a `vague-deps` issue (« dépend des modules… »), ask the user before starting it.
 - Never start an issue whose dependency is only in an unmerged PR (no stacked branches).
 - When you start an issue: `gh issue edit <n> --add-assignee @me` so the collaborators see it is taken.
-- One issue = one lot = one branch `<type>/<short-desc>` (`feat/`, `build/`, `ci/`… per CLAUDE.md, lowercase, dashes, no accents) and one worktree `<repo>/.claude/worktrees/<branch with / replaced by ->`.
+- One issue = one lot = one branch `<type>/P001-<NNN>-<short-desc>` (team convention, e.g. `feat/P001-009-email-signup`: Conventional Commits type, the ticket code, then a lowercase dashed description without accents) and one PR titled `<type>: P001-<NNN> <short description>` (e.g. `feat: P001-009 add email signup`) and one worktree `<repo>/.claude/worktrees/<branch with / replaced by ->`.
 
 ## 3. Lot pipeline
 

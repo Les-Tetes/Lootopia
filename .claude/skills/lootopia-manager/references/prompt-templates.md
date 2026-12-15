@@ -30,7 +30,7 @@ Worktree: `git -C <repo> fetch origin && git -C <repo> worktree add <repo>/.clau
 Do exactly what the issue asks, nothing more: keep the code simple enough for a reviewer to explain (R10). Update README / docs the issue names.
 Run the LOCAL CI, commit in small Conventional Commits, `git push -u origin <branch>`. NO PR (the last review cycle opens it).
 Self-check: ONE `/code-review <branch>` via the Skill tool (focus: correctness vs the issue, tests, regressions), NO `--comment`, from the worktree only (tell the review sub-agent to work only there). Fix every finding with tests, local CI, push.
-Write the PR spec into `<lot>-decisions.md`: title `<type>(<scope>): <description>`, body (what and why, test plan, « décision requise », `Closes #<n>`, last line "🤖 Generated with [Claude Code](https://claude.com/claude-code)"). Also list which review types apply (UI/UX, performance, database, legal; security always) with one line why.
+Write the PR spec into `<lot>-decisions.md`: title `<type>: P001-<NNN> <short description>` (English, team convention), body (what and why, test plan, « décision requise », `Closes #<n>`, last line "🤖 Generated with [Claude Code](https://claude.com/claude-code)"). Also list which review types apply (UI/UX, performance, database, legal; security always) with one line why.
 <RULES block>
 <LOCAL CI block>
 Notes: `<lot>-impl.md` (≤ 25 lines, incl. « décision requise »). Final report ≤ 8 lines: branch, commits, CI summary, review types that apply, decisions needed.
