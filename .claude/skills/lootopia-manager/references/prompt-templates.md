@@ -13,7 +13,12 @@ Tests: write the test plan first (Skill `unit-tests-skills:generate-test-cases`)
 ## LOCAL CI block (append to every prompt; run it before EVERY push)
 
 ```
-Local CI (mirror of .github/workflows, all green before each push; delete `coverage/` first, ESLint does not ignore it): `npm ci` (if the lockfile changed), `npx prisma validate` + `npx prisma generate` (if a schema.prisma exists), `npm run lint`, `npm run duplication`, `npm run format:check --if-present`, `npm run typecheck`, `npm run test 2>&1 | tail -40`, `npm run build`, `npm run test:e2e` (always: the develop→main PR runs it; it serves on the fixed port 4173 and reuses any server already there, so check the port is free first). Database needed: `docker compose -p <lot> up -d` with your own free host ports, stopped after. Paste the summary of each command in your notes.
+Local CI (mirror of .github/workflows, green before each push), only the steps the change needs. List the changed files with `git diff --name-only origin/develop...HEAD` plus uncommitted ones, then:
+- only docs (`*.md`, `docs/`, `backlog/`, `.claude/`, `.vscode/`): `npm run format:check --if-present`, nothing else;
+- only `.github/workflows/*`: check the YAML parses (`python -c "import yaml,sys; [yaml.safe_load(open(f, encoding='utf-8')) for f in sys.argv[1:]]" <files>`) and run locally the commands the changed jobs run;
+- any code or config (`apps/**`, `*.ts`, `package*.json`, `tsconfig*`, `eslint.config.ts`, `jest.config.ts`, `.jscpd.json`, `.nvmrc`): delete `coverage/` first (ESLint does not ignore it), `npm ci` (if the lockfile changed), `npx prisma validate` + `npx prisma generate` (if a schema.prisma exists and apps/api changed), `npm run lint`, `npm run duplication`, `npm run format:check --if-present`, `npm run typecheck`, `npm run test 2>&1 | tail -40`, `npm run build`;
+- plus `npm run test:e2e` only if `apps/web/**`, `playwright.config.ts` or `package-lock.json` changed, or the API routes the E2E scenarios use changed (it serves on the fixed port 4173 and reuses any server already there, so check the port is free first).
+Database needed: `docker compose -p <lot> up -d` with your own free host ports, stopped after. Paste in your notes which steps ran, which were skipped and why, and their summaries.
 ```
 
 ## impl
