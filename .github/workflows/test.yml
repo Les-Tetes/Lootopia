@@ -12,6 +12,25 @@ concurrency:
 jobs:
   test :
     runs-on: ubuntu-latest
+    # Base PostgreSQL éphémère, recréée à chaque exécution (cahier § 8.9, § 11.5)
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: lootopia
+          POSTGRES_PASSWORD: lootopia
+          POSTGRES_DB: lootopia_test
+        ports:
+          - 5432:5432
+        # Attend que PostgreSQL accepte les connexions avant de lancer les étapes
+        options: >-
+          --health-cmd "pg_isready -U lootopia -d lootopia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Identifiants du conteneur éphémère ci-dessus : pas un secret
+      DATABASE_URL: postgresql://lootopia:lootopia@localhost:5432/lootopia_test?schema=public
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-node@v4
@@ -20,5 +39,11 @@ jobs:
         cache: npm
     - name: npm ci
       run: npm ci
+    # Client Prisma requis par le code de l'API et ses tests
+    - name: Prisma generate
+      run: npm run db:generate
+    # Vérifie que les migrations s'appliquent sur une base vierge
+    - name: Prisma migrate deploy
+      run: npm exec --workspace=@lootopia/api -- prisma migrate deploy
     - name: launch test
       run: npm run test
