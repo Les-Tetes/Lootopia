@@ -12,16 +12,20 @@ concurrency:
 jobs:
   test :
     runs-on: ubuntu-latest
+    # Lecture seule : le job exécute des scripts d'installation (Prisma)
+    permissions:
+      contents: read
+    timeout-minutes: 15
     # Base PostgreSQL éphémère, recréée à chaque exécution (cahier § 8.9, § 11.5)
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
         env:
           POSTGRES_USER: lootopia
           POSTGRES_PASSWORD: lootopia
           POSTGRES_DB: lootopia_test
         ports:
-          - 5432:5432
+          - 127.0.0.1:5432:5432
         # Attend que PostgreSQL accepte les connexions avant de lancer les étapes
         options: >-
           --health-cmd "pg_isready -U lootopia -d lootopia_test"

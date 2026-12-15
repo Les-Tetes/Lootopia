@@ -1,5 +1,6 @@
 # Local development services: PostgreSQL and Mailpit (specification § 8.9).
 # Start with `docker compose up -d`, stop with `docker compose down`.
+# Images are pinned by digest (supply chain).
 # Credentials are local-only defaults; host ports can be changed with environment variables
 # (for example POSTGRES_PORT=55432) so that two checkouts can run side by side
 # with `docker compose -p <name> up -d`.
@@ -7,7 +8,7 @@ name: lootopia
 
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-lootopia}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lootopia}
@@ -23,7 +24,7 @@ services:
       retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.35
+    image: axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     ports:
       # SMTP server used by the API
       - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
