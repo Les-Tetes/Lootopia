@@ -4,7 +4,7 @@ subtitle: Cahier des charges du prototype
 description: Plateforme de création et de participation à des chasses au trésor géolocalisées
 client: Out of Cache
 objet: Cadrage, spécifications et organisation du prototype (MVP) – projet M2
-version: Version 5 – 11 décembre 2026
+version: Version 5 – 11 décembre 2026, modifiée le 15 décembre 2026 (annexe C)
 equipe: Kyllian RONNE, Keryan HOUSSIN, Isabelle KIM, Tomas MARTINEAU
 lang: fr
 ---
@@ -161,14 +161,14 @@ Un organisateur conserve toutes les capacités d'un joueur. Un administrateur n'
 | **Fonctionnalité** | **Joueur** | **Organisateur** | **Administrateur** |
 |-----------------------------------------------|:------:|:------:|:------:|
 | Parcourir le catalogue et jouer | **X** | **X** | **X** |
-| Signaler une chasse | **X** | **X** | **X** |
+| Signaler une chasse ou un compte | **X** | **X** | **X** |
 | Demander le rôle Organisateur | **X** | – | – |
 | Créer, modifier et publier ses chasses | – | **X** | – |
 | Gérer les inscriptions, la whitelist et la blacklist de ses chasses | – | **X** | – |
 | Créer des badges personnalisés | – | **X** | – |
 | Tenir des notes privées sur les participants | – | **X** | – |
 | Traiter les demandes de rôle Organisateur | – | – | **X** |
-| Suspendre, bannir ou supprimer un compte | – | – | **X** |
+| Suspendre, bannir ou supprimer un compte ; réinitialiser un pseudo ou un avatar | – | – | **X** |
 | Dépublier, republier ou supprimer toute chasse ; traiter les signalements | – | – | **X** |
 | Gérer les succès globaux et le plafond de récompense | – | – | **X** |
 
@@ -193,7 +193,7 @@ Lootopia se distingue sur trois points : une PWA sans installation, une créatio
 
 # 5. Spécifications fonctionnelles
 
-Chaque module décrit les fonctionnalités attendues et les règles de gestion (RG) qui s'y appliquent. Les règles portent un numéro unique, repris dans les cas d'usage (§ 6) et dans le modèle de données (§ 7). Les règles RG-01 à RG-16 conservent leur numéro d'origine ; les règles RG-17 à RG-26, ajoutées en version 5, sont rangées dans le module qu'elles concernent.
+Chaque module décrit les fonctionnalités attendues et les règles de gestion (RG) qui s'y appliquent. Les règles portent un numéro unique, repris dans les cas d'usage (§ 6) et dans le modèle de données (§ 7). Les règles RG-01 à RG-16 conservent leur numéro d'origine ; les règles RG-17 à RG-26, ajoutées en version 5, sont rangées dans le module qu'elles concernent, de même que la règle RG-27, ajoutée après la version 5 (annexe C).
 
 ## 5.1 Module 1 – Compte, profil et conformité RGPD
 
@@ -230,7 +230,7 @@ Chaque module décrit les fonctionnalités attendues et les règles de gestion (
 | **Réf.** | **Règle** | **Énoncé** |
 |-----|-------------|----------------------------------------------|
 | RG-05 | Consentement à la géolocalisation | L'accès à la position exige un accord explicite du joueur (opt-in). La position n'est suivie que pendant une partie active. |
-| RG-06 | Modes de validation | Pour chaque étape, l'organisateur choisit un mode.<br>**Position :** les coordonnées GPS du joueur se situent dans le rayon défini par l'organisateur (15 m par défaut).<br>**Code :** le joueur saisit le code relevé sur place ou scanne le QR code posé sur le lieu.<br>**Réponse :** le joueur répond à une énigme.<br>Codes et réponses sont comparés par le serveur, sans tenir compte des majuscules, des accents ni des espaces. |
+| RG-06 | Modes de validation | Pour chaque étape, l'organisateur choisit un mode.<br>**Position :** les coordonnées GPS du joueur se situent dans le rayon défini par l'organisateur (5 m par défaut).<br>**Code :** le joueur saisit le code relevé sur place ou scanne le QR code posé sur le lieu.<br>**Réponse :** le joueur répond à une énigme.<br>Codes et réponses sont comparés par le serveur, sans tenir compte des majuscules, des accents ni des espaces. |
 | RG-07 | Mode hors-ligne | Sans réseau, la carte en cache et l'étape courante (consigne, énigme, indices déjà révélés) restent consultables. Une validation par position ou par code faite hors-ligne est enregistrée sur le terminal (IndexedDB) avec son horodatage, puis transmise au serveur et vérifiée par lui au retour de la connexion. L'étape suivante n'est chargée qu'après cette vérification : la progression reprend en ligne. |
 | RG-08 | Protection des indices | Les indices de l'étape N+1 restent inaccessibles tant que l'étape N n'est pas validée. |
 | RG-21 | Chronomètre et pénalités | Une partie commence lorsque le joueur choisit « Commencer » : le chronomètre démarre à cet instant. Chaque indice révélé ajoute la pénalité de temps fixée par l'organisateur pour la chasse (5 minutes par défaut). Le temps total d'une participation est la durée écoulée entre le début de la partie et la validation de la cache finale, augmentée des pénalités et diminuée du temps pendant lequel la chasse a été dépubliée (RG-23). |
@@ -239,7 +239,7 @@ Chaque module décrit les fonctionnalités attendues et les règles de gestion (
 
 **Fonctionnalités**
 
-- **Création et paramétrage :** titre, description, visuel, thématique, visibilité (publique ou privée), type d'accès, dates de début et de fin, pénalité de temps par indice.
+- **Création et paramétrage :** titre, description, visuel, thématique, visibilité (publique ou privée), type d'accès, date d'apparition au catalogue, dates de début et de fin, pénalité de temps par indice.
 - **Éditeur de parcours :** ajout des points d'intérêt sur la carte, depuis un ordinateur, ou par relevé de position sur le terrain, depuis un mobile ; rédaction des énigmes, des indices et de la cache finale.
 - **Inscriptions et participants :** acceptation ou refus des demandes, exclusion en cours de partie, whitelist et blacklist.
 - **Badges personnalisés :** badges propres à une chasse, attribués lorsque leurs conditions d'obtention sont remplies.
@@ -251,18 +251,19 @@ Chaque module décrit les fonctionnalités attendues et les règles de gestion (
 
 | **Réf.** | **Règle** | **Énoncé** |
 |-----|-------------|----------------------------------------------|
-| RG-09 | Conditions de publication | Une chasse ne passe au statut PUBLIEE que si elle comporte un titre, une zone de départ, au moins une étape et une cache finale assortie de sa récompense. |
-| RG-10 | Brouillon et verrouillage | Une chasse au statut BROUILLON n'apparaît pas au catalogue : seules les chasses publiées y figurent. Dès qu'un joueur a commencé une chasse, la structure de son parcours (position des repères, énigmes) ne peut plus être modifiée. |
+| RG-09 | Conditions de publication | Une chasse ne passe au statut PUBLIEE que si elle comporte un titre, une zone de départ, au moins une étape et une cache finale assortie de sa récompense. Si une date de fin est renseignée, elle doit être à venir. |
+| RG-10 | Brouillon et verrouillage | Une chasse au statut BROUILLON n'apparaît pas au catalogue : seules les chasses publiées y figurent, à partir de leur date d'apparition (RG-27). Dès qu'un joueur a commencé une chasse, la structure de son parcours (position des repères, énigmes) ne peut plus être modifiée. |
 | RG-11 | Confidentialité des notes | Les notes rédigées par un organisateur sur un joueur ne sont visibles que de leur auteur : ni le joueur concerné, ni les autres organisateurs, ni les administrateurs n'y ont accès. Elles sont supprimées ou anonymisées si le joueur supprime son compte. |
 | RG-12 | Participation de l'organisateur | Un organisateur ne peut pas s'inscrire comme joueur à sa propre chasse. |
-| RG-22 | Fin d'une chasse | Une chasse est ouverte tant qu'elle est au statut PUBLIEE et que sa date de fin n'est pas atteinte. À cette date, elle passe au statut ARCHIVEE : plus aucune inscription ni validation n'est acceptée, le classement est figé et reste consultable. Une chasse sans date de fin reste ouverte jusqu'à ce que son organisateur l'archive. |
+| RG-22 | Fin d'une chasse | Une chasse est ouverte tant qu'elle est au statut PUBLIEE et que sa date de fin n'est pas atteinte. À cette date, elle passe au statut ARCHIVEE : plus aucune inscription, validation ni révélation d'indice n'est acceptée, le classement est figé et reste consultable. Une chasse sans date de fin reste ouverte jusqu'à ce que son organisateur l'archive. |
+| RG-27 | Date d'apparition | L'organisateur peut fixer la date à partir de laquelle une chasse publiée devient visible des joueurs. Avant cette date, la chasse n'apparaît pas au catalogue, son détail n'est pas consultable et aucune inscription n'est acceptée, y compris par code ou par lien. À partir de cette date, les joueurs peuvent s'y inscrire ; la partie ne peut commencer qu'à la date de début (CU3.6). La date d'apparition ne peut pas être postérieure à la date de début. Sans date d'apparition, la chasse est visible dès sa publication. |
 
 ## 5.4 Module 4 – Administration et gouvernance
 
 **Fonctionnalités**
 
 - **Comptes et rôles :** traitement des demandes de rôle Organisateur, attribution et retrait du rôle, suspension, bannissement et réactivation des comptes.
-- **Modération des contenus :** dépublication, republication ou suppression des chasses inappropriées, non conformes ou signalées ; traitement des signalements déposés par les joueurs.
+- **Modération des contenus :** dépublication, republication ou suppression des chasses inappropriées, non conformes ou signalées ; traitement des signalements déposés par les joueurs, sur une chasse ou sur un compte ; réinitialisation d'un pseudo ou d'un avatar inapproprié.
 - **Gamification :** création et modification des succès globaux, paramétrage de la monnaie virtuelle (plafond de récompense par chasse).
 - **Tableau de bord d'administration :** vue d'ensemble des comptes, des demandes, des signalements et des chasses.
 
@@ -272,8 +273,8 @@ Chaque module décrit les fonctionnalités attendues et les règles de gestion (
 |-----|-------------|----------------------------------------------|
 | RG-13 | Suspension d'un compte | Un compte suspendu ne peut ni se connecter ni participer aux chasses pendant toute la durée de la sanction. |
 | RG-14 | Suppression d'une chasse par un administrateur | L'administrateur peut supprimer sans préavis toute chasse contraire aux conditions d'utilisation. La chasse passe au statut SUPPRIMEE : son contenu n'est plus servi, les badges déjà obtenus restent acquis. L'organisateur en est informé par un e-mail automatique et l'action est tracée (administrateur, date, motif). |
-| RG-23 | Dépublication | Une chasse dépubliée par un administrateur passe au statut DEPUBLIEE : elle sort du catalogue, les inscriptions et les validations sont suspendues, les participations sont conservées. L'organisateur peut en corriger le contenu ; seul un administrateur peut la republier ou la supprimer. À la republication, la durée de la dépublication est retirée du temps total des parties en cours (RG-21). |
-| RG-24 | Signalement | Tout utilisateur connecté peut signaler une chasse publiée, avec un motif. Il ne peut avoir qu'un signalement ouvert par chasse. Un signalement ne change pas le statut de la chasse : seul un administrateur décide de la suite. |
+| RG-23 | Dépublication | Une chasse dépubliée par un administrateur passe au statut DEPUBLIEE : elle sort du catalogue, les inscriptions, les validations et la révélation d'indices sont suspendues, les participations sont conservées. L'organisateur peut en corriger le contenu ; seul un administrateur peut la republier ou la supprimer. À la republication, la durée de la dépublication est retirée du temps total des parties en cours (RG-21). |
+| RG-24 | Signalement | Tout utilisateur connecté peut signaler, avec un motif, une chasse publiée ou le compte d'un autre utilisateur dont le pseudo ou l'avatar est inapproprié. Il ne peut avoir qu'un signalement ouvert par chasse et par compte signalé. Un signalement ne change ni le statut de la chasse ni celui du compte : seul un administrateur décide de la suite. |
 | RG-25 | Plafond de récompense | La récompense en couronnes d'une chasse ne peut pas dépasser le plafond fixé par l'administrateur (50 couronnes au lancement de la plateforme). Le contrôle a lieu à la publication ; une modification du plafond est sans effet sur les chasses déjà publiées. |
 
 ## 5.5 Règles transverses de sécurité
@@ -300,7 +301,8 @@ Chaque module décrit les fonctionnalités attendues et les règles de gestion (
 | Réponse par photo à traiter (CU3.5) | Organisateur | ✓ | Facultatif |
 | Réponse par photo acceptée ou refusée (CU3.5) | Joueur | ✓ | – |
 | Chasse dépubliée, republiée ou supprimée (CU8.6) | Organisateur | ✓ | Toujours |
-| Signalement traité (CU8.6) | Auteur du signalement | ✓ | – |
+| Signalement traité (CU8.6, CU8.9) | Auteur du signalement | ✓ | – |
+| Pseudo ou avatar réinitialisé par un administrateur (CU8.9) | Titulaire du compte | ✓ | Toujours |
 | Compte suspendu, banni ou réactivé (CU8.4) | Titulaire du compte | – | Toujours |
 | Export des données disponible ou en échec (CU6.2) | Joueur | ✓ | Toujours |
 | Mot de passe ou adresse e-mail modifiés, lien de réinitialisation (CU1.4, CU1.5, CU6.1) | Titulaire du compte | – | Toujours |
@@ -310,7 +312,7 @@ Chaque module décrit les fonctionnalités attendues et les règles de gestion (
 
 ## 6.1 Vue d'ensemble
 
-Le diagramme présente les principaux cas d'usage par acteur. Les fiches détaillées suivent, regroupées par rôle : CU1 à CU6 pour le joueur, CU7 pour l'organisateur, CU8 pour l'administrateur. Les cas d'usage ajoutés en version 5 (CU2.7, CU3.6, CU6.3 et CU8.8) portent le numéro qui suit le dernier de leur groupe, afin de ne renuméroter aucune fiche existante.
+Le diagramme présente les principaux cas d'usage par acteur. Les fiches détaillées suivent, regroupées par rôle : CU1 à CU6 pour le joueur, CU7 pour l'organisateur, CU8 pour l'administrateur. Les cas d'usage ajoutés en version 5 (CU2.7, CU3.6, CU6.3 et CU8.8) portent le numéro qui suit le dernier de leur groupe, afin de ne renuméroter aucune fiche existante. Les cas d'usage CU2.8 et CU8.9, ajoutés après la version 5 (annexe C), suivent la même règle.
 
 ![Figure 1 – Diagramme de cas d'usage](figures/cas-usage.svg){.fig-tall alt="Diagramme de cas d'usage : principaux cas d'usage du joueur, de l'organisateur (qui hérite du joueur) et de l'administrateur."}
 
@@ -333,6 +335,7 @@ Le diagramme présente les principaux cas d'usage par acteur. Les fiches détail
 | CU2.5 | Abandonner une chasse |
 | CU2.6 | Consulter le classement d'une chasse |
 | CU2.7 | Signaler une chasse |
+| CU2.8 | Signaler un compte |
 | **Jeu sur le terrain** | |
 | CU3.1 | Valider une étape |
 | CU3.2 | Consulter un indice |
@@ -533,7 +536,7 @@ Postcondition
 **Scénario nominal**
 
 1.  Le joueur choisit « Chasses » dans la barre de navigation.
-2.  Le système liste les chasses publiées : titre, description courte, ville ou zone, difficulté, durée estimée, récompense, nombre d'inscrits.
+2.  Le système liste les chasses publiées dont la date d'apparition est atteinte (RG-27) : titre, description courte, ville ou zone, difficulté, durée estimée, récompense, nombre d'inscrits.
 3.  Le joueur filtre par difficulté ou par zone, ou recherche par mot-clé.
 
 **Scénario alternatif**
@@ -561,6 +564,10 @@ Postcondition
 
 1.  Depuis le catalogue (CU2.1), le joueur sélectionne une chasse.
 2.  Le système affiche la description complète, l'organisateur, la zone de départ sur la carte, le nombre d'étapes, la difficulté, les dates, la récompense et les places restantes.
+
+**Scénario alternatif**
+
+- **Chasse pas encore visible (étape 1) :** avant sa date d'apparition (RG-27), la chasse est introuvable pour les joueurs, même par son lien de partage.
 
 ### CU2.3 – S'inscrire à une chasse par code
 
@@ -591,6 +598,7 @@ Postcondition
 
 - **Format incorrect (étape 3) :** l'application signale que le format du code n'est pas valide.
 - **Code inconnu (étape 4) :** l'application signale que le code est invalide.
+- **Chasse pas encore visible (étape 4) :** avant la date d'apparition de la chasse (RG-27), son code est traité comme un code inconnu.
 - **Inscription d'un joueur présent sur la blacklist :** le système refuse l'inscription sans solliciter l'organisateur.
 
 ### CU2.4 – S'inscrire à une chasse
@@ -722,6 +730,39 @@ Postcondition
 - **Signalement déjà ouvert (étape 1) :** le joueur a déjà un signalement en cours sur cette chasse ; l'application l'indique et n'en accepte pas d'autre.
 - **Hors-ligne (étape 3) :** l'application indique qu'une connexion est nécessaire.
 
+### CU2.8 – Signaler un compte
+
+::: fiche
+Acteur
+:   Joueur
+
+Objectif
+:   Alerter les administrateurs sur un compte dont le pseudo ou l'avatar est inapproprié.
+
+Préconditions
+:   - Le joueur est connecté.
+    - Le compte signalé est celui d'un autre utilisateur et n'est pas anonymisé.
+
+Postcondition
+:   Le signalement est enregistré au statut Ouvert et visible des administrateurs (RG-24).
+:::
+
+**Scénario nominal**
+
+1.  Depuis le classement d'une chasse (CU2.6), le joueur ouvre le menu d'une ligne et choisit « Signaler ce joueur ». Un organisateur dispose de la même action sur la fiche d'un participant (CU7.8).
+2.  L'application propose une liste de motifs (pseudo inapproprié, avatar inapproprié, autre) et un commentaire facultatif.
+3.  Le joueur choisit un motif et valide.
+4.  Le système enregistre le signalement et l'ajoute au tableau de bord d'administration (CU8.1).
+5.  L'application confirme la prise en compte. Le joueur est notifié lorsque le signalement est traité (CU8.9).
+
+**Scénarios alternatifs**
+
+- **Signalement déjà ouvert (étape 1) :** le joueur a déjà un signalement en cours sur ce compte ; l'application l'indique et n'en accepte pas d'autre.
+- **Son propre compte ou compte anonymisé (étape 1) :** l'action « Signaler ce joueur » n'est pas proposée ; le serveur refuse la requête.
+- **Hors-ligne (étape 3) :** l'application indique qu'une connexion est nécessaire.
+
+*L'identité de l'auteur d'un signalement n'est jamais communiquée au titulaire du compte signalé.*
+
 ### CU3.1 – Valider une étape
 
 ::: fiche
@@ -792,6 +833,7 @@ Postcondition
 - **Joueur exclu ou compte suspendu (étape 1) :** l'accès à la chasse, à ses étapes et à ses indices est refusé.
 - **Aucun indice (étape 2) :** l'application indique que l'étape n'en comporte pas.
 - **Indice déjà révélé (étape 3) :** il s'affiche directement, sans confirmation ni nouvelle pénalité.
+- **Chasse archivée ou dépubliée (étape 6) :** la révélation est refusée, aucune pénalité n'est enregistrée et l'application en indique la raison (RG-22, RG-23).
 - **Hors-ligne (étape 3) :** seuls les indices déjà révélés restent consultables ; en révéler un nouveau exige une connexion (RG-07).
 
 ### CU3.3 – Se repérer sur la carte
@@ -1136,12 +1178,13 @@ Postcondition
 **Scénario nominal**
 
 1.  L'organisateur ouvre son espace de création et choisit « Créer une nouvelle chasse ».
-2.  Il saisit les informations générales : titre, description, thématique (choisie dans une liste prédéfinie), visuel, accès public ou privé, dates de début et de fin, pénalité de temps par indice (RG-21).
+2.  Il saisit les informations générales : titre, description, thématique (choisie dans une liste prédéfinie), visuel, accès public ou privé, date d'apparition au catalogue (facultative, RG-27), dates de début et de fin, pénalité de temps par indice (RG-21).
 3.  Il enregistre ; le système attribue à la chasse le statut Brouillon.
 
 **Scénarios alternatifs**
 
 - **Champs manquants ou invalides (étape 3) :** le titre et la thématique sont obligatoires. Le système signale les champs en erreur et conserve la saisie.
+- **Date d'apparition postérieure à la date de début (étape 3) :** l'enregistrement est refusé et le système signale le champ en erreur (RG-27).
 - **Suppression :** si aucun joueur n'est inscrit, la chasse est supprimée ; sinon, elle passe au statut Archivée.
 
 ### CU7.2 – Définir le parcours : étapes, indices, repères et cache finale
@@ -1219,12 +1262,13 @@ Postcondition
 
 1.  L'organisateur choisit « Publier la chasse ».
 2.  Le système vérifie que le parcours est complet et que la récompense respecte le plafond en vigueur (RG-25).
-3.  La chasse passe au statut Publiée et devient visible au catalogue. Le système génère un lien de partage et un QR code d'accès ; pour une chasse privée, l'organisateur transmet le code d'accès aux joueurs.
+3.  La chasse passe au statut Publiée et devient visible au catalogue, immédiatement ou à sa date d'apparition si celle-ci est à venir (RG-27). Le système génère un lien de partage et un QR code d'accès ; pour une chasse privée, l'organisateur transmet le code d'accès aux joueurs.
 
 **Scénarios alternatifs**
 
 - **Parcours incomplet (étape 2) :** la publication est bloquée et le système liste les éléments manquants.
 - **Récompense supérieure au plafond (étape 2) :** la publication est bloquée et le système indique le plafond en vigueur.
+- **Date de fin déjà passée (étape 2) :** la publication est bloquée et le système invite à corriger la date de fin (RG-09).
 
 ### CU7.5 – Suivre sa chasse depuis le tableau de bord
 
@@ -1338,6 +1382,7 @@ Postcondition
 | CU8.6 | Modérer une chasse |
 | CU8.7 | Gérer les succès globaux |
 | CU8.8 | Paramétrer la monnaie virtuelle |
+| CU8.9 | Traiter le signalement d'un compte |
 
 ### CU8.1 – Consulter le tableau de bord d'administration
 
@@ -1358,7 +1403,7 @@ Postcondition
 **Scénario nominal**
 
 1.  L'administrateur ouvre l'espace d'administration.
-2.  Le système affiche les demandes de rôle Organisateur en attente, les signalements ouverts (RG-24), la liste des comptes avec leur statut et la liste des chasses.
+2.  Le système affiche les demandes de rôle Organisateur en attente, les signalements ouverts, sur les chasses et sur les comptes (RG-24), la liste des comptes avec leur statut et la liste des chasses.
 3.  L'administrateur filtre ou recherche un compte ou une chasse, puis ouvre sa fiche.
 
 **Scénario alternatif**
@@ -1563,6 +1608,36 @@ Postcondition
 - **Valeur invalide (étape 3) :** le plafond doit être un nombre entier strictement positif ; sinon, la saisie est refusée.
 - **Chasses déjà publiées :** elles conservent leur récompense, même si elle dépasse le nouveau plafond.
 
+### CU8.9 – Traiter le signalement d'un compte
+
+::: fiche
+Acteur
+:   Administrateur
+
+Objectif
+:   Faire cesser l'affichage d'un pseudo ou d'un avatar inapproprié et traiter les signalements qui visent le compte.
+
+Précondition
+:   L'utilisateur est connecté et détient le rôle Administrateur.
+
+Postcondition
+:   Le pseudo ou l'avatar du compte est réinitialisé, ou le signalement est classé ; le titulaire du compte en est informé et les signalements concernés sont clos.
+:::
+
+**Scénario nominal**
+
+1.  L'administrateur ouvre un signalement de compte depuis le tableau de bord (CU8.1), puis la fiche du compte signalé.
+2.  Il choisit « Réinitialiser le pseudo », « Réinitialiser l'avatar » ou les deux, et saisit le motif.
+3.  Le système remplace le pseudo par un pseudo neutre généré (« Joueur » suivi d'un numéro), supprime l'avatar et trace l'action : administrateur, date, motif.
+4.  Le système informe le titulaire du compte, avec le motif (RG-26) ; celui-ci peut choisir un nouveau pseudo ou un nouvel avatar depuis son profil (CU6.1).
+5.  Les signalements ouverts sur ce compte passent au statut Traité ; leurs auteurs en sont notifiés.
+
+**Scénarios alternatifs**
+
+- **Signalement non fondé :** l'administrateur classe le signalement sans suite (statut Rejeté) sans modifier le compte ; son auteur en est notifié.
+- **Sanction :** si le manquement le justifie, l'administrateur suspend ou bannit en outre le compte (CU8.4).
+- **Réinitialisation sans signalement :** l'administrateur dispose des mêmes actions depuis la fiche de tout compte.
+
 # 7. Modèle de données
 
 ## 7.1 Modèle conceptuel
@@ -1602,9 +1677,9 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 | **NOTIFICATION** | [id_notification]{.underline}, type, message, lien_cible (facultatif), date_creation, date_lecture (facultatif), #id_utilisateur |
 | **JOURNAL_AUDIT** | [id_action]{.underline}, type_action, type_cible, id_cible, motif, date_action, #id_acteur |
 | **PARAMETRE** | [code_parametre]{.underline}, valeur, date_modification, #id_admin (facultatif) |
-| **CHASSE** | [id_chasse]{.underline}, titre, description, visuel_url, theme_visuel, thematique, difficulte, duree_estimee, visibilite, type_acces, code_acces, statut, zone_depart_libelle, zone_depart_latitude, zone_depart_longitude, date_debut, date_fin (facultatif), nb_places_max (facultatif), nb_gagnants_max (facultatif), recompense_couronnes, penalite_indice_s, date_publication, date_depublication (facultatif), #id_organisateur |
+| **CHASSE** | [id_chasse]{.underline}, titre, description, visuel_url, theme_visuel, thematique, difficulte, duree_estimee, visibilite, type_acces, code_acces, statut, zone_depart_libelle, zone_depart_latitude, zone_depart_longitude, date_apparition (facultatif), date_debut, date_fin (facultatif), nb_places_max (facultatif), nb_gagnants_max (facultatif), recompense_couronnes, penalite_indice_s, date_publication, date_depublication (facultatif), #id_organisateur |
 | **FILTRER** | [#id_chasse]{.underline}, [#id_utilisateur]{.underline}, type_liste, date_ajout |
-| **SIGNALEMENT** | [id_signalement]{.underline}, motif, commentaire (facultatif), statut, date_signalement, date_traitement (facultatif), #id_auteur, #id_chasse, #id_admin (facultatif) |
+| **SIGNALEMENT** | [id_signalement]{.underline}, motif, commentaire (facultatif), statut, date_signalement, date_traitement (facultatif), #id_auteur, #id_chasse (facultatif), #id_utilisateur_signale (facultatif), #id_admin (facultatif) — une seule des deux cibles, chasse ou utilisateur signalé, est renseignée |
 | **ETAPE** | [id_etape]{.underline}, ordre, titre, latitude, longitude, rayon_validation_m, est_cache_finale, mode_validation, type_reponse, code_qr, enigme_question, code_attendu, essais_max (facultatif), delai_blocage_min (facultatif), #id_chasse |
 | **OPTION_QCM** | [id_option]{.underline}, ordre, libelle, est_correcte, #id_etape |
 | **INDICE** | [id_indice]{.underline}, ordre, type, contenu, #id_etape |
@@ -1626,10 +1701,10 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 | **RG-03** | statut_compte = ANONYMISE ; données nominatives vidées, coordonnées de VALIDER et contenu de TENTATIVE effacés, participations conservées pour le classement. |
 | **RG-04** | CHASSE.statut = ARCHIVEE, ou changement de #id_organisateur par un administrateur. |
 | **RG-05** | PARTICIPATION.consentement_gps et consentement_gps_le : la position n'est collectée qu'avec ce consentement et pendant une partie active. Les consentements donnés depuis le profil sont historisés dans CONSENTEMENT (CU6.1). |
-| **RG-06** | ETAPE.mode_validation : position (rayon_validation_m, 15 par défaut), code (code_qr) ou réponse (enigme_question, code_attendu). En mode réponse, ETAPE.type_reponse précise le format (texte libre, QCM, photo) ; les choix d'un QCM sont dans OPTION_QCM. Les champs sans objet pour le mode choisi restent vides. |
+| **RG-06** | ETAPE.mode_validation : position (rayon_validation_m, 5 par défaut), code (code_qr) ou réponse (enigme_question, code_attendu). En mode réponse, ETAPE.type_reponse précise le format (texte libre, QCM, photo) ; les choix d'un QCM sont dans OPTION_QCM. Les champs sans objet pour le mode choisi restent vides. |
 | **RG-07** | VALIDER.hors_ligne, date_validation et coordonnées : le serveur revérifie la validation à la synchronisation. L'horodatage du terminal est retenu s'il est cohérent (postérieur à la validation précédente, antérieur à la réception) ; sinon, l'heure de réception fait foi. La clé (id_participation, id_etape) empêche qu'un renvoi crée un doublon. |
 | **RG-08** | ETAPE.ordre et VALIDER : les indices de l'étape N+1 ne sont servis que si l'étape N est validée. Chaque indice révélé est enregistré dans REVELER, avec la pénalité de temps appliquée (CU3.2). |
-| **RG-09** | Contrôle applicatif avant le passage à PUBLIEE : titre, zone de départ (CHASSE.zone_depart_\*), au moins une étape, dont une marquée est_cache_finale, et récompense renseignée. |
+| **RG-09** | Contrôle applicatif avant le passage à PUBLIEE : titre, zone de départ (CHASSE.zone_depart_\*), au moins une étape, dont une marquée est_cache_finale, et récompense renseignée ; CHASSE.date_fin vide ou à venir. |
 | **RG-10** | CHASSE.statut : BROUILLON, PUBLIEE, DEPUBLIEE, ARCHIVEE ou SUPPRIMEE ; parcours verrouillé dès qu'une participation a commencé (PARTICIPATION.date_debut renseignée). |
 | **RG-11** | NOTE_ORGA liée à son auteur (#id_auteur) ; filtrage par auteur dans l'API. |
 | **RG-12** | Contrôle applicatif à l'inscription : le joueur n'est pas l'organisateur de la chasse (CHASSE.#id_organisateur). |
@@ -1642,17 +1717,19 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 | **RG-19** | Contrôle applicatif : UTILISATEUR.cgu_acceptees_le horodate l'acceptation des CGU et la déclaration d'âge ; DEMANDE_ORGA.date_demande horodate l'attestation de majorité. |
 | **RG-20** | UTILISATEUR.derniere_connexion_le pour l'inactivité ; purges et anonymisations exécutées par des tâches planifiées (§ 8.7 et § 8.9). |
 | **RG-21** | PARTICIPATION.date_debut (début de la partie), temps_neutralise_s (temps passé en dépublication) et temps_total_s, égal à la durée de la partie, moins le temps neutralisé, plus les pénalités ; CHASSE.penalite_indice_s (300 par défaut) ; REVELER.penalite_s conserve la pénalité appliquée, même si l'organisateur modifie ensuite celle de la chasse. |
-| **RG-22** | CHASSE.date_fin : une tâche planifiée passe la chasse à ARCHIVEE à l'échéance ; l'API refuse en outre toute inscription ou validation au-delà de cette date. |
+| **RG-22** | CHASSE.date_fin : une tâche planifiée passe la chasse à ARCHIVEE à l'échéance ; l'API refuse en outre toute inscription, validation ou révélation d'indice au-delà de cette date. |
 | **RG-23** | CHASSE.statut = DEPUBLIEE et CHASSE.date_depublication ; dépublication et republication tracées dans JOURNAL_AUDIT. À la republication, la durée écoulée depuis date_depublication est ajoutée à PARTICIPATION.temps_neutralise_s de chaque participation EN_COURS, puis date_depublication est vidée. |
-| **RG-24** | SIGNALEMENT.statut : OUVERT, puis TRAITE ou REJETE ; un seul signalement OUVERT par couple (id_auteur, id_chasse), garanti par un index unique partiel. |
+| **RG-24** | SIGNALEMENT.statut : OUVERT, puis TRAITE ou REJETE. La cible est une chasse (#id_chasse) ou un compte (#id_utilisateur_signale) : une contrainte impose qu'une seule des deux soit renseignée. Un seul signalement OUVERT par couple (id_auteur, id_chasse) et par couple (id_auteur, id_utilisateur_signale), garanti par deux index uniques partiels. |
 | **RG-25** | PARAMETRE, code PLAFOND_COURONNES_CHASSE (valeur initiale : 50) ; contrôle applicatif de CHASSE.recompense_couronnes à la publication. |
 | **RG-26** | NOTIFICATION : une ligne par événement et par destinataire, date_lecture vide tant qu'elle n'est pas lue. La préférence d'e-mails facultatifs est historisée dans CONSENTEMENT (type NOTIFICATIONS_EMAIL). |
+| **RG-27** | CHASSE.date_apparition (facultatif) : filtrage dans l'API. Une chasse PUBLIEE dont la date d'apparition n'est pas atteinte est traitée comme absente pour les joueurs (catalogue, détail, inscription, code d'accès). Contrôle applicatif : date_apparition antérieure ou égale à date_debut. |
 | **CU1.4, CU1.5, CU6.1** | JETON : liens de réinitialisation du mot de passe et de confirmation d'un changement d'adresse e-mail (valeur_cible), à durée limitée et invalidés après usage (date_utilisation). |
 | **CU2.2, CU2.4, CU3.4** | CHASSE.date_debut, date_fin, nb_places_max et nb_gagnants_max ; PARTICIPATION.temps_total_s, rang_arrivee et recompense_attribuee (récompense attribuée une seule fois). |
 | **CU3.5** | ETAPE.essais_max et delai_blocage_min ; chaque soumission est enregistrée dans TENTATIVE (statut EN_ATTENTE pour une photo, jusqu'à la décision de l'organisateur). |
 | **CU6.2** | DEMANDE_EXPORT : statut de la génération, archive et lien de téléchargement valable 48 heures (lien_hash, lien_expire_le) ; la demande est journalisée dans JOURNAL_AUDIT. |
 | **CU7.3, CU8.7** | BADGE.condition_obtention ; BADGE.date_retrait pour un succès retiré de la liste. |
 | **CU8.3, CU8.4, CU8.8** | Attribution ou retrait de rôle, suspension, bannissement, réactivation et modification du plafond de récompense tracés dans JOURNAL_AUDIT. |
+| **CU8.9** | UTILISATEUR.pseudo remplacé par un pseudo neutre généré, UTILISATEUR.avatar_url vidé et fichier supprimé ; réinitialisation tracée dans JOURNAL_AUDIT. |
 
 ## 7.4 Traçabilité des règles de gestion
 
@@ -1665,7 +1742,7 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 | **Anonymisation et droit à l'oubli (RGPD) (RG-03, RG-11)** | UTILISATEUR.statut_compte, PARTICIPATION, NOTE_ORGA | Passage à ANONYMISE, effacement des champs nominatifs (email, pseudo, avatar_url, mdp_hash), suppression ou anonymisation des notes associées tout en conservant l'historique statistique de classement. |
 | **Gouvernance RBAC et moindre privilège (RG-02, RG-16)** | ROLE, POSSEDER, DEMANDE_ORGA.statut | Guards NestJS (@Roles()) vérifiant les rôles à chaque appel API ; un ADMIN ne dispose pas des droits ORGANISATEUR par défaut ; traçabilité de l'administrateur traitant sur DEMANDE_ORGA. |
 | **Sessions révocables et limitation des tentatives (RG-17, RG-18)** | SESSION, BLOCAGE_CONNEXION | Guard d'authentification : jeton d'accès valide et session non révoquée à chaque appel ; rotation du jeton de rafraîchissement à chaque renouvellement ; compteur d'échecs consulté avant toute vérification de mot de passe. |
-| **Cycle de vie et modération d'une chasse (RG-14, RG-22, RG-23)** | CHASSE.statut, CHASSE.date_fin, JOURNAL_AUDIT | Transitions de statut réservées au rôle prévu (Figure 4) ; inscriptions et validations refusées hors du statut PUBLIEE ou après date_fin ; chaque action de modération écrit une ligne d'audit. |
+| **Cycle de vie et modération d'une chasse (RG-14, RG-22, RG-23, RG-27)** | CHASSE.statut, CHASSE.date_apparition, CHASSE.date_fin, JOURNAL_AUDIT | Transitions de statut réservées au rôle prévu (Figure 4) ; inscriptions, validations et révélations d'indice refusées hors du statut PUBLIEE ou après date_fin ; chasse absente des réponses faites aux joueurs avant date_apparition ; chaque action de modération écrit une ligne d'audit. |
 
 ## 7.5 Glossaire des statuts
 
@@ -1675,7 +1752,7 @@ Chaque statut a un code, utilisé dans la base de données et l'API, et un libel
 |------------|-------------|------------------------------------------|-------------|
 | **Chasse (CHASSE.statut)** | | | |
 | BROUILLON | Brouillon | Chasse en cours de création, absente du catalogue. | RG-10, CU7.1 |
-| PUBLIEE | Publiée | Chasse visible au catalogue et ouverte aux inscriptions. | RG-09, CU7.4 |
+| PUBLIEE | Publiée | Chasse visible au catalogue et ouverte aux inscriptions, à partir de sa date d'apparition si elle en a une. | RG-09, RG-27, CU7.4 |
 | DEPUBLIEE | Dépubliée | Chasse retirée du catalogue par un administrateur ; inscriptions et validations suspendues jusqu'à sa republication. | RG-23, CU8.6 |
 | ARCHIVEE | Archivée | Chasse close : date de fin atteinte, suppression par l'organisateur alors que des joueurs y étaient inscrits, ou suppression du compte de son organisateur. Le classement reste consultable. | RG-04, RG-22, CU7.1 |
 | SUPPRIMEE | Supprimée | Chasse supprimée par un administrateur ; son contenu n'est plus servi. | RG-14, CU8.6 |
@@ -1701,9 +1778,9 @@ Chaque statut a un code, utilisé dans la base de données et l'API, et un libel
 | CORRECTE | Correcte | Réponse acceptée ; l'étape est validée. | CU3.5 |
 | INCORRECTE | Incorrecte | Réponse refusée ; un essai est décompté. | CU3.5 |
 | **Signalement (SIGNALEMENT.statut)** | | | |
-| OUVERT | Ouvert | Signalement déposé, en attente de traitement. | RG-24, CU2.7 |
-| TRAITE | Traité | Signalement suivi d'une dépublication ou d'une suppression. | CU8.6 |
-| REJETE | Rejeté | Signalement classé sans suite. | CU8.6 |
+| OUVERT | Ouvert | Signalement déposé, en attente de traitement. | RG-24, CU2.7, CU2.8 |
+| TRAITE | Traité | Signalement suivi d'une dépublication ou d'une suppression (chasse), ou d'une réinitialisation du pseudo ou de l'avatar (compte). | CU8.6, CU8.9 |
+| REJETE | Rejeté | Signalement classé sans suite. | CU8.6, CU8.9 |
 | **Export des données (DEMANDE_EXPORT.statut)** | | | |
 | EN_COURS | En cours | Archive en cours de génération ; aucune nouvelle demande acceptée. | CU6.2 |
 | DISPONIBLE | Disponible | Archive téléchargeable pendant 48 heures. | CU6.2 |
@@ -1767,7 +1844,7 @@ enum HuntStatus {
 
 | **Domaine** | **Choix** |
 |------------------|------------------------------------------------------------|
-| **Front-end** | React, Vite et TypeScript, sous forme de PWA. React Router pour la navigation ; TanStack Query pour les données serveur (cache, relance, état hors-ligne) ; React Hook Form et Zod pour la validation des formulaires ; Tailwind CSS et composants accessibles Radix UI (shadcn/ui) ; vite-plugin-pwa (Workbox) pour le Service Worker. |
+| **Front-end** | React, Vite et TypeScript, sous forme de PWA. Une seule famille de bibliothèques, TanStack, pour la navigation (TanStack Router), les données serveur (TanStack Query : cache, relance, état hors-ligne) et les formulaires (TanStack Form) ; Zod pour la validation des saisies ; Tailwind CSS et composants accessibles Radix UI (shadcn/ui) ; vite-plugin-pwa (Workbox) pour le Service Worker. |
 | **Back-end** | NestJS (TypeScript, Node.js LTS) |
 | **Données** | PostgreSQL ; ORM Prisma, pour des migrations versionnées et typées |
 | **Cartographie** | Leaflet, OpenStreetMap et API Geolocation du navigateur ; distances calculées par la formule de Haversine (§ 8.8) |
@@ -1883,11 +1960,12 @@ Les routes ci-dessous découlent des cas d'usage (§ 6) et des règles de gestio
 | POST | `/me/notifications/read-all` | Joueur | CU6.3 |
 | POST | `/me/organizer-requests` | Joueur | CU4.1, RG-02, RG-19 |
 | **Catalogue et inscription** | | | |
-| GET | `/hunts` | Joueur | CU2.1, RG-10 |
-| GET | `/hunts/{id}` | Joueur | CU2.2 |
-| POST | `/hunts/join-by-code` | Joueur | CU2.3 |
-| POST | `/hunts/{id}/participations` | Joueur | CU2.4, RG-12, RG-22 |
+| GET | `/hunts` | Joueur | CU2.1, RG-10, RG-27 |
+| GET | `/hunts/{id}` | Joueur | CU2.2, RG-27 |
+| POST | `/hunts/join-by-code` | Joueur | CU2.3, RG-27 |
+| POST | `/hunts/{id}/participations` | Joueur | CU2.4, RG-12, RG-22, RG-27 |
 | POST | `/hunts/{id}/reports` | Joueur | CU2.7, RG-24 |
+| POST | `/users/{id}/reports` | Joueur | CU2.8, RG-24 |
 | GET | `/me/participations` | Joueur | CU2.5 |
 | POST | `/participations/{id}/abandon` | Joueur | CU2.5 |
 | GET | `/hunts/{id}/leaderboard` | Joueur | CU2.6 |
@@ -1896,7 +1974,7 @@ Les routes ci-dessous découlent des cas d'usage (§ 6) et des règles de gestio
 | GET | `/participations/{id}` | Joueur | CU3.1, CU3.3, RG-08, RG-15 |
 | POST | `/participations/{id}/steps/{stepId}/validations` | Joueur | CU3.1, CU3.4, RG-06, RG-07 |
 | POST | `/participations/{id}/steps/{stepId}/attempts` | Joueur | CU3.5 |
-| POST | `/participations/{id}/hints/{hintId}/reveal` | Joueur | CU3.2, RG-08, RG-21 |
+| POST | `/participations/{id}/hints/{hintId}/reveal` | Joueur | CU3.2, RG-08, RG-21, RG-22 |
 | GET | `/files/{id}` | Joueur | § 8.6 |
 | **Organisateur** | | | |
 | GET | `/organizer/hunts` | Organisateur | CU7.5, RG-16 |
@@ -1923,12 +2001,13 @@ Les routes ci-dessous découlent des cas d'usage (§ 6) et des règles de gestio
 | PATCH | `/admin/organizer-requests/{id}` | Administrateur | CU8.2, RG-02 |
 | PUT, DELETE | `/admin/users/{id}/roles/organizer` | Administrateur | CU8.3 |
 | POST, DELETE | `/admin/users/{id}/sanctions` | Administrateur | CU8.4, RG-13 |
+| POST | `/admin/users/{id}/profile-reset` | Administrateur | CU8.9 |
 | DELETE | `/admin/users/{id}` | Administrateur | CU8.5, RG-03, RG-04 |
 | PATCH | `/admin/hunts/{id}/owner` | Administrateur | RG-04 |
 | POST | `/admin/hunts/{id}/unpublish` | Administrateur | CU8.6, RG-23 |
 | POST | `/admin/hunts/{id}/republish` | Administrateur | CU8.6, RG-23 |
 | DELETE | `/admin/hunts/{id}` | Administrateur | CU8.6, RG-14 |
-| GET, PATCH | `/admin/reports[/{id}]` | Administrateur | CU8.1, CU8.6, RG-24 |
+| GET, PATCH | `/admin/reports[/{id}]` | Administrateur | CU8.1, CU8.6, CU8.9, RG-24 |
 | GET, POST, PATCH, DELETE | `/admin/achievements[/{id}]` | Administrateur | CU8.7 |
 | PUT | `/admin/achievements/{id}/image` | Administrateur | CU8.7 |
 | GET, PATCH | `/admin/settings[/{code}]` | Administrateur | CU8.8, RG-25 |
@@ -1953,7 +2032,7 @@ La photo d'une réponse (CU3.5) est envoyée avec la tentative, sur la route `/a
 | Journal d'audit | Traçabilité des actions d'administration | Intérêt légitime | 12 mois |
 | Demandes d'export | Droit d'accès et de portabilité | Obligation légale | Archive supprimée à l'expiration du lien (48 heures) ; trace de la demande conservée 12 mois |
 | Notifications | Information de l'utilisateur | Exécution du contrat | 90 jours |
-| Signalements | Modération des contenus | Intérêt légitime | 12 mois après leur traitement |
+| Signalements | Modération des contenus et des comptes | Intérêt légitime | 12 mois après leur traitement |
 | Notes privées des organisateurs | Organisation des chasses | Intérêt légitime de l'organisateur | Jusqu'à leur suppression par leur auteur ou à la suppression du compte du joueur (RG-11) ; voir R13 |
 | Journaux techniques, sans donnée personnelle en clair | Exploitation et sécurité | Intérêt légitime | 6 mois |
 
@@ -1965,10 +2044,10 @@ La photo d'une réponse (CU3.5) est envoyée avec la tentative, sur la route `/a
 
 ## 8.8 Géolocalisation, carte et hors-ligne
 
-- **Calcul de distance.** La distance entre la position transmise et le repère est calculée dans l'API par la formule de Haversine. À l'échelle d'un rayon de validation de quelques dizaines de mètres, son écart avec un calcul géodésique exact est négligeable devant l'imprécision du GPS. Une étape en mode Position est validée si cette distance est inférieure ou égale à ETAPE.rayon_validation_m.
+- **Calcul de distance.** La distance entre la position transmise et le repère est calculée dans l'API par la formule de Haversine. À l'échelle d'un rayon de validation de quelques mètres à quelques dizaines de mètres, son écart avec un calcul géodésique exact est négligeable devant l'imprécision du GPS. Une étape en mode Position est validée si cette distance est inférieure ou égale à ETAPE.rayon_validation_m.
 - **Filtre par zone.** Le catalogue filtre d'abord les chasses par un rectangle englobant sur les coordonnées de la zone de départ, qui s'appuie sur un index classique, puis trie le résultat par distance.
 - **Pourquoi pas PostGIS.** Prisma ne gère pas nativement les types géographiques : PostGIS imposerait des requêtes SQL écrites à la main, hors du typage de l'ORM, pour un volume de quelques dizaines de chasses. Les coordonnées restant stockées en latitude et longitude, PostGIS pourra être ajouté plus tard sans changer le modèle.
-- **Précision.** Le cercle de précision du GPS est affiché au joueur ; le rayon de validation est réglable par étape, et les modes Code et Réponse restent disponibles là où le GPS est peu fiable (R05).
+- **Précision.** Le cercle de précision du GPS est affiché au joueur ; le rayon de validation est réglable par étape, et les modes Code et Réponse restent disponibles là où le GPS est peu fiable (R05). Le rayon par défaut (5 m) est du même ordre que l'erreur courante d'un GPS de téléphone : l'organisateur l'élargit là où le terrain l'exige (CU7.2).
 - **Tuiles.** Seules les tuiles réellement consultées sont mises en cache, conformément aux conditions d'usage des serveurs OpenStreetMap ; le fournisseur de tuiles est un paramètre de configuration (R08).
 - **Contenu du cache hors-ligne (RG-07).** L'application elle-même, les tuiles consultées, l'étape courante avec ses indices déjà révélés, le dernier classement, le dernier inventaire et les dernières notifications. La file d'attente contient au plus une validation : celle de l'étape courante.
 
@@ -2133,15 +2212,15 @@ La capacité des jalons 2 à 5 est brute : les congés ne sont pas déduits. Ell
 | | Sécurité : en-têtes, limitations, revue OWASP | 20 h |
 | | Déploiement, sauvegardes, supervision | 32 h |
 | | Tests de bout en bout et accessibilité | 44 h |
-| | Notifications, signalement, paramétrage de la monnaie | 8 h |
+| | Notifications, signalement (chasses et comptes), paramétrage de la monnaie | 13 h |
 | | Documentation technique | 16 h |
-| | Marge | 20 h |
+| | Marge | 15 h |
 | **5. Démonstration** | Tests sur le terrain et corrections | 80 h |
 | | Pré-recette, jeu de données, répétitions | 40 h |
 | | Bilan, limites et suites | 30 h |
 | | Marge | 30 h |
 
-Les trois ajouts de la version 5 (centre de notifications, signalement, paramétrage de la monnaie) sont réalisés au jalon 4, afin de réserver le jalon 3 au parcours à démontrer. Les marges sont de 20 heures au jalon 3 (12,5 % de sa capacité) et de 20 heures au jalon 4 (10 %) : elles restent le point de vigilance du planning (R01, R02).
+Les trois ajouts de la version 5 (centre de notifications, signalement, paramétrage de la monnaie) sont réalisés au jalon 4, afin de réserver le jalon 3 au parcours à démontrer. Le signalement des comptes, ajouté après la version 5 (annexe C), y est réalisé aussi : ses 5 heures sont prises sur la marge du jalon 4. Les marges sont de 20 heures au jalon 3 (12,5 % de sa capacité) et de 15 heures au jalon 4 (7,5 %) : elles restent le point de vigilance du planning (R01, R02).
 
 **Suivi du prévu et du réalisé.** Chaque ticket porte une estimation en heures (cadrage, relecture, tests) et le temps réellement passé. À chaque jalon, le référent consolide l'écart par lot et le consigne au journal des décisions. Un dépassement qui consomme la marge d'un jalon déclenche la réduction de périmètre prévue par R01.
 
@@ -2200,7 +2279,7 @@ Pour chaque risque, le registre indique les mesures de prévention, le plan B à
 | **R03** | **Indisponibilité d'un membre de l'équipe.** La capacité de relecture baisse d'un quart et des tickets restent sans pilote ou sans relecteur. | 2 | 3 | **6** | Rôles partagés : tout membre peut piloter ou relire tout ticket (§ 9.3). Documentation technique tenue à jour. Normes de développement communes (§ 11). | Redistribuer les tickets. Réduire le périmètre selon R01. | Référent de jalon |
 | **R04** | **Écart avec les attentes du client.** Le client attend des fonctionnalités écartées (réalité augmentée, espace partenaires) ou juge le prototype insuffisant pour décider. | 2 | 3 | **6** | Périmètre, renoncements et critères de réussite approuvés par le client au cadrage (§ 9.3). Critères formulés en scénarios vérifiables (§ 2.2). Maquettes validées avant la construction (§ 9.2). | Présenter au bilan les évolutions possibles et leurs conditions. Arbitrage du client sur la suite. | Référent de jalon |
 | **Technique** | | | | | | | |
-| **R05** | **Précision GPS insuffisante.** En ville dense, sous couvert végétal ou en intérieur, l'écart de position dépasse le rayon de validation et l'étape ne peut pas être validée. | 4 | 3 | **12** | Rayon de validation paramétrable (15 m par défaut). Cercle de précision affiché au joueur. Repérage des étapes sur le terrain par l'organisateur. Modes Code et Réponse disponibles. | Configurer les étapes sensibles en validation par code. Pour la démonstration, parcours testé sur site au préalable. | Pilote des tickets concernés |
+| **R05** | **Précision GPS insuffisante.** En ville dense, sous couvert végétal ou en intérieur, l'écart de position dépasse le rayon de validation et l'étape ne peut pas être validée. | 4 | 3 | **12** | Rayon de validation paramétrable (5 m par défaut, à élargir par l'organisateur selon le terrain). Cercle de précision affiché au joueur. Repérage des étapes sur le terrain par l'organisateur. Modes Code et Réponse disponibles. | Configurer les étapes sensibles en validation par code. Pour la démonstration, parcours testé sur site au préalable. | Pilote des tickets concernés |
 | **R06** | **Défaut de synchronisation hors-ligne.** Une validation est perdue, dupliquée ou rejetée au retour du réseau ; la progression n'est pas restaurée après un rechargement. | 3 | 3 | **9** | Hors-ligne limité à l'étape courante : la file contient au plus une validation (RG-07). Resynchronisation idempotente, revérifiée par le serveur. Tests en mode avion intégrés à la recette. | Limiter le hors-ligne à la consultation de la carte et de l'étape courante ; validations en ligne uniquement. | Pilote des tickets concernés |
 | **R07** | **Limites des PWA sur iOS.** Géolocalisation et stockage hors-ligne plus restreints que sur Android, installation moins directe. | 3 | 2 | **6** | Tests sur iPhone dès le jalon Construction. Suivi GPS limité à l'écran de jeu actif. Cache limité à la zone de la chasse. | Démonstration sur Android. Limites iOS documentées dans le bilan. | Pilote des tickets concernés |
 | **R08** | **Conditions d'usage des tuiles OpenStreetMap.** Les serveurs de tuiles publics interdisent le préchargement de zones pour un usage hors-ligne ; un usage non conforme peut être bloqué sans préavis. | 2 | 3 | **6** | Ne mettre en cache que les tuiles réellement consultées. Fournisseur de tuiles configurable. Attribution OpenStreetMap affichée. | Basculer vers un fournisseur de tuiles qui autorise le hors-ligne, ou vers des tuiles auto-hébergées. | Pilote des tickets concernés |
@@ -2414,3 +2493,18 @@ Cette annexe récapitule les points que la version précédente laissait ouverts
 - *Tèrra Aventura* – <https://www.terra-aventura.fr>
 - *Actionbound* – <https://actionbound.com>
 
+# Annexe C – Modifications apportées après la version 5 {.annexe}
+
+Cette annexe liste les changements de fond décidés par l'équipe le 15 décembre 2026, après la remise de la version 5. Le reste du document est inchangé.
+
+| **Sujet** | **Modification** | **Détail** |
+|-----------------------|-----------------------------------------------------|-------------|
+| Rayon de validation | Valeur par défaut ramenée de 15 m à 5 m ; le rayon reste réglable par étape. La cotation de R05 n'a pas été révisée : à réexaminer par l'équipe. | RG-06, § 7.3, § 8.8, R05 |
+| Bibliothèques du front | Une seule famille, TanStack (Router, Query, Form), avec Zod ; React Router et React Hook Form sont retirés. | § 8.1 |
+| Date d'apparition | Nouvelle date, facultative, à partir de laquelle une chasse publiée est visible et ouverte aux inscriptions ; distincte de la date de début, qui ouvre le jeu. | RG-27, RG-10, CU2.1, CU2.2, CU2.3, CU7.1, CU7.4, § 7.2, § 7.3, § 7.5, § 8.6 |
+| Signalement d'un compte | Le signalement est étendu aux comptes (pseudo ou avatar inapproprié) ; l'administrateur peut réinitialiser un pseudo ou un avatar. | RG-24, RG-26, CU2.8, CU8.9, § 4.3, § 7.2, § 7.3, § 7.5, § 8.6 |
+| Indices d'une chasse fermée | La révélation d'un indice est refusée sur une chasse archivée ou dépubliée. | RG-22, RG-23, CU3.2, § 7.3, § 7.4 |
+| Publication et date de fin | Une chasse dont la date de fin est déjà passée ne peut pas être publiée. | RG-09, CU7.4, § 7.3 |
+| Charge | Le signalement des comptes ajoute 5 heures au jalon 4, prises sur sa marge (15 heures au lieu de 20). | § 9.6 |
+
+Les figures (diagramme de cas d'usage, modèle conceptuel, diagramme d'états) n'ont pas été régénérées : elles ne montrent ni CU2.8, ni CU8.9, ni l'attribut date_apparition, ni la seconde cible de SIGNALEMENT.
