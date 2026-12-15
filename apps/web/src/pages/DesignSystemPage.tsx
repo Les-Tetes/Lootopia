@@ -1,25 +1,38 @@
-import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-
 
 import { Button } from '@/components/ui/button';
 import { SearchBar } from '@/components/ui/search-bar';
 import { ReferenceForm } from '@/features/reference-form/ReferenceForm';
-import { api } from '@/lib/api';
+import { ApiError } from '@/lib/api-error';
 
 import type { ReferenceFormValues } from '@/features/reference-form/reference-form-schema';
 import type { JSX } from 'react';
+
+const SIMULATED_REFUSAL_NICKNAME = 'erreur';
+
+/*
+Demo only: nothing is sent to the API. The nickname « erreur » simulates a Problem Details refusal,
+to show how API errors are displayed. Real screens pass a call of the API client instead.
+*/
+async function simulateApiCall(values: ReferenceFormValues): Promise<void> {
+  await Promise.resolve();
+  if (values.nickname === SIMULATED_REFUSAL_NICKNAME) {
+    throw new ApiError({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      title: 'Données invalides',
+      detail: "Exemple d'erreur renvoyée par l'API.",
+      errors: [{ field: 'nickname', message: 'Ce pseudo est déjà pris.' }],
+    });
+  }
+}
 
 /**
 Shows the design system components and the reference form, for the team and the reviews.
 */
 export function DesignSystemPage(): JSX.Element {
   const [lastSearch, setLastSearch] = useState<string | null>(null);
-  const updateProfile = useMutation({
-    mutationFn: async (values: ReferenceFormValues) => {
-      await api.request<unknown>('PATCH', '/me', values);
-    },
-  });
+  const [isSaved, setIsSaved] = useState(false);
 
   return (
     <div className="flex flex-col gap-8">
@@ -42,14 +55,25 @@ export function DesignSystemPage(): JSX.Element {
           Barre de recherche
         </h2>
         <SearchBar label="Rechercher une chasse" onSearch={setLastSearch} />
-        {lastSearch === null ? null : <p aria-live="polite">Recherche : {lastSearch}</p>}
+        <p role="status">{lastSearch === null ? '' : `Recherche : ${lastSearch}`}</p>
       </section>
 
       <section aria-labelledby="form-title" className="flex flex-col gap-3">
         <h2 id="form-title" className="text-xl font-semibold">
           Formulaire de référence
         </h2>
-        <ReferenceForm onSubmit={updateProfile.mutateAsync} />
+        <p className="text-sm text-muted-foreground">
+          Démonstration : rien n'est envoyé à l'API. Le pseudo « {SIMULATED_REFUSAL_NICKNAME} » simule un refus de
+          l'API.
+        </p>
+        <ReferenceForm
+          onSubmit={async (values) => {
+            setIsSaved(false);
+            await simulateApiCall(values);
+            setIsSaved(true);
+          }}
+        />
+        <p role="status">{isSaved ? "Valeurs valides (rien n'a été envoyé)." : ''}</p>
       </section>
     </div>
   );

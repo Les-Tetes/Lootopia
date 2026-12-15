@@ -1,14 +1,25 @@
 /**
 @jest-environment jsdom
 */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { ApiError } from '@/lib/api-error';
+import { UNEXPECTED_ERROR_MESSAGE } from '@/lib/form-errors';
 
 import { ReferenceForm } from './ReferenceForm';
 
-const onSubmit = jest.fn<Promise<void>, [{ email: string; nickname: string }]>();
+import type { ReferenceFormValues } from './reference-form-schema';
+
+const emailTakenError = new ApiError({
+  status: 409,
+  code: 'EMAIL_TAKEN',
+  title: 'Conflit',
+  errors: [{ field: 'email', message: 'Adresse déjà utilisée.' }],
+});
+
+const onSubmit = jest.fn<(values: ReferenceFormValues) => Promise<void>>();
 
 async function fillAndSubmit(email: string, nickname: string): Promise<void> {
   const user = userEvent.setup();
@@ -18,7 +29,7 @@ async function fillAndSubmit(email: string, nickname: string): Promise<void> {
 }
 
 beforeEach(() => {
-  onSubmit.mockResolvedValue();
+  onSubmit.mockResolvedValue(undefined);
 });
 
 describe('ReferenceForm', () => {
@@ -42,14 +53,7 @@ describe('ReferenceForm', () => {
   });
 
   it('submit_apiValidationError_showsServerErrorUnderField', async () => {
-    onSubmit.mockRejectedValue(
-      new ApiError({
-        status: 409,
-        code: 'EMAIL_TAKEN',
-        title: 'Conflit',
-        errors: [{ field: 'email', message: 'Adresse déjà utilisée.' }],
-      }),
-    );
+    onSubmit.mockRejectedValue(emailTakenError);
     render(<ReferenceForm onSubmit={onSubmit} />);
 
     await fillAndSubmit('player@example.test', 'Explorer');
@@ -69,5 +73,29 @@ describe('ReferenceForm', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Votre compte est suspendu.');
+  });
+});
+
+describe('ReferenceForm unexpected cases', () => {
+  it('submit_nonApiError_showsGenericFormAlert', async () => {
+    onSubmit.mockRejectedValue(new TypeError('Unexpected token'));
+    render(<ReferenceForm onSubmit={onSubmit} />);
+
+    await fillAndSubmit('player@example.test', 'Explorer');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(UNEXPECTED_ERROR_MESSAGE);
+  });
+
+  it('change_afterApiFieldError_removesFieldError', async () => {
+    onSubmit.mockRejectedValue(emailTakenError);
+    render(<ReferenceForm onSubmit={onSubmit} />);
+    await fillAndSubmit('player@example.test', 'Explorer');
+    await screen.findByText('Adresse déjà utilisée.');
+
+    await userEvent.type(screen.getByLabelText('Adresse e-mail'), 'm');
+
+    expect(screen.queryByText('Adresse déjà utilisée.')).toBeNull();
+    expect(screen.getByLabelText('Adresse e-mail').getAttribute('aria-invalid')).toBe('false');
   });
 });

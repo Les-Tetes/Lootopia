@@ -9,6 +9,7 @@ import { referenceFormSchema } from './reference-form-schema';
 
 import type { ReferenceFormValues } from './reference-form-schema';
 import type { FormSubmitErrors } from '@/lib/form-errors';
+import type { AnyFieldApi } from '@tanstack/react-form';
 import type { JSX } from 'react';
 
 export interface ReferenceFormProperties {
@@ -34,6 +35,13 @@ async function submitToApi(
   }
 }
 
+/*
+A submit error (Zod or API) no longer applies once the user changes the field.
+*/
+function clearSubmitError({ fieldApi }: { fieldApi: AnyFieldApi }): void {
+  fieldApi.setMeta((meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: undefined } }));
+}
+
 /**
 Reference assembly of TanStack Form, Zod and the shadcn/ui fields: input errors under each field,
 API errors (Problem Details `errors` and `detail`) under the fields and above the form.
@@ -45,6 +53,7 @@ export function ReferenceForm({ onSubmit }: Readonly<ReferenceFormProperties>): 
       onSubmit: referenceFormSchema,
       onSubmitAsync: async ({ value }) => await submitToApi(onSubmit, value),
     },
+    listeners: { onChange: clearSubmitError },
   });
 
   return (
