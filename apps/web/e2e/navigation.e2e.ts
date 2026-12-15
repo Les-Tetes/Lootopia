@@ -28,8 +28,20 @@ test('le lien « Design system » est absent de la navigation de production', as
 
 test('la page ne déborde pas à 375 px', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/design-system');
+  await page.goto('/');
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('la page de démonstration du design system est absente en production', async ({ page }) => {
+  await page.goto('/design-system');
+
+  await expect(page.getByRole('heading', { name: 'Page introuvable' })).toBeVisible();
+});
+
+test('les pages de l\'espace organisateur se chargent à la demande', async ({ page }) => {
+  await page.goto('/organizer');
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Espace organisateur' })).toBeVisible();
 });

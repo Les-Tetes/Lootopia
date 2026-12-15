@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /**
 Field error sent by the API in the `errors` list of a validation problem (cahier § 8.6).
 */
@@ -8,28 +6,60 @@ export interface ApiFieldError {
   message: string;
 }
 
-const fieldErrorSchema = z.object({ field: z.string(), message: z.string() });
+/**
+RFC 9457 Problem Details, plus the application `code` and the `errors` list (cahier § 8.6).
+*/
+export interface ProblemDetails {
+  title: string | undefined;
+  detail: string | undefined;
+  code: string | undefined;
+  errors: readonly unknown[] | undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
 
 /*
-RFC 9457 Problem Details, plus the application `code` and the `errors` list (cahier § 8.6).
-Lenient on purpose: a malformed member is dropped (`catch`), the valid ones are kept.
+Hand-written instead of Zod: this file is in the entry chunk of every screen (the query client needs ApiError),
+while Zod is only needed by the forms.
+Lenient on purpose: a malformed member is dropped, the valid ones are kept.
 The real HTTP status comes from the response, not from the body.
 */
-export const problemDetailsSchema = z.object({
-  title: z.string().optional().catch(undefined),
-  detail: z.string().optional().catch(undefined),
-  code: z.string().optional().catch(undefined),
-  errors: z.array(z.unknown()).optional().catch(undefined),
-});
+export function parseProblemDetails(body: unknown): ProblemDetails | undefined {
+  if (!isRecord(body)) {
+    return undefined;
+  }
+  const { title, detail, code, errors } = body;
+  return {
+    title: asString(title),
+    detail: asString(detail),
+    code: asString(code),
+    errors: Array.isArray(errors) ? (errors as unknown[]) : undefined,
+  };
+}
 
 /**
 Keeps the items of the `errors` list that have the expected `{ field, message }` shape.
 */
 export function toFieldErrors(items: readonly unknown[] | undefined): ApiFieldError[] {
-  return (items ?? []).flatMap((item) => {
-    const parsed = fieldErrorSchema.safeParse(item);
-    return parsed.success ? [parsed.data] : [];
-  });
+  const fieldErrors: ApiFieldError[] = [];
+  const candidates = items ?? [];
+  for (const item of candidates) {
+    if (!isRecord(item)) {
+      continue;
+    }
+
+    const { field, message } = item;
+    if (typeof field === 'string' && typeof message === 'string') {
+      fieldErrors.push({ field, message });
+    }
+  }
+  return fieldErrors;
 }
 
 /**

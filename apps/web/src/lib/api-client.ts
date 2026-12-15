@@ -1,4 +1,4 @@
-import { ApiError, problemDetailsSchema, toFieldErrors } from './api-error';
+import { ApiError, parseProblemDetails, toFieldErrors } from './api-error';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -14,8 +14,16 @@ export interface ApiClientOptions {
 }
 
 export interface ApiClient {
-  request: <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>;
+  /**
+  `signal` lets the caller cancel the call (TanStack Query passes its own); every call also stops after `REQUEST_TIMEOUT_MS`.
+  */
+  request: <T>(method: HttpMethod, path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 }
+
+/**
+A stalled connection ends in a `NETWORK_ERROR` instead of a loading state that never stops.
+*/
+export const REQUEST_TIMEOUT_MS = 15_000;
 
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR';
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
@@ -59,11 +67,10 @@ async function toApiError(response: Response): Promise<ApiError> {
   if (!contentType.includes('json')) {
     return new ApiError(fallback);
   }
-  const parsed = problemDetailsSchema.safeParse(await readJson(response));
-  if (!parsed.success) {
+  const problem = parseProblemDetails(await readJson(response));
+  if (problem === undefined) {
     return new ApiError(fallback);
   }
-  const problem = parsed.data;
   return new ApiError({
     status: response.status,
     code: problem.code ?? fallback.code,
@@ -76,8 +83,31 @@ async function toApiError(response: Response): Promise<ApiError> {
 /**
 Single entry point for API calls: adds the `Authorization` header and reads Problem Details errors.
 */
+/*
+Aborts when the caller cancels or after the timeout. Written with `AbortController` and `setTimeout`:
+`AbortSignal.any` and `AbortSignal.timeout` are missing from older mobile browsers.
+*/
+function withTimeout(callerSignal: AbortSignal | undefined): { signal: AbortSignal; clear: () => void } {
+  const controller = new AbortController();
+  const abort = (): void => {
+    controller.abort();
+  };
+  const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+  if (callerSignal?.aborted === true) {
+    abort();
+  }
+  callerSignal?.addEventListener('abort', abort, { once: true });
+  return {
+    signal: controller.signal,
+    clear: (): void => {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', abort);
+    },
+  };
+}
+
 export function createApiClient(options: ApiClientOptions): ApiClient {
-  async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: HttpMethod, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const headers = new Headers({ Accept: 'application/json, application/problem+json' });
     const bearer = options.getAccessToken();
     if (bearer !== null) {
@@ -89,17 +119,23 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       init.body = JSON.stringify(body);
     }
 
-    let response: Response;
+    const timeout = withTimeout(signal);
+    init.signal = timeout.signal;
     try {
-      response = await fetch(`${options.baseUrl}${path}`, init);
-    } catch {
-      // No response at all (offline, DNS, CORS): same error type, so screens handle one case.
-      throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE, title: 'Le serveur est injoignable.' });
+      let response: Response;
+      try {
+        response = await fetch(`${options.baseUrl}${path}`, init);
+      } catch {
+        // No response at all (offline, DNS, CORS, timeout, cancel): same error type, so screens handle one case.
+        throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE, title: 'Le serveur est injoignable.' });
+      }
+      if (!response.ok) {
+        throw await toApiError(response);
+      }
+      return (await readSuccessBody(response)) as T;
+    } finally {
+      timeout.clear();
     }
-    if (!response.ok) {
-      throw await toApiError(response);
-    }
-    return (await readSuccessBody(response)) as T;
   }
 
   return { request };

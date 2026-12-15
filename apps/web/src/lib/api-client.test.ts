@@ -3,7 +3,7 @@
 */
 import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import { createApiClient } from './api-client';
+import { REQUEST_TIMEOUT_MS, createApiClient } from './api-client';
 import { ApiError } from './api-error';
 
 const fetchMock = jest.spyOn(globalThis, 'fetch');
@@ -117,6 +117,66 @@ describe('apiClient.request errors', () => {
     const actual = clientWithToken(null).request('GET', '/hunts');
 
     await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+  });
+});
+
+function hangUntilAborted(): void {
+  fetchMock.mockImplementation(
+    async (_url, init) =>
+      await new Promise<Response>((_resolve, reject) => {
+        const abort = (): void => {
+          reject(new DOMException('aborted', 'AbortError'));
+        };
+        if (init?.signal?.aborted === true) {
+          abort();
+        }
+        init?.signal?.addEventListener('abort', abort);
+      }),
+  );
+}
+
+describe('apiClient.request cancellation', () => {
+  it('request_noCallerSignal_sendsAbortableSignal', async () => {
+    await clientWithToken(null).request('GET', '/hunts');
+
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+  });
+
+  it('request_callerAborts_abortsFetchAndThrowsNetworkError', async () => {
+    hangUntilAborted();
+    const controller = new AbortController();
+
+    const actual = clientWithToken(null).request('GET', '/hunts', undefined, controller.signal);
+    controller.abort();
+
+    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+  });
+
+  it('request_callerAlreadyAborted_throwsNetworkError', async () => {
+    hangUntilAborted();
+    const controller = new AbortController();
+    controller.abort();
+
+    const actual = clientWithToken(null).request('GET', '/hunts', undefined, controller.signal);
+
+    await expect(actual).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+  });
+
+  it('request_noAnswerBeforeTimeout_throwsNetworkError', async () => {
+    jest.useFakeTimers();
+    try {
+      hangUntilAborted();
+
+      const actual = clientWithToken(null).request('GET', '/hunts');
+      const assertion = expect(actual).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+      jest.advanceTimersByTime(REQUEST_TIMEOUT_MS);
+
+      await assertion;
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
