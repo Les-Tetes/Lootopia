@@ -30,6 +30,8 @@ const config: Config = {
   coverageDirectory: "coverage",
 
   // An array of regexp pattern strings used to skip coverage collection
+  // Generated Prisma Client is not our code.
+  coveragePathIgnorePatterns: ["/node_modules/", "/generated/"],
   // coveragePathIgnorePatterns: [
   //   "\\\\node_modules\\\\"
   // ],
@@ -95,6 +97,8 @@ const config: Config = {
 
   // A map from regular expressions to module names or to arrays of module names that allow to stub out resources with a single module
   // moduleNameMapper: {},
+  // The generated Prisma Client imports its TypeScript files with a `.js` extension.
+  moduleNameMapper: { "^(\\.{1,2}/.*)\\.js$": "$1" },
 
   // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader
   // modulePathIgnorePatterns: [],
@@ -179,7 +183,12 @@ const config: Config = {
   // testRunner: "jest-circus/runner",
 
   // A map from regular expressions to paths to transformers
-  // transform: undefined,
+  // The API needs its decorator settings. NestJS 12 ships ES modules only: tests run as ES modules
+  // (`--experimental-vm-modules`, see the `test` script and apps/api/tsconfig.spec.json).
+  transform: {
+    "^.+\\.ts$": ["ts-jest", { tsconfig: "apps/api/tsconfig.spec.json", useESM: true }],
+  },
+  extensionsToTreatAsEsm: [".ts"],
 
   // An array of regexp pattern strings that are matched against all source file paths, matched files will skip transformation
   // transformIgnorePatterns: [
