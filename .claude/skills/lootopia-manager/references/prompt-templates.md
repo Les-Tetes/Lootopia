@@ -13,7 +13,7 @@ Tests: write the test plan first (Skill `unit-tests-skills:generate-test-cases`)
 ## LOCAL CI block (append to every prompt; run it before EVERY push)
 
 ```
-Local CI (mirror of .github/workflows, all green before each push; delete `coverage/` first, ESLint does not ignore it): `npm ci` (if the lockfile changed), `npx prisma validate` + `npx prisma generate` (if a schema.prisma exists), `npm run lint`, `npm run duplication`, `npm run format:check --if-present`, `npm run typecheck`, `npm run test 2>&1 | tail -40`, `npm run build`, `npm run test:e2e` (always: the develop→main PR runs it). Database needed: `docker compose -p <lot> up -d` with your own free host ports, stopped after. Paste the summary of each command in your notes.
+Local CI (mirror of .github/workflows, all green before each push; delete `coverage/` first, ESLint does not ignore it): `npm ci` (if the lockfile changed), `npx prisma validate` + `npx prisma generate` (if a schema.prisma exists), `npm run lint`, `npm run duplication`, `npm run format:check --if-present`, `npm run typecheck`, `npm run test 2>&1 | tail -40`, `npm run build`, `npm run test:e2e` (always: the develop→main PR runs it; it serves on the fixed port 4173 and reuses any server already there, so check the port is free first). Database needed: `docker compose -p <lot> up -d` with your own free host ports, stopped after. Paste the summary of each command in your notes.
 ```
 
 ## impl
