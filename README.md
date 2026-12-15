@@ -21,7 +21,7 @@ npm run dev:web   # http://localhost:5173
   and Zod (forms), Tailwind CSS 4 and shadcn/ui components (Radix UI). No React Router, no React Hook Form.
 - `src/main.tsx`: mounts the app with the Query client and the router.
 - `src/router.tsx`: the whole route tree, declared in code. Two templates:
-  - `layouts/PlayerLayout.tsx`: player, mobile first, bottom navigation bar (`/`, `/design-system`);
+  - `layouts/PlayerLayout.tsx`: player, mobile first, bottom navigation bar (`/`, and `/design-system` in development only);
   - `layouts/BackOfficeLayout.tsx`: organizer and administrator, side navigation on computers
     (`/organizer`, `/admin`).
   Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
