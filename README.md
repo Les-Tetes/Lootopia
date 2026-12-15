@@ -7,7 +7,7 @@ Monorepo for the Lootopia prototype:
 
 ## Getting started
 
-Requires Node.js >= 24.15 (see `.nvmrc`) and Docker (with Docker Compose).
+Requires Node.js >= 24.15 (see `.nvmrc`), npm 11.19.1 exactly (`packageManager` and `engines` in `package.json`; `npm install -g npm@11.19.1`) and Docker (with Docker Compose).
 
 ```bash
 npm install

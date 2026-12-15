@@ -43,6 +43,10 @@ jobs:
           # Cache npm ; le lockfile est celui de la racine (workspaces)
           cache: npm
       # Installe les dépendances de tous les workspaces d'un coup
+      - name: Pin npm
+        # Same npm as local development: version read from package.json "packageManager"
+        run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+
       - name: Install dependencies
         # `npm ci` : installation stricte d'après package-lock.json
         run: npm ci --ignore-scripts
