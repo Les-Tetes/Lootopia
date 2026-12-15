@@ -2,22 +2,27 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module';
-
-const DEFAULT_PORT = 3000;
-
-function resolvePort(rawPort: string | undefined): number {
-  const port = Number(rawPort);
-  return Number.isSafeInteger(port) && port > 0 ? port : DEFAULT_PORT;
-}
+import { validateEnvironment } from './config/environment';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  // Throws before anything starts when the configuration is missing or invalid.
+  const environment = validateEnvironment(process.env);
+
+  const app = await NestFactory.create(AppModule.forRoot(environment));
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
 
-  const port = resolvePort(process.env['PORT']);
-  await app.listen(port);
-  Logger.log(`API listening on port ${String(port)}`, 'Bootstrap');
+  await app.listen(environment.port);
+  Logger.log(`API listening on port ${String(environment.port)}`, 'Bootstrap');
 }
 
-void bootstrap();
+async function main(): Promise<void> {
+  try {
+    await bootstrap();
+  } catch (error: unknown) {
+    Logger.error(error instanceof Error ? error.message : String(error), 'Bootstrap');
+    process.exitCode = 1;
+  }
+}
+
+void main();
