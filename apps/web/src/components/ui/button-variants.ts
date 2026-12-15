@@ -7,7 +7,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         action: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        details: 'border border-primary bg-background text-primary hover:bg-muted',
+        details: 'border border-border bg-surface text-foreground hover:bg-muted',
         accept: 'bg-accept text-accept-foreground hover:bg-accept/90',
         refuse: 'bg-refuse text-refuse-foreground hover:bg-refuse/90',
       },

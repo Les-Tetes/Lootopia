@@ -18,7 +18,7 @@ export function PlayerLayout(): JSX.Element {
       >
         <Outlet />
       </main>
-      <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 border-t border-muted bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex max-w-xl justify-around gap-2 p-2">
           <li>
             <Link to="/" className={navLinkClass}>

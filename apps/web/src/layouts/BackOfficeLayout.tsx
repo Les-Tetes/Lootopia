@@ -1,6 +1,6 @@
 import { Link, Outlet } from '@tanstack/react-router';
 
-import { navLinkClass } from '@/components/nav-link-class';
+import { navLinkOnDarkClass } from '@/components/nav-link-class';
 
 import type { JSX } from 'react';
 
@@ -11,21 +11,21 @@ Organizer and administrator template, for computers: side navigation, on top on 
 export function BackOfficeLayout(): JSX.Element {
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
-      <nav aria-label="Navigation principale" className="border-b border-border bg-muted p-4 md:w-64 md:border-r md:border-b-0">
+      <nav aria-label="Navigation principale" className="bg-nav p-4 text-nav-foreground md:w-64">
         <p className="mb-4 font-heading text-lg font-bold">Lootopia</p>
         <ul className="flex flex-wrap gap-2 md:flex-col">
           <li>
-            <Link to="/organizer" className={navLinkClass}>
+            <Link to="/organizer" className={navLinkOnDarkClass}>
               Organisateur
             </Link>
           </li>
           <li>
-            <Link to="/admin" className={navLinkClass}>
+            <Link to="/admin" className={navLinkOnDarkClass}>
               Administration
             </Link>
           </li>
           <li>
-            <Link to="/" className={navLinkClass}>
+            <Link to="/" className={navLinkOnDarkClass}>
               Espace joueur
             </Link>
           </li>

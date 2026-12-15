@@ -25,8 +25,8 @@ npm run dev:web   # http://localhost:5173
   - `layouts/BackOfficeLayout.tsx`: organizer and administrator, side navigation on computers
     (`/organizer`, `/admin`).
   Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
-- `src/index.css`: design system tokens (`@theme`: colours, fonts). The values are placeholders until
-  the mockup « Design system » page is available; components use only the token names.
+- `src/index.css`: design system tokens (`@theme`: colours, fonts). The colours come from the Figma
+  mockup variables and fonts (Cinzel Decorative for h1-h3, Montserrat for the body, self-hosted); components use only the token names.
 - `src/components/ui/`: shadcn/ui-style components (`Button` with the `action`, `details`, `accept`,
   `refuse` variants, `Input`, `Label`, `TextField`, `SearchBar`, `FormAlert`). `components.json`
   lets the shadcn CLI add more; the `@/` alias points to `src/`.
