@@ -56,7 +56,7 @@ Agents (defined in `.claude/agents/`): `lootopia-worker` (Opus) for implementati
 
 ### While PRs wait for review
 
-- A collaborator's review (changes requested or comments) on one of your PRs: after the current agent finishes, resume the issue's last agent with `SendMessage` if it still has context, otherwise launch a **feedback** agent (template). It fixes, re-runs the local CI, pushes. It never posts on the PR; give the user a short summary of what changed so they can answer the reviewer.
+- A collaborator's review (changes requested or comments) on one of your PRs: after the current agent finishes, resume the issue's last agent with `SendMessage` if it still has context, otherwise launch a **feedback** agent (template). It fixes, re-runs the local CI, pushes. It never posts on the PR and nobody on our side (agent or manager) ever resolves a review thread or hides a comment: only the comment's author does. Give the user a short summary of what changed so they can answer the reviewer.
 - Any PR you open (including manager-made ones): request a review from every other collaborator right away.
 - A PR approved but not merged: leave it, the collaborators merge.
 - A PR merged: clean up (worktree with `git worktree remove`, `git worktree prune`, local branch; remote branch if not auto-deleted), `git pull --ff-only` in the main checkout, re-run `ready-issues.sh`; newly unblocked issues join the queue.
