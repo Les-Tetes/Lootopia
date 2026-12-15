@@ -42,12 +42,13 @@ Models: `pcr-worker` (Opus) for implementation, security and legal; `pcr-worker-
    - **legal** if personal data processing, consent, retention or legal texts change (RGPD);
    - **security** always for code, and always **last**.
    MAJOR = exploitable security or privacy hole, data loss or corruption, wrong result in a normal flow, crash, or a legal text made false, with a concrete scenario; everything else is minor. Cycle 1 reviews the whole branch, cycle k≥2 only the diff since the previous cycle. Every finding is fixed (majors and minors) with tests. A cycle with a major → you launch a fresh agent for the next cycle of the same type; no major → move to the next type. Max 4 cycles per type; a major at cycle 4 → report to the user.
-3. The **last** cycle opens the PR to `develop` (title Conventional Commits in English, body with `Closes #<n>`, what was done and why, the test plan, any « décision requise »), and gets the GitHub checks green. It **never merges**.
+3. The **last** cycle opens the PR to `develop` (title Conventional Commits in English, body with `Closes #<n>`, what was done and why, the test plan, any « décision requise »), gets the GitHub checks green, then requests a review from every other team member (`gh pr edit --add-reviewer`, collaborators minus the author) so they are notified the PR is ready. It **never merges**.
 4. You: `mcp__ccd_pr__set_monitor` on the PR with `auto_fix=false, address_comments=false`, log it in `queue.md` and `plan.md`, report to the user in ≤ 5 lines, then **start the next ready issue** without waiting.
 
 ### While PRs wait for review
 
 - A collaborator's review (changes requested or comments) on one of your PRs: after the current agent finishes, resume the issue's last agent with `SendMessage` if it still has context, otherwise launch a **feedback** agent (template). It fixes, re-runs the local CI, pushes. It never posts on the PR; give the user a short summary of what changed so they can answer the reviewer.
+- Any PR you open (including manager-made ones): request a review from every other collaborator right away.
 - A PR approved but not merged: leave it, the collaborators merge.
 - A PR merged: clean up (worktree with `git worktree remove`, `git worktree prune`, local branch; remote branch if not auto-deleted), `git pull --ff-only` in the main checkout, re-run `ready-issues.sh`; newly unblocked issues join the queue.
 - `develop` moved while a branch is in progress: the agent merges `origin/develop` into it (no rebase, no force-push).
