@@ -1,0 +1,24 @@
+// Prisma schema of the Lootopia API.
+// Models and fields are named in English; tables and columns stay in French
+// through @@map and @map (specification § 7.7).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+// The connection URL comes from prisma.config.ts (DATABASE_URL).
+datasource db {
+  provider = "postgresql"
+}
+
+// Technical model only, so that a first migration exists.
+// Business tables come with the data model ticket (P001-002).
+model SchemaVersion {
+  id        Int      @id @default(autoincrement()) @map("id_version_schema")
+  label     String   @map("libelle")
+  createdAt DateTime @default(now()) @map("cree_le")
+
+  @@map("version_schema")
+}

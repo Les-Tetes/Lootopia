@@ -15,11 +15,14 @@
   "scripts": {
     "dev:api": "npm run dev --workspace=@lootopia/api",
     "dev:web": "npm run dev --workspace=@lootopia/web",
+    "db:migrate": "npm run db:migrate --workspace=@lootopia/api",
+    "db:generate": "npm run db:generate --workspace=@lootopia/api",
+    "db:validate": "npm run db:validate --workspace=@lootopia/api",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
-    "test": "jest",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:e2e": "playwright test",
     "duplication": "jscpd"
   },
@@ -27,6 +30,7 @@
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint-react/eslint-plugin": "5.30.6",
     "@eslint/js": "10.0.1",
+    "@jest/globals": "30.5.2",
     "@playwright/test": "1.65.1",
     "@types/jest": "^30.0.0",
     "@types/node": "24.19.2",
