@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+/*
+  Design system tokens.
+  PLACEHOLDER VALUES: the « Design system » page of the mockup was not found in the repository.
+  Replace these values with the mockup ones; the token names are what the components use.
+  Every text / background pair below reaches the WCAG 2.1 AA contrast ratio (4.5:1).
+*/
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-background: #ffffff;
+  --color-foreground: #1a1a1a;
+  --color-muted: #f3f4f1;
+  --color-muted-foreground: #4b5049;
+  --color-border: #767c74;
+
+  /* Action button and brand colour (same green as the `theme-color` of index.html). */
+  --color-primary: #1f3a2e;
+  --color-primary-foreground: #ffffff;
+  /* « Accepter / Oui » */
+  --color-accept: #166534;
+  --color-accept-foreground: #ffffff;
+  /* « Refuser / Non » and error messages */
+  --color-refuse: #b42318;
+  --color-refuse-foreground: #ffffff;
+  /* Keyboard focus ring */
+  --color-ring: #2563eb;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+  }
+}
