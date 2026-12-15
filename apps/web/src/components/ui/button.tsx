@@ -20,9 +20,8 @@ export function Button({
   className,
   variant,
   asChild = false,
-  type = 'button',
   ...properties
 }: Readonly<ButtonProperties>): JSX.Element {
   const classes = cn(buttonVariants({ variant }), className);
-  return asChild ? <Slot className={classes} {...properties} /> : <button type={type} className={classes} {...properties} />;
+  return asChild ? <Slot className={classes} {...properties} /> : <button type="button" className={classes} {...properties} />;
 }

@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+
+test('naviguer met à jour le titre et déplace le focus sur le contenu', async ({ page }) => {
+  await page.goto('/organizer');
+  await expect(page).toHaveTitle('Espace organisateur - Lootopia');
+
+  await page.getByRole('link', { name: 'Administration' }).click();
+
+  await expect(page).toHaveTitle('Administration - Lootopia');
+  await expect(page.locator('#main-content')).toBeFocused();
+});
+
+test('le lien « Aller au contenu » est le premier élément atteint au clavier', async ({ page }) => {
+  await page.goto('/organizer');
+  await expect(page.getByRole('heading', { level: 1, name: 'Espace organisateur' })).toBeVisible();
+
+  await page.keyboard.press('Tab');
+
+  await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeFocused();
+});
+
+test('le lien « Design system » est absent de la navigation de production', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page.getByRole('link', { name: 'Accueil' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Design system' })).toHaveCount(0);
+});
+
+test('la page ne déborde pas à 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/design-system');
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});

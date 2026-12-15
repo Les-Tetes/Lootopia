@@ -11,9 +11,13 @@ export interface SearchBarProperties {
   */
   label: string;
   onSearch: (query: string) => void;
+  /**
+  Called when the user edits the field, so the screen can drop results of the previous query.
+  */
+  onQueryChange?: () => void;
 }
 
-export function SearchBar({ label, onSearch }: Readonly<SearchBarProperties>): JSX.Element {
+export function SearchBar({ label, onSearch, onQueryChange }: Readonly<SearchBarProperties>): JSX.Element {
   const inputId = useId();
   const [query, setQuery] = useState('');
 
@@ -31,11 +35,13 @@ export function SearchBar({ label, onSearch }: Readonly<SearchBarProperties>): J
       </label>
       <Input
         id={inputId}
+        className="min-w-0 flex-1"
         type="search"
         placeholder={label}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
+          onQueryChange?.();
         }}
       />
       <Button type="submit">Rechercher</Button>

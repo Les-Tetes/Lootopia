@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SearchBar } from '@/components/ui/search-bar';
 import { ReferenceForm } from '@/features/reference-form/ReferenceForm';
 import { ApiError } from '@/lib/api-error';
+import { usePageTitle } from '@/lib/page-title';
 
 import type { ReferenceFormValues } from '@/features/reference-form/reference-form-schema';
 import type { JSX } from 'react';
@@ -27,10 +28,18 @@ async function simulateApiCall(values: ReferenceFormValues): Promise<void> {
   }
 }
 
+function searchStatus(lastSearch: string | null): string {
+  if (lastSearch === null) {
+    return '';
+  }
+  return lastSearch === '' ? 'Saisissez un terme à rechercher.' : `Recherche : ${lastSearch}`;
+}
+
 /**
 Shows the design system components and the reference form, for the team and the reviews.
 */
 export function DesignSystemPage(): JSX.Element {
+  usePageTitle('Design system');
   const [lastSearch, setLastSearch] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(false);
 
@@ -54,8 +63,14 @@ export function DesignSystemPage(): JSX.Element {
         <h2 id="search-title" className="text-xl font-semibold">
           Barre de recherche
         </h2>
-        <SearchBar label="Rechercher une chasse" onSearch={setLastSearch} />
-        <p role="status">{lastSearch === null ? '' : `Recherche : ${lastSearch}`}</p>
+        <SearchBar
+          label="Rechercher une chasse"
+          onSearch={setLastSearch}
+          onQueryChange={() => {
+            setLastSearch(null);
+          }}
+        />
+        <p role="status">{searchStatus(lastSearch)}</p>
       </section>
 
       <section aria-labelledby="form-title" className="flex flex-col gap-3">
@@ -67,6 +82,9 @@ export function DesignSystemPage(): JSX.Element {
           l'API.
         </p>
         <ReferenceForm
+          onEdit={() => {
+            setIsSaved(false);
+          }}
           onSubmit={async (values) => {
             setIsSaved(false);
             await simulateApiCall(values);

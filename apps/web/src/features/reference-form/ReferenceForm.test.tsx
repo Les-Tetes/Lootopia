@@ -98,4 +98,31 @@ describe('ReferenceForm unexpected cases', () => {
     expect(screen.queryByText('Adresse déjà utilisée.')).toBeNull();
     expect(screen.getByLabelText('Adresse e-mail').getAttribute('aria-invalid')).toBe('false');
   });
+
+  it('change_field_callsOnEdit', async () => {
+    const onEdit = jest.fn();
+    render(<ReferenceForm onSubmit={onSubmit} onEdit={onEdit} />);
+
+    await userEvent.type(screen.getByLabelText('Pseudo'), 'a');
+
+    expect(onEdit).toHaveBeenCalled();
+  });
+
+  it('submit_apiErrorOnUnknownField_showsMessageInFormAlert', async () => {
+    onSubmit.mockRejectedValue(
+      new ApiError({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+        title: 'Invalid',
+        detail: 'Données invalides.',
+        errors: [{ field: 'address.zip', message: 'Code postal invalide.' }],
+      }),
+    );
+    render(<ReferenceForm onSubmit={onSubmit} />);
+
+    await fillAndSubmit('player@example.test', 'Explorer');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Données invalides. Code postal invalide.');
+  });
 });

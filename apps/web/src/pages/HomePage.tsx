@@ -1,6 +1,9 @@
+import { usePageTitle } from '@/lib/page-title';
+
 import type { JSX } from 'react';
 
 export function HomePage(): JSX.Element {
+  usePageTitle();
   return (
     <>
       <h1 className="text-2xl font-bold">Lootopia</h1>

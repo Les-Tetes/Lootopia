@@ -57,7 +57,7 @@ export function TextField({
         onBlur={onBlur}
       />
       {error === undefined ? null : (
-        <p id={errorId} className="text-sm text-refuse">
+        <p id={errorId} role="alert" className="text-sm text-refuse">
           {error}
         </p>
       )}

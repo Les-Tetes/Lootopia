@@ -17,7 +17,13 @@ export interface ReferenceFormProperties {
   Sends the values to the API; throws an `ApiError` when the API refuses them.
   */
   onSubmit: (values: ReferenceFormValues) => Promise<void>;
+  /**
+  Called when the user edits a field, so the screen can drop a previous success message.
+  */
+  onEdit?: () => void;
 }
+
+const FIELD_NAMES: readonly string[] = ['email', 'nickname'];
 
 /*
 Zod checks the input first (`onSubmit` validator); only valid values reach the API (`onSubmitAsync`),
@@ -31,7 +37,7 @@ async function submitToApi(
     await onSubmit(referenceFormSchema.parse(values));
     return undefined;
   } catch (error: unknown) {
-    return toFormSubmitErrors(error);
+    return toFormSubmitErrors(error, FIELD_NAMES);
   }
 }
 
@@ -42,18 +48,23 @@ function clearSubmitError({ fieldApi }: { fieldApi: AnyFieldApi }): void {
   fieldApi.setMeta((meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: undefined } }));
 }
 
+function onFieldChange(event: { fieldApi: AnyFieldApi }, onEdit?: () => void): void {
+  clearSubmitError(event);
+  onEdit?.();
+}
+
 /**
 Reference assembly of TanStack Form, Zod and the shadcn/ui fields: input errors under each field,
 API errors (Problem Details `errors` and `detail`) under the fields and above the form.
 */
-export function ReferenceForm({ onSubmit }: Readonly<ReferenceFormProperties>): JSX.Element {
+export function ReferenceForm({ onSubmit, onEdit }: Readonly<ReferenceFormProperties>): JSX.Element {
   const form = useForm({
     defaultValues: { email: '', nickname: '' } satisfies ReferenceFormValues,
     validators: {
       onSubmit: referenceFormSchema,
       onSubmitAsync: async ({ value }) => await submitToApi(onSubmit, value),
     },
-    listeners: { onChange: clearSubmitError },
+    listeners: { onChange: (event) => { onFieldChange(event, onEdit); } },
   });
 
   return (

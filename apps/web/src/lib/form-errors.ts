@@ -12,17 +12,22 @@ export interface FormSubmitErrors {
 
 /**
 Turns an error thrown by the API client into form errors: the `errors` list goes under the fields,
-the problem `detail` (or `title`) above the form. Any other error gives a generic message above the form.
+the problem `detail` (or `title`) above the form, with the messages of errors that match no field of the form (`knownFields`). Any other error gives a generic message above the form.
 */
-export function toFormSubmitErrors(error: unknown): FormSubmitErrors {
+export function toFormSubmitErrors(error: unknown, knownFields: readonly string[]): FormSubmitErrors {
   if (!(error instanceof ApiError)) {
     return { form: UNEXPECTED_ERROR_MESSAGE, fields: {} };
   }
   const fields: Record<string, string> = {};
+  const unmatched: string[] = [];
   for (const fieldError of error.errors) {
-    fields[fieldError.field] = fieldError.message;
+    if (knownFields.includes(fieldError.field)) {
+      fields[fieldError.field] = fieldError.message;
+    } else {
+      unmatched.push(fieldError.message);
+    }
   }
-  return { form: error.detail ?? error.message, fields };
+  return { form: [error.detail ?? error.message, ...unmatched].join(' '), fields };
 }
 
 /**

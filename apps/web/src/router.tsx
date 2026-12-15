@@ -1,5 +1,7 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 
+import { RootLayout } from '@/components/RootLayout';
+import { RouteError, RoutePending } from '@/components/RouteError';
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
 import { AdminHomePage } from '@/pages/AdminHomePage';
@@ -9,7 +11,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { OrganizerHomePage } from '@/pages/OrganizerHomePage';
 
 // Routes declared in code (no file-based routing): the whole tree stays readable in this file.
-const rootRoute = createRootRoute({ component: Outlet, notFoundComponent: NotFoundPage });
+const rootRoute = createRootRoute({ component: RootLayout, notFoundComponent: NotFoundPage });
 
 // Player template (mobile, bottom navigation)
 const playerLayoutRoute = createRoute({ getParentRoute: () => rootRoute, id: 'player', component: PlayerLayout });
@@ -38,7 +40,7 @@ export const routeTree = rootRoute.addChildren([
   backOfficeLayoutRoute.addChildren([organizerRoute, adminRoute]),
 ]);
 
-export const router = createRouter({ routeTree });
+export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultPendingComponent: RoutePending });
 
 declare module '@tanstack/react-router' {
   interface Register {
