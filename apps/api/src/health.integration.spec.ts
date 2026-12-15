@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
 import { AppModule } from './app.module';
+import { PrismaService } from './prisma/prisma.service';
 
 import type { INestApplication } from '@nestjs/common';
 
@@ -68,4 +69,27 @@ describe('GET /api/health (integration)', () => {
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({ status: 'error', database: 'down' });
   });
+
+  it('stores a UUID identifier and a time zone aware date (schema contract)', async () => {
+    app = await startApp(await readDatabaseUrl());
+    const prisma = app.get(PrismaService);
+
+    const created = await prisma.schemaVersion.create({ data: { label: 'integration-test' } });
+    try {
+      expect(created.id).toMatch(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u);
+      const columns = await prisma.$queryRaw<{ data_type: string }[]>`
+        SELECT data_type FROM information_schema.columns
+        WHERE table_name = 'version_schema' AND column_name = 'cree_le'`;
+      expect(columns[0]?.data_type).toBe('timestamp with time zone');
+    } finally {
+      await prisma.schemaVersion.delete({ where: { id: created.id } });
+    }
+  });
+
+  it('cancels a statement running longer than the statement timeout', async () => {
+    app = await startApp(await readDatabaseUrl());
+    const prisma = app.get(PrismaService);
+
+    await expect(prisma.$queryRaw`SELECT pg_sleep(15)`).rejects.toThrow();
+  }, 20_000);
 });

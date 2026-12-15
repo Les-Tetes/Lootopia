@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { validateEnvironment } from './environment';
 
-const VALID_URL = 'postgresql://user:password@localhost:5432/lootopia?schema=public';
+const VALID_URL = 'postgresql://user:password@localhost:5432/lootopia';
 
 describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {

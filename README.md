@@ -35,6 +35,8 @@ The schema and the migrations live in `apps/api/prisma/` (configuration: `apps/a
 - `npm run db:generate`: generate the Prisma Client into `apps/api/src/generated/` (not committed)
 - `npm run db:validate`: validate the Prisma schema
 
+Prisma Migrate has no down migration: to undo a migration locally, run `npx prisma migrate reset` in `apps/api` (drops and recreates the database); to fix a deployed database, write a new forward migration. A database that already holds the tables (created by hand) must be baselined once with `npx prisma migrate resolve --applied <migration>` before `migrate deploy`.
+
 ## Scripts
 
 - `npm run lint`: strict ESLint on the whole repository (zero warnings), including complexity rules

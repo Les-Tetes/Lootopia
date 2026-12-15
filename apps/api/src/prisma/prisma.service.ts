@@ -10,6 +10,10 @@ import type { OnModuleDestroy } from '@nestjs/common';
 // Fail fast when the database does not answer, instead of waiting forever.
 const CONNECTION_TIMEOUT_MS = 5000;
 const HEALTH_QUERY_TIMEOUT_MS = 5000;
+// Pool limits: the server cancels a statement running too long, so a stuck query frees its connection.
+const POOL_MAX_CONNECTIONS = 10;
+const POOL_IDLE_TIMEOUT_MS = 30_000;
+const STATEMENT_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
@@ -20,6 +24,9 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
       adapter: new PrismaPg({
         connectionString: environment.databaseUrl,
         connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+        max: POOL_MAX_CONNECTIONS,
+        idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
+        statement_timeout: STATEMENT_TIMEOUT_MS,
       }),
     });
   }
