@@ -1,4 +1,5 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { Logger } from '@nestjs/common';
 
 import { PrismaService } from './prisma.service';
 
@@ -8,6 +9,11 @@ function createService(): PrismaService {
 }
 
 describe('PrismaService', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
   it('reports the database as reachable when a query answers', async () => {
     const service = createService();
     jest.spyOn(service, '$queryRaw').mockResolvedValue([{ '?column?': 1 }]);
@@ -35,7 +41,16 @@ describe('PrismaService', () => {
     await jest.advanceTimersByTimeAsync(5000);
 
     await expect(result).resolves.toBe(false);
-    jest.useRealTimers();
+  });
+
+  it('shares one query between concurrent health checks', async () => {
+    const service = createService();
+    const query = jest.spyOn(service, '$queryRaw').mockResolvedValue([{ '?column?': 1 }]);
+
+    const results = await Promise.all([service.isDatabaseReachable(), service.isDatabaseReachable()]);
+
+    expect(results).toEqual([true, true]);
+    expect(query).toHaveBeenCalledTimes(1);
   });
 
   it('disconnects when the module is destroyed', async () => {
@@ -45,5 +60,44 @@ describe('PrismaService', () => {
     await service.onModuleDestroy();
 
     expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PrismaService health check logs', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('logs only the error class, once per outage', async () => {
+    const service = createService();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      // Silenced: the call itself is asserted.
+    });
+    jest.spyOn(service, '$queryRaw').mockRejectedValue(new Error('authentication failed for user "secret-user"'));
+
+    await service.isDatabaseReachable();
+    await service.isDatabaseReachable();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('Database unreachable (Error)');
+  });
+
+  it('logs once when the database is reachable again', async () => {
+    const service = createService();
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      // Silenced: only the recovery log is asserted.
+    });
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {
+      // Silenced: the call itself is asserted.
+    });
+    const query = jest.spyOn(service, '$queryRaw').mockRejectedValueOnce(new Error('down'));
+
+    await service.isDatabaseReachable();
+    query.mockResolvedValue([{ '?column?': 1 }]);
+    await expect(service.isDatabaseReachable()).resolves.toBe(true);
+    await service.isDatabaseReachable();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith('Database reachable again');
   });
 });

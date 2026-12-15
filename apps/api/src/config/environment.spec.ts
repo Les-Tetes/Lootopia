@@ -11,9 +11,11 @@ describe('validateEnvironment', () => {
     expect(environment).toEqual({ port: 4000, databaseUrl: VALID_URL });
   });
 
-  it('accepts the postgres:// protocol', () => {
-    const url = 'postgres://user:password@db:5432/lootopia';
-
+  it.each([
+    ['the postgres:// protocol', 'postgres://user:password@db:5432/lootopia'],
+    ['a URL without host (Unix socket given by a host parameter)', 'postgresql:///lootopia?host=/var/run/postgresql'],
+    ['a percent-encoded password', 'postgresql://user:p%40ss@localhost:5432/db'],
+  ])('accepts %s', (_case, url) => {
     expect(validateEnvironment({ DATABASE_URL: url }).databaseUrl).toBe(url);
   });
 
@@ -42,12 +44,6 @@ describe('validateEnvironment', () => {
     );
   });
 
-  it('accepts a URL without host, such as a Unix socket given by a host parameter', () => {
-    const url = 'postgresql:///lootopia?host=/var/run/postgresql';
-
-    expect(validateEnvironment({ DATABASE_URL: url }).databaseUrl).toBe(url);
-  });
-
   it('returns the URL without surrounding whitespace', () => {
     expect(validateEnvironment({ DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(VALID_URL);
   });
@@ -55,6 +51,12 @@ describe('validateEnvironment', () => {
   it('never puts the URL, which holds the password, in the error message', () => {
     expect(() => validateEnvironment({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' })).not.toThrow(
       /s3cret/,
+    );
+  });
+
+  it('throws when the password has an invalid percent-encoding', () => {
+    expect(() => validateEnvironment({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' })).toThrow(
+      'DATABASE_URL must be a PostgreSQL URL',
     );
   });
 });

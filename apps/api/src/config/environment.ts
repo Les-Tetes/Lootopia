@@ -18,7 +18,21 @@ function resolvePort(rawPort: string | undefined): number {
 
 // The host may be empty (Unix socket given by a `host` parameter): the connection reports it.
 function isPostgresUrl(url: string): boolean {
-  return URL.canParse(url) && DATABASE_PROTOCOLS.has(new URL(url).protocol);
+  if (!URL.canParse(url)) {
+    return false;
+  }
+  const { protocol, username, password } = new URL(url);
+  return DATABASE_PROTOCOLS.has(protocol) && isDecodable(username) && isDecodable(password);
+}
+
+// The driver decodes the user name and password: a bad percent-encoding would fail every query.
+function isDecodable(component: string): boolean {
+  try {
+    decodeURIComponent(component);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // The messages never include the URL itself: it contains the database password.

@@ -18,6 +18,10 @@ const STATEMENT_TIMEOUT_MS = 10_000;
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
+  // Concurrent health checks share one query, so they never hold more than one pool connection.
+  private pendingHealthCheck: Promise<boolean> | undefined;
+  // Only a change of state is logged, so a failing probe called in a loop cannot flood the logs.
+  private lastHealthCheckSucceeded = true;
 
   public constructor(@Inject(ENVIRONMENT) environment: Environment) {
     super({
@@ -31,7 +35,15 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     });
   }
 
-  public async isDatabaseReachable(): Promise<boolean> {
+  private async checkDatabaseOnce(): Promise<boolean> {
+    try {
+      return await this.checkDatabase();
+    } finally {
+      this.pendingHealthCheck = undefined;
+    }
+  }
+
+  private async checkDatabase(): Promise<boolean> {
     // The connection timeout does not cover a database that accepts connections but never answers.
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
@@ -41,13 +53,26 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     });
     try {
       await Promise.race([this.$queryRaw`SELECT 1`, timeout]);
+      if (!this.lastHealthCheckSucceeded) {
+        this.logger.log('Database reachable again');
+      }
+      this.lastHealthCheckSucceeded = true;
       return true;
     } catch (error: unknown) {
-      this.logger.warn(`Database unreachable: ${String(error)}`);
+      // Only the error class is logged: driver messages can name the host, user or database.
+      if (this.lastHealthCheckSucceeded) {
+        this.logger.warn(`Database unreachable (${error instanceof Error ? error.name : 'unknown error'})`);
+      }
+      this.lastHealthCheckSucceeded = false;
       return false;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  public async isDatabaseReachable(): Promise<boolean> {
+    this.pendingHealthCheck ??= this.checkDatabaseOnce();
+    return await this.pendingHealthCheck;
   }
 
   public async onModuleDestroy(): Promise<void> {
