@@ -1,5 +1,6 @@
 // Configuration read from environment variables and validated at startup:
 // the API refuses to start when a required variable is missing or invalid.
+import path from 'node:path';
 
 export const ENVIRONMENT = Symbol('ENVIRONMENT');
 
@@ -8,11 +9,20 @@ export interface Environment {
   readonly databaseUrl: string;
   // Swagger interface served only when NODE_ENV is development or test (fail closed, cahier § 8.6).
   readonly isApiDocumentationServed: boolean;
+  // Absolute path of the directory that holds the uploaded files (cahier § 8.1).
+  readonly filesDirectory: string;
 }
 
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
 const API_DOCS_ENVIRONMENTS = new Set(['development', 'test']);
+const DEFAULT_FILES_DIRECTORY = 'uploads';
+
+// Relative to the working directory of the API when the path is not absolute.
+function resolveFilesDirectory(rawDirectory: string | undefined): string {
+  const directory = rawDirectory?.trim() ?? '';
+  return path.resolve(directory === '' ? DEFAULT_FILES_DIRECTORY : directory);
+}
 
 function resolvePort(rawPort: string | undefined): number {
   const port = Number(rawPort);
@@ -60,5 +70,6 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
     isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(variables['NODE_ENV']?.trim().toLowerCase() ?? ''),
+    filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
   };
 }

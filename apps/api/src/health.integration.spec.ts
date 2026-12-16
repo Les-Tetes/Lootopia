@@ -37,7 +37,7 @@ async function readDatabaseUrl(): Promise<string> {
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
-  const environment = { port: 0, databaseUrl, isApiDocumentationServed: false };
+  const environment = { port: 0, databaseUrl, isApiDocumentationServed: false, filesDirectory: 'unused' };
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
   }).compile();
