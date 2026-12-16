@@ -2,6 +2,10 @@
 # Exemple : 0.4.0-pr.12.3 = prochaine version 0.4.0, PR n° 12, 3 commits dans la PR
 # Rien n'est publié : pas de tag, pas de release, pas de push.
 #
+# La version est calculée sur le commit de fusion de la PR (main + develop), avec les mêmes
+# règles que release.yml : c'est celle que la release publiera après une fusion de la PR en
+# « merge commit ».
+#
 # Sur les PR vers develop, seuls quality, test et pr-title tournent (workflows séparés).
 # Sur les PR vers main, ce workflow lance quality, test, build et e2e, puis la version
 # si la PR vient de develop.
@@ -38,15 +42,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # semantic-release vérifie qu'il aurait le droit de pousser, même en simulation
-      # (--dry-run) ; il ne pousse rien
-      contents: write
+      # Lecture seule : la simulation travaille sur le dépôt local (--repository-url),
+      # semantic-release ne contacte pas GitHub
+      contents: read
     steps:
-      # 1. Récupère la branche de la PR avec tout l'historique et les tags
-      #    (nécessaires pour trouver la dernière version et les commits depuis)
+      # 1. Récupère le commit de fusion de la PR (main + develop) avec tout l'historique et
+      #    les tags (nécessaires pour trouver la dernière version et les commits depuis)
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -65,15 +68,17 @@ jobs:
       #    (feat -> mineure, fix/perf -> patch, `!` -> majeure)
       - name: Compute next version
         id: next
-        env:
-          BRANCH: ${{ github.head_ref }}
         run: |
           # Arrête le script si semantic-release échoue, même derrière `| tee`
           set -o pipefail
           # semantic-release refuse de calculer une version quand il détecte une PR
           # GitHub : on masque cette détection, le --dry-run garantit que rien n'est publié
           unset GITHUB_ACTIONS
-          npx semantic-release --dry-run --no-ci --branches "$BRANCH" \
+          # Branche locale « main » sur le commit de fusion : semantic-release voit main telle
+          # qu'elle sera après la fusion (ses tags + les commits de develop), comme release.yml
+          git checkout -B main
+          npx semantic-release --dry-run --no-ci --branches main \
+            --repository-url "file://$GITHUB_WORKSPACE" \
             --plugins @semantic-release/commit-analyzer --preset conventionalcommits \
             | tee release.log
           # Ligne attendue dans le log : "... next release version is 0.4.0"
