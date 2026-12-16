@@ -1,0 +1,45 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+
+import { RedactingLogger } from './redacting-logger';
+
+function captureStream(stream: NodeJS.WriteStream): () => string {
+  const write = jest.spyOn(stream, 'write').mockReturnValue(true);
+  return () => write.mock.calls.map(([chunk]) => String(chunk)).join('');
+}
+
+describe('RedactingLogger', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('masks a message logged as text', () => {
+    const output = captureStream(process.stdout);
+    const logger = new RedactingLogger({ colors: false });
+
+    logger.log('invitation sent to jane@example.com');
+
+    expect(output()).toContain('invitation sent to [EMAIL]');
+    expect(output()).not.toContain('jane@example.com');
+  });
+
+  it('masks the message and the stack trace of an error', () => {
+    const output = captureStream(process.stderr);
+    const logger = new RedactingLogger({ colors: false });
+
+    logger.error('login failed with password=hunter2', 'Error: at jane@example.com', 'Auth');
+
+    expect(output()).toContain('login failed with password=[REDACTED]');
+    expect(output()).toContain('Error: at [EMAIL]');
+    expect(output()).not.toMatch(/hunter2|jane@example\.com/u);
+  });
+
+  it('masks an error object, as Nest logs it when a module fails to start', () => {
+    const output = captureStream(process.stderr);
+    const logger = new RedactingLogger({ colors: false });
+
+    logger.error(new Error('cannot reach postgresql://user:s3cret@db:5432/lootopia'));
+
+    expect(output()).toContain('postgresql://user:[REDACTED]@db:5432/lootopia');
+    expect(output()).not.toContain('s3cret');
+  });
+});
