@@ -105,5 +105,9 @@ When the `develop` to `main` PR is merged, `.github/workflows/release.yml` runs 
 tag and creates the GitHub Release, with notes grouped by commit type. With no `feat`, `fix`, `perf`
 or breaking commit since the last tag, no release is created.
 
+The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`apps/api/dist`) and
+`lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). They are built by `.github/workflows/build.yaml`, not
+by the job that holds the write token.
+
 Merge the `develop` to `main` PR with a **merge commit**, not a squash: `main` then gets every
 Conventional Commit of `develop`, and the published version is the one the pre-release announced.
