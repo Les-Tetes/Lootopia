@@ -70,6 +70,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 
 - `npm run lint`: strict ESLint on the whole repository (zero warnings), including complexity rules
 - `npm run duplication`: copy-paste detection with jscpd, fails above 3 % duplication (`.jscpd.json`)
+- `npm run format:check`: Prettier check on the whole repository (`npm run format` fixes it)
 - `npm run typecheck`: TypeScript checks
 - `npm run test`: Jest unit and integration tests (the API integration tests need the database: `docker compose up -d`)
 - `npm run build`: production builds
@@ -77,7 +78,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 ## CI
 
 - On Pull Requests to `develop`, only the light checks run: `quality` (lint, complexity,
-  duplication, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
+  duplication, formatting, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
 - On Pull Requests to `main`, `pre-release.yml` runs `quality`, `test`, `build` and `e2e`
   (reused through `workflow_call`), then the pre-release version when the PR comes from `develop`.
   `pr-title` runs on its own.

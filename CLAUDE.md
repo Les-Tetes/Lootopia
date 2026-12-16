@@ -28,7 +28,7 @@ En pratique, l'agent :
 - produit un code **que le relecteur peut expliquer** (risque R10) : simple, lisible, sans dépendance ou abstraction superflue ; il décrit dans la PR ce qu'il a fait et pourquoi ;
 - livre **les tests avec le code** (unitaires et, si pertinent, bout en bout) ;
 - nomme ses branches selon la convention décrite dans [Branches](#branches) ;
-- vérifie en local avant de livrer : `npm run lint`, `npm run typecheck`, `npm run test` (et `npm run test:e2e` si le front est touché) ;
+- vérifie en local avant de livrer : `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run test` (et `npm run test:e2e` si le front est touché) ;
 - **ne fusionne jamais** une PR et ne contourne pas les contrôles (pas de `--no-verify`, pas de désactivation de règle ESLint ou Sonar sans accord tracé de l'équipe) ;
 - n'introduit aucun secret dans le code ou l'historique.
 
