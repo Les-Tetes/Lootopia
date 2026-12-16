@@ -534,10 +534,10 @@ ALTER TABLE "filtrer" ADD CONSTRAINT "filtrer_id_utilisateur_fkey" FOREIGN KEY (
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_auteur_fkey" FOREIGN KEY ("id_auteur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_utilisateur_signale_fkey" FOREIGN KEY ("id_utilisateur_signale") REFERENCES "utilisateur"("id_utilisateur") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_utilisateur_signale_fkey" FOREIGN KEY ("id_utilisateur_signale") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -579,7 +579,7 @@ ALTER TABLE "reveler" ADD CONSTRAINT "reveler_id_participation_fkey" FOREIGN KEY
 ALTER TABLE "reveler" ADD CONSTRAINT "reveler_id_indice_fkey" FOREIGN KEY ("id_indice") REFERENCES "indice"("id_indice") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "badge" ADD CONSTRAINT "badge_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "badge" ADD CONSTRAINT "badge_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "obtenir" ADD CONSTRAINT "obtenir_id_utilisateur_fkey" FOREIGN KEY ("id_utilisateur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;

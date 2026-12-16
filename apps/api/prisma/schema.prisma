@@ -356,12 +356,13 @@ model Report {
   processedAt    DateTime?    @map("date_traitement") @db.Timestamptz(3)
   authorId       String       @map("id_auteur") @db.Uuid
   // Exactly one of the two targets is set (RG-24, CHECK constraint in the migration).
+  // Restrict: deleting a reported target must not empty the report (SET NULL would break the CHECK).
   huntId         String?      @map("id_chasse") @db.Uuid
   reportedUserId String?      @map("id_utilisateur_signale") @db.Uuid
   adminId        String?      @map("id_admin") @db.Uuid
   author         User         @relation("ReportAuthor", fields: [authorId], references: [id])
-  hunt           Hunt?        @relation(fields: [huntId], references: [id])
-  reportedUser   User?        @relation("ReportReportedUser", fields: [reportedUserId], references: [id])
+  hunt           Hunt?        @relation(fields: [huntId], references: [id], onDelete: Restrict)
+  reportedUser   User?        @relation("ReportReportedUser", fields: [reportedUserId], references: [id], onDelete: Restrict)
   admin          User?        @relation("ReportAdmin", fields: [adminId], references: [id])
 
   @@index([authorId])
@@ -517,7 +518,7 @@ model Badge {
   condition   String      @map("condition_obtention")
   withdrawnAt DateTime?   @map("date_retrait") @db.Timestamptz(3)
   huntId      String?     @map("id_chasse") @db.Uuid
-  hunt        Hunt?       @relation(fields: [huntId], references: [id])
+  hunt        Hunt?       @relation(fields: [huntId], references: [id], onDelete: Cascade)
   users       UserBadge[]
 
   @@index([huntId])
