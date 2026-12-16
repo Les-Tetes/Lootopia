@@ -3,7 +3,7 @@
 Mesures transverses de sécurité de l'API (cahier des charges § 8.3) et revue des dix risques de
 l'OWASP Top 10:2025. Le code est dans `apps/api/src/configure-app.ts`, `apps/api/src/http/security.ts`,
 `apps/api/src/http/rate-limit.module.ts`, `apps/api/src/config/environment.ts` et
-`apps/api/src/logging/redact.ts`.
+`apps/api/src/logging/`.
 
 ## En-têtes de sécurité
 
@@ -11,7 +11,7 @@ Helmet pose ses en-têtes sur toutes les réponses de l'API, erreurs et 404 comp
 
 | En-tête | Valeur |
 | --- | --- |
-| `Content-Security-Policy` | `default-src 'self'` ; `img-src` et `connect-src` : `'self'` et l'origine du fournisseur de tuiles (`MAP_TILE_ORIGIN`) ; `font-src 'self' data:` ; `style-src 'self' 'unsafe-inline'` (styles en ligne de Swagger UI, servie hors production) ; `object-src 'none'`, `frame-ancestors 'self'`, `upgrade-insecure-requests`. Aucune autre origine externe. |
+| `Content-Security-Policy` | `default-src 'self'` ; `img-src` et `connect-src` : `'self'` et l'origine du fournisseur de tuiles (`MAP_TILE_ORIGIN`) ; `font-src 'self' data:` ; `style-src 'self' 'unsafe-inline'` (styles en ligne de Swagger UI, servie hors production) ; `object-src 'none'`, `frame-ancestors 'self'`, `upgrade-insecure-requests` (sauf quand Swagger UI est servie, en développement sur http). Aucune autre origine externe. |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` (HTTPS terminé par Caddy, § 8.9) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `no-referrer` |
@@ -20,6 +20,11 @@ Helmet pose ses en-têtes sur toutes les réponses de l'API, erreurs et 404 comp
 Helmet retire aussi `X-Powered-By` et pose ses autres en-têtes par défaut (`X-Frame-Options`,
 `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy: same-origin`...). Une route peut poser un en-tête plus
 strict pour ses propres réponses (par exemple les fichiers servis par `GET /files/{id}`).
+
+**Limite : ces en-têtes ne couvrent que les réponses de l'API.** La page de la PWA est servie par Caddy en
+démonstration (§ 8.9) et par Vite en développement : c'est sur elle que la CSP (tuiles autorisées, rien d'autre
+d'externe) et `Permissions-Policy` protègent réellement l'utilisateur. Caddy doit poser les mêmes en-têtes sur la PWA,
+avec `connect-src` couvrant l'API (P001-069, #84) : décision requise de l'équipe (voir la PR).
 
 ## CORS
 
@@ -30,14 +35,17 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
 ## Limite de débit globale
 
 `@nestjs/throttler` limite chaque adresse IP cliente à `RATE_LIMIT` requêtes par fenêtre de
-`RATE_LIMIT_WINDOW_SECONDS` secondes (100 par 60 s par défaut), sur toutes les routes, `/health` comprise. Au-delà,
-l'API répond `429` au format *Problem Details* (`code: TOO_MANY_REQUESTS`) avec l'en-tête `Retry-After` (en secondes).
-Les réponses portent aussi `X-RateLimit-Limit`, `X-RateLimit-Remaining` et `X-RateLimit-Reset`.
+`RATE_LIMIT_WINDOW_SECONDS` secondes (100 par 60 s par défaut), avec un seul compteur par client pour toutes les routes,
+`/health` comprise. Au-delà, l'API répond `429` au format *Problem Details* (`code: TOO_MANY_REQUESTS`) avec l'en-tête
+`Retry-After` (en secondes). Les réponses portent aussi `X-RateLimit-Limit`, `X-RateLimit-Remaining` et
+`X-RateLimit-Reset`, lisibles par la PWA en CORS.
 
 - Les compteurs sont en mémoire : ils valent pour une seule instance de l'API (le cas du prototype, § 8.9) et repartent
   de zéro à chaque redémarrage.
-- Derrière Caddy, l'adresse vue par l'API est celle du proxy : sans réglage `trust proxy` d'Express, tous les clients
-  partageraient le même compteur. Ce réglage relève du déploiement (P001-069, #84).
+- Une route inconnue (404) n'atteint aucun contrôleur, donc aucun garde : elle n'est pas comptée.
+- Derrière Caddy, l'adresse vue par l'API est celle du proxy : `TRUSTED_PROXY_HOPS=1` fait lire l'adresse du client dans
+  `X-Forwarded-For` (réglage `trust proxy` d'Express). À 0 (défaut, API jointe directement), cet en-tête est ignoré, car un
+  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler.
 - La limite par couple (e-mail, IP) et par IP des tentatives de connexion (RG-18) relève de P001-012 (#27).
 - Envois de fichiers (renvoyé par la PR #107, P001-007) : la limite globale couvre aussi la route d'envoi. Le nombre
   d'envois en cours et une part équitable par utilisateur demandent l'authentification : à traiter avec elle
@@ -46,14 +54,16 @@ Les réponses portent aussi `X-RateLimit-Limit`, `X-RateLimit-Remaining` et `X-R
 ## Configuration validée au démarrage
 
 L'API refuse de démarrer (message clair, code de sortie 1) si une variable obligatoire manque ou est invalide :
-`DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `RATE_LIMIT` et `RATE_LIMIT_WINDOW_SECONDS` sont facultatives, mais une
-valeur qui n'est pas un entier positif arrête aussi l'API. Les variables sont décrites dans `apps/api/.env.example`.
+`DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `RATE_LIMIT`, `RATE_LIMIT_WINDOW_SECONDS` et `TRUSTED_PROXY_HOPS` sont
+facultatives, mais une valeur invalide arrête aussi l'API. Les variables sont décrites dans `apps/api/.env.example`.
 
 ## Journaux
 
-Les messages d'erreur journalisés (erreur inattendue d'une requête, erreur de démarrage) passent par
-`redactSensitiveText` : la valeur des clés `password`, `token`, `secret`, `authorization`, `cookie` (et de leurs
-variantes comme `accessToken`), les identifiants `Bearer` / `Basic` et les adresses e-mail sont masqués. Une erreur
+Le logger de l'application (`RedactingLogger`, posé par `main.ts`) passe chaque message et chaque pile par
+`redactSensitiveText`, ceux de Nest compris (erreur au démarrage des modules) : la valeur des clés `password`, `token`,
+`secret`, `authorization`, `cookie` (et de leurs variantes comme `accessToken`), les jetons `Bearer`, le mot de passe
+d'une URL (`postgresql://user:…@host`) et les adresses e-mail sont masqués. Le masquage repose sur des motifs : il
+masque parfois un peu trop, et une donnée écrite sous une forme imprévue pourrait passer. Une erreur
 Prisma n'est journalisée que par sa classe, son code et sa pile (P001-003). Les journaux structurés en JSON (Pino) et
 l'identifiant de corrélation relèvent de P001-071 (#86) : ils reprendront ce masquage.
 
