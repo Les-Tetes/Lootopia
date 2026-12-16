@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
 import { AppModule } from './app.module';
+import { configureApp } from './configure-app';
 import { PrismaService } from './prisma/prisma.service';
 
 import type { INestApplication } from '@nestjs/common';
@@ -36,12 +37,13 @@ async function readDatabaseUrl(): Promise<string> {
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
+  const environment = { port: 0, databaseUrl, isProduction: true };
   const moduleReference = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ port: 0, databaseUrl })],
+    imports: [AppModule.forRoot(environment)],
   }).compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
-  app.setGlobalPrefix('api');
+  configureApp(app, environment);
   await app.listen(0, '127.0.0.1');
   return app;
 }
@@ -67,13 +69,21 @@ describe('GET /api/health (integration)', () => {
     await expect(response.json()).resolves.toEqual({ status: 'ok', database: 'up' });
   });
 
-  it('returns 503 when the database is unreachable', async () => {
+  it('returns a 503 problem when the database is unreachable', async () => {
     app = await startApp(UNREACHABLE_DATABASE_URL);
 
     const response = await getHealth(app);
 
     expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ status: 'error', database: 'down' });
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+    await expect(response.json()).resolves.toEqual({
+      type: 'about:blank',
+      title: 'Service Unavailable',
+      status: 503,
+      detail: 'The database is unreachable.',
+      instance: '/api/health',
+      code: 'DATABASE_UNAVAILABLE',
+    });
   });
 
   it('stores a UUID identifier and a time zone aware date (schema contract)', async () => {

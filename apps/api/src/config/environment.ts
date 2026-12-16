@@ -6,6 +6,8 @@ export const ENVIRONMENT = Symbol('ENVIRONMENT');
 export interface Environment {
   readonly port: number;
   readonly databaseUrl: string;
+  // NODE_ENV=production: no Swagger interface (cahier § 8.6).
+  readonly isProduction: boolean;
 }
 
 const DEFAULT_PORT = 3000;
@@ -56,5 +58,6 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
+    isProduction: variables['NODE_ENV'] === 'production',
   };
 }

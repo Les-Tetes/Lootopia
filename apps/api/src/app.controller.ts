@@ -7,7 +7,8 @@ export interface HealthStatus {
   database: 'up';
 }
 
-@Controller()
+// Served at /api/health, outside the /api/v1 prefix (see configure-app.ts).
+@Controller('api')
 export class AppController {
   public constructor(private readonly prisma: PrismaService) {}
 
@@ -15,7 +16,10 @@ export class AppController {
   @Get('health')
   public async getHealth(): Promise<HealthStatus> {
     if (!(await this.prisma.isDatabaseReachable())) {
-      throw new ServiceUnavailableException({ status: 'error', database: 'down' });
+      throw new ServiceUnavailableException({
+        code: 'DATABASE_UNAVAILABLE',
+        detail: 'The database is unreachable.',
+      });
     }
     return { status: 'ok', database: 'up' };
   }

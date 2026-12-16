@@ -1,0 +1,57 @@
+import { describe, expect, it } from '@jest/globals';
+import { BadRequestException } from '@nestjs/common';
+
+import { paginate, PaginationQuery, toSkipTake } from './pagination';
+import { createValidationPipe } from './validation';
+
+async function parseQuery(query: Record<string, string>): Promise<PaginationQuery> {
+  return (await createValidationPipe().transform(query, {
+    type: 'query',
+    metatype: PaginationQuery,
+  })) as PaginationQuery;
+}
+
+describe('PaginationQuery', () => {
+  it('defaults to page 1 and 20 items', async () => {
+    await expect(parseQuery({})).resolves.toEqual({ page: 1, limit: 20 });
+  });
+
+  it('accepts page 1 and the maximum limit of 100', async () => {
+    await expect(parseQuery({ page: '1', limit: '100' })).resolves.toEqual({ page: 1, limit: 100 });
+  });
+
+  it('accepts a limit of 1', async () => {
+    await expect(parseQuery({ limit: '1' })).resolves.toEqual({ page: 1, limit: 1 });
+  });
+
+  it('refuses a limit above 100', async () => {
+    await expect(parseQuery({ limit: '101' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('refuses a limit of 0', async () => {
+    await expect(parseQuery({ limit: '0' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('refuses page 0', async () => {
+    await expect(parseQuery({ page: '0' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('refuses a page that is not an integer', async () => {
+    await expect(parseQuery({ page: '1.5' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('paginate', () => {
+  it('returns the data with the page, the limit and the total', () => {
+    expect(paginate(['a', 'b'], 42, { page: 3, limit: 2 })).toEqual({
+      data: ['a', 'b'],
+      meta: { page: 3, limit: 2, total: 42 },
+    });
+  });
+});
+
+describe('toSkipTake', () => {
+  it('skips the rows of the previous pages', () => {
+    expect(toSkipTake({ page: 3, limit: 20 })).toEqual({ skip: 40, take: 20 });
+  });
+});
