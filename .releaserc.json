@@ -6,7 +6,15 @@
     ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
     [
       "@semantic-release/github",
-      { "successComment": false, "failComment": false, "releasedLabels": false }
+      {
+        "successComment": false,
+        "failComment": false,
+        "releasedLabels": false,
+        "assets": [
+          { "path": "lootopia-api.zip", "name": "lootopia-api-${nextRelease.gitTag}.zip" },
+          { "path": "lootopia-web.zip", "name": "lootopia-web-${nextRelease.gitTag}.zip" }
+        ]
+      }
     ]
   ]
 }
