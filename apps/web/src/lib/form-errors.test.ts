@@ -53,6 +53,9 @@ describe('toFormSubmitErrors', () => {
       errors: [{ field: 'email', message: 'stack trace' }],
     });
 
-    expect(toFormSubmitErrors(error, ['email'])).toEqual({ form: SERVER_ERROR_MESSAGE, fields: {} });
+    expect(toFormSubmitErrors(error, ['email'])).toEqual({
+      form: SERVER_ERROR_MESSAGE,
+      fields: {},
+    });
   });
 });

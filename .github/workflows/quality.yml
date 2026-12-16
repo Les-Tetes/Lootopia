@@ -69,9 +69,9 @@ jobs:
       # Détecte le code copié-collé entre fichiers ; échoue au-delà de 3 % (config : .jscpd.json)
       - name: Duplication (jscpd)
         run: npm run duplication
-      # Vérifie le formatage Prettier ; ignoré tant que le script n'existe pas
+      # Vérifie le formatage Prettier (config : .prettierrc.json)
       - name: Prettier (check)
-        run: npm run format:check --if-present
+        run: npm run format:check
       # Vérifie les types dans chaque workspace (tsc --noEmit)
       - name: TypeScript (tsc --noEmit)
         run: npm run typecheck

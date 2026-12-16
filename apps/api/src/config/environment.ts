@@ -43,9 +43,7 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
   // Trimmed so that stray spaces or a Windows line ending never reach the driver.
   const url = rawUrl?.trim() ?? '';
   if (url === '') {
-    throw new Error(
-      'Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).',
-    );
+    throw new Error('Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).');
   }
   if (!isPostgresUrl(url)) {
     throw new Error(
@@ -59,6 +57,8 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(variables['NODE_ENV']?.trim().toLowerCase() ?? ''),
+    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(
+      variables['NODE_ENV']?.trim().toLowerCase() ?? '',
+    ),
   };
 }

@@ -7,8 +7,6 @@ import { Label } from './label';
 
 import type { JSX } from 'react';
 
-
-
 export interface TextFieldProperties {
   name: string;
   label: string;

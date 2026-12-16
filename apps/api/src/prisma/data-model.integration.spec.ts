@@ -102,7 +102,9 @@ describe('data model: reference data inserted by the migrations', () => {
   });
 
   it('inserts the crown reward ceiling of a hunt, set to 50 (RG-25)', async () => {
-    const setting = await database.client().setting.findUnique({ where: { code: 'PLAFOND_COURONNES_CHASSE' } });
+    const setting = await database
+      .client()
+      .setting.findUnique({ where: { code: 'PLAFOND_COURONNES_CHASSE' } });
 
     expect(setting?.value).toBe('50');
   });
@@ -134,7 +136,9 @@ describe('data model: defaults', () => {
       const { huntId } = await createPlayerAndHunt(tx);
       const stepId = await createStep(tx, huntId);
 
-      await expect(tx.step.findUniqueOrThrow({ where: { id: stepId } })).resolves.toMatchObject({ validationRadiusM: 5 });
+      await expect(tx.step.findUniqueOrThrow({ where: { id: stepId } })).resolves.toMatchObject({
+        validationRadiusM: 5,
+      });
     });
   });
 });
@@ -144,7 +148,15 @@ describe('data model: physical deletion of a hunt', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
       await createStep(tx, huntId);
-      await tx.badge.create({ data: { name: 'Finisher', description: 'Hunt done', scope: 'CHASSE', condition: 'END', huntId } });
+      await tx.badge.create({
+        data: {
+          name: 'Finisher',
+          description: 'Hunt done',
+          scope: 'CHASSE',
+          condition: 'END',
+          huntId,
+        },
+      });
 
       await tx.hunt.delete({ where: { id: huntId } });
 

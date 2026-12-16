@@ -6,6 +6,8 @@ const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 export function isLocalDatabaseUrl(url: string): boolean {
   const parsed = new URL(url);
   return (
-    LOCAL_HOSTNAMES.has(parsed.hostname) && !parsed.searchParams.has('host') && !parsed.searchParams.has('hostaddr')
+    LOCAL_HOSTNAMES.has(parsed.hostname) &&
+    !parsed.searchParams.has('host') &&
+    !parsed.searchParams.has('hostaddr')
   );
 }

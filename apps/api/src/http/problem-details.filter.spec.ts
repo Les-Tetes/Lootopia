@@ -11,7 +11,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { PROBLEM_CONTENT_TYPE, ProblemDetailsFilter, toProblemDetails } from './problem-details.filter';
+import {
+  PROBLEM_CONTENT_TYPE,
+  ProblemDetailsFilter,
+  toProblemDetails,
+} from './problem-details.filter';
 
 import type { ArgumentsHost } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
@@ -53,9 +57,12 @@ describe('toProblemDetails (body of the exception)', () => {
 
     const problem = toProblemDetails(exception, '/api/v1/hunts/1');
 
-    expect(problem).toMatchObject({ status: 409, code: 'HUNT_LOCKED', detail: 'The hunt is locked.' });
+    expect(problem).toMatchObject({
+      status: 409,
+      code: 'HUNT_LOCKED',
+      detail: 'The hunt is locked.',
+    });
   });
-
 });
 
 describe('toProblemDetails (status codes)', () => {
@@ -67,7 +74,10 @@ describe('toProblemDetails (status codes)', () => {
   });
 
   it('returns 403 for an insufficient role', () => {
-    expect(toProblemDetails(new ForbiddenException(), '/x')).toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(toProblemDetails(new ForbiddenException(), '/x')).toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+    });
   });
 
   it('returns 429 when a limit is reached', () => {
@@ -91,18 +101,22 @@ describe('toProblemDetails (status codes)', () => {
       code: 'INTERNAL_SERVER_ERROR',
     });
   });
-
 });
 
 describe('toProblemDetails (contract)', () => {
   it('joins a list of messages into the detail', () => {
     const exception = new BadRequestException(['name must be a string', 'age must be an integer']);
 
-    expect(toProblemDetails(exception, '/x').detail).toBe('name must be a string; age must be an integer');
+    expect(toProblemDetails(exception, '/x').detail).toBe(
+      'name must be a string; age must be an integer',
+    );
   });
 
   it('ignores body keys outside the contract', () => {
-    const exception = new ServiceUnavailableException({ code: 'DATABASE_UNAVAILABLE', internal: 'secret' });
+    const exception = new ServiceUnavailableException({
+      code: 'DATABASE_UNAVAILABLE',
+      internal: 'secret',
+    });
 
     expect(toProblemDetails(exception, '/health')).toEqual({
       type: 'about:blank',
@@ -135,19 +149,27 @@ describe('toProblemDetails (no internal text for the client)', () => {
   });
 
   it('keeps only the field and message strings of the field errors', () => {
-    const exception = new BadRequestException({ errors: [{ field: 'name', message: 'too long', value: 'secret' }, { field: 1 }, 'x'] });
+    const exception = new BadRequestException({
+      errors: [{ field: 'name', message: 'too long', value: 'secret' }, { field: 1 }, 'x'],
+    });
 
-    expect(toProblemDetails(exception, '/x').errors).toEqual([{ field: 'name', message: 'too long' }]);
+    expect(toProblemDetails(exception, '/x').errors).toEqual([
+      { field: 'name', message: 'too long' },
+    ]);
   });
 
   it('never quotes the request body of invalid JSON', () => {
-    const exception = new BadRequestException('"{"password":"hunter2"" is not valid JSON', { cause: new SyntaxError('quoted body') });
+    const exception = new BadRequestException('"{"password":"hunter2"" is not valid JSON', {
+      cause: new SyntaxError('quoted body'),
+    });
 
     expect(toProblemDetails(exception, '/x').detail).toBe('The request body is not valid JSON.');
   });
 
   it('never quotes the path of a badly encoded URL', () => {
-    const exception = new BadRequestException("Failed to decode param '%FF'", { cause: new URIError('URI malformed') });
+    const exception = new BadRequestException("Failed to decode param '%FF'", {
+      cause: new URIError('URI malformed'),
+    });
 
     expect(toProblemDetails(exception, '/x').detail).toBe('The request path is not valid.');
   });
@@ -185,14 +207,20 @@ describe('ProblemDetailsFilter.catch', () => {
     expect(httpAdapter['setHeader']).toHaveBeenCalledWith({}, 'Content-Type', PROBLEM_CONTENT_TYPE);
     expect(httpAdapter['reply']).toHaveBeenCalledWith(
       {},
-      expect.objectContaining({ status: 404, instance: '/api/v1/hunts', detail: 'Cannot GET /api/v1/hunts' }),
+      expect.objectContaining({
+        status: 404,
+        instance: '/api/v1/hunts',
+        detail: 'Cannot GET /api/v1/hunts',
+      }),
       404,
     );
   });
 
   it('logs the stack of an unexpected error', () => {
     const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
-    const filter = new ProblemDetailsFilter({ httpAdapter: createHttpAdapter(false) } as unknown as HttpAdapterHost);
+    const filter = new ProblemDetailsFilter({
+      httpAdapter: createHttpAdapter(false),
+    } as unknown as HttpAdapterHost);
 
     filter.catch(new Error('disk full'), host);
 
@@ -202,8 +230,13 @@ describe('ProblemDetailsFilter.catch', () => {
 
   it('logs a Prisma error by class, code and frames, without its message', () => {
     const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
-    const filter = new ProblemDetailsFilter({ httpAdapter: createHttpAdapter(false) } as unknown as HttpAdapterHost);
-    filter.catch(new PrismaClientKnownRequestError('create({ data: { email: "alice@example.com" } })'), host);
+    const filter = new ProblemDetailsFilter({
+      httpAdapter: createHttpAdapter(false),
+    } as unknown as HttpAdapterHost);
+    filter.catch(
+      new PrismaClientKnownRequestError('create({ data: { email: "alice@example.com" } })'),
+      host,
+    );
 
     const logged = String(error.mock.calls[0]?.[0]);
     expect(logged).toMatch(/^PrismaClientKnownRequestError P2002\n\s+at /u);

@@ -30,11 +30,15 @@ async function readUrlFromEnvironmentFile(): Promise<string | undefined> {
 async function createTestPrismaClient(): Promise<PrismaClient> {
   const url = process.env['DATABASE_URL'] ?? (await readUrlFromEnvironmentFile());
   if (url === undefined || url === '') {
-    throw new Error('DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.');
+    throw new Error(
+      'DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.',
+    );
   }
   // These tests write to the database: never against a remote (shared) server.
   if (!isLocalDatabaseUrl(url)) {
-    throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
+    throw new Error(
+      'DATABASE_URL must point to a local database (localhost) to run the integration tests.',
+    );
   }
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 }
@@ -62,7 +66,9 @@ export function useTestDatabase(): TestDatabase {
     }
     return prisma;
   };
-  const inRolledBackTransaction = async (work: (tx: Transaction) => Promise<void>): Promise<void> => {
+  const inRolledBackTransaction = async (
+    work: (tx: Transaction) => Promise<void>,
+  ): Promise<void> => {
     try {
       await client().$transaction(async (tx) => {
         await work(tx);
@@ -79,22 +85,43 @@ export function useTestDatabase(): TestDatabase {
 
 // A unique e-mail by default: test files run in parallel, and the same e-mail would make
 // their transactions wait for each other on the unique index.
-export async function createUser(tx: Transaction, email = `user-${randomUUID()}@example.test`): Promise<string> {
+export async function createUser(
+  tx: Transaction,
+  email = `user-${randomUUID()}@example.test`,
+): Promise<string> {
   const user = await tx.user.create({
-    data: { email, passwordHash: 'hash', nickname: `player-${randomUUID()}`, termsAcceptedAt: new Date() },
+    data: {
+      email,
+      passwordHash: 'hash',
+      nickname: `player-${randomUUID()}`,
+      termsAcceptedAt: new Date(),
+    },
   });
   return user.id;
 }
 
-export async function createHunt(tx: Transaction, organizerId: string, accessCode: string | null = null): Promise<string> {
+export async function createHunt(
+  tx: Transaction,
+  organizerId: string,
+  accessCode: string | null = null,
+): Promise<string> {
   const hunt = await tx.hunt.create({
-    data: { title: 'Hunt', theme: 'History', visibility: 'PUBLIQUE', accessType: 'LIBRE', accessCode, organizerId },
+    data: {
+      title: 'Hunt',
+      theme: 'History',
+      visibility: 'PUBLIQUE',
+      accessType: 'LIBRE',
+      accessCode,
+      organizerId,
+    },
   });
   return hunt.id;
 }
 
 // A player and a hunt organized by someone else.
-export async function createPlayerAndHunt(tx: Transaction): Promise<{ playerId: string; huntId: string }> {
+export async function createPlayerAndHunt(
+  tx: Transaction,
+): Promise<{ playerId: string; huntId: string }> {
   const organizerId = await createUser(tx);
   const playerId = await createUser(tx);
   return { playerId, huntId: await createHunt(tx, organizerId) };
@@ -102,7 +129,14 @@ export async function createPlayerAndHunt(tx: Transaction): Promise<{ playerId: 
 
 export async function createStep(tx: Transaction, huntId: string): Promise<string> {
   const step = await tx.step.create({
-    data: { order: 1, title: 'Step', latitude: 48.85, longitude: 2.35, validationMode: 'POSITION', huntId },
+    data: {
+      order: 1,
+      title: 'Step',
+      latitude: 48.85,
+      longitude: 2.35,
+      validationMode: 'POSITION',
+      huntId,
+    },
   });
   return step.id;
 }
@@ -113,7 +147,9 @@ export async function createParticipation(
   huntId: string,
   arrivalRank: number | null = null,
 ): Promise<string> {
-  const participation = await tx.participation.create({ data: { status: 'ACCEPTED', userId, huntId, arrivalRank } });
+  const participation = await tx.participation.create({
+    data: { status: 'ACCEPTED', userId, huntId, arrivalRank },
+  });
   return participation.id;
 }
 

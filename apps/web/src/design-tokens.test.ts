@@ -5,7 +5,10 @@ import { describe, expect, it } from '@jest/globals';
 // Jest runs from the repository root.
 const css = readFileSync('apps/web/src/index.css', 'utf8');
 const tokens = new Map<string, string>(
-  Array.from(css.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6})/gi), (match): [string, string] => [match[1] ?? '', match[2] ?? '']),
+  Array.from(css.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6})/gi), (match): [string, string] => [
+    match[1] ?? '',
+    match[2] ?? '',
+  ]),
 );
 
 function luminance(name: string): number {
