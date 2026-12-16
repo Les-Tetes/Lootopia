@@ -17,6 +17,12 @@ describe('redactSensitiveText: secrets and tokens', () => {
     ["{ refreshTokenHash: 'abc' }", '{ refreshTokenHash: [REDACTED] }'],
     ['tokenHash=abc', 'tokenHash=[REDACTED]'],
     ["cookies: { refresh: 'rt_abc' }", 'cookies: [REDACTED]'],
+    ['pwd=hunter2', 'pwd=[REDACTED]'],
+    ['passphrase: "correct horse"', 'passphrase: [REDACTED]'],
+    ['{"apiKey":"sk_live_abc"}', '{"apiKey":[REDACTED]}'],
+    ['api_key=abc', 'api_key=[REDACTED]'],
+    ['x-api-key: abc', 'x-api-key: [REDACTED]'],
+    ['credentials=abc', 'credentials=[REDACTED]'],
   ])('masks the value of a secret key in %j', (text, expected) => {
     expect(redactSensitiveText(text)).toBe(expected);
   });
@@ -43,6 +49,28 @@ describe('redactSensitiveText: secrets and tokens', () => {
     expect(redactSensitiveText('{"password":"pa\\"ss word","name":"x"}')).toBe(
       '{"password":[REDACTED],"name":"x"}',
     );
+  });
+});
+
+describe('redactSensitiveText: secrets written without their key or escaped', () => {
+  it.each([
+    [
+      'a secret of a JSON text escaped inside a string',
+      String.raw`body: "{\"password\":\"hunter2\"}"`,
+      String.raw`body: "{\"password\":[REDACTED]`,
+    ],
+    [
+      'a JSON Web Token written without its key',
+      'token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl expired',
+      'token [REDACTED] expired',
+    ],
+    [
+      'Basic credentials written without their key',
+      'sent Basic dXNlcjpodW50ZXIy twice',
+      'sent Basic [REDACTED] twice',
+    ],
+  ])('masks %s', (_case, text, expected) => {
+    expect(redactSensitiveText(text)).toBe(expected);
   });
 });
 
@@ -99,16 +127,11 @@ describe('redactSensitiveText: GPS coordinates and plain text', () => {
     expect(redactSensitiveText(text)).toBe(expected);
   });
 
-  it('leaves words that only contain a coordinate key unchanged', () => {
-    const text = 'template: x, translate=1';
-
-    expect(redactSensitiveText(text)).toBe(text);
-  });
-
-  it('leaves a text without secret unchanged', () => {
-    const text =
-      'basic validation failed\n    at run (node_modules/.pnpm/@nestjs+core@12.6.0/index.js:12:3)';
-
+  it.each([
+    'template: x, translate=1',
+    'bypassed: 3, passengers=2, Basic Authentication, Basic validation',
+    'basic validation failed\n    at run (node_modules/.pnpm/@nestjs+core@12.6.0/index.js:12:3)',
+  ])('leaves %j, which holds no secret, unchanged', (text) => {
     expect(redactSensitiveText(text)).toBe(text);
   });
 });
@@ -129,6 +152,9 @@ describe('redactSensitiveText: time', () => {
     'lat=1',
     'coordinates: [',
     'authorization: ',
+    'Basic A',
+    'eyJ.',
+    'api_key',
   ])('handles a 100 kB line made of %j in well under a second', (piece) => {
     const line = piece.repeat(Math.ceil(100_000 / piece.length));
     const start = performance.now();

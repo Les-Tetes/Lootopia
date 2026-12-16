@@ -53,4 +53,24 @@ describe('RedactingLogger', () => {
     expect(output()).toContain('password: [REDACTED]');
     expect(output()).not.toMatch(/hunter2|jane@example\.com/u);
   });
+
+  it('masks a value passed as the context', () => {
+    const output = captureStream(process.stdout);
+    const logger = new RedactingLogger({ colors: false });
+
+    logger.log('login blocked', 'jane@example.com');
+
+    expect(output()).toContain('[[EMAIL]]');
+    expect(output()).not.toContain('jane@example.com');
+  });
+
+  it('refuses the JSON mode, which would print the logs without redaction', () => {
+    const output = captureStream(process.stdout);
+    const logger = new RedactingLogger({ json: true });
+
+    expect(() => {
+      logger.log('login failed with password=hunter2');
+    }).toThrow('RedactingLogger prints text only');
+    expect(output()).not.toContain('hunter2');
+  });
 });

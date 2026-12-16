@@ -175,6 +175,46 @@ describe('validateEnvironment: CORS and CSP origins', () => {
   });
 });
 
+describe('validateEnvironment: origins in production', () => {
+  it.each(['PWA_ORIGIN', 'MAP_TILE_ORIGIN'])('throws when %s is http in production', (name) => {
+    expect(() =>
+      validateEnvironment({
+        ...VALID_VARIABLES,
+        NODE_ENV: 'production',
+        [name]: 'http://lootopia.example',
+      }),
+    ).toThrow(`${name} must be an https URL in production`);
+  });
+
+  it('accepts https origins in production', () => {
+    const environment = validateEnvironment({ ...VALID_VARIABLES, NODE_ENV: ' Production ' });
+
+    expect([environment.pwaOrigin, environment.mapTileOrigin]).toEqual([
+      'https://lootopia.example',
+      'https://tile.openstreetmap.org',
+    ]);
+  });
+
+  it('accepts an http origin outside production (local development)', () => {
+    const environment = validateEnvironment({
+      ...VALID_VARIABLES,
+      NODE_ENV: 'development',
+      PWA_ORIGIN: 'http://localhost:5173',
+    });
+
+    expect(environment.pwaOrigin).toBe('http://localhost:5173');
+  });
+
+  it('throws when MAP_TILE_ORIGIN holds a subdomain template, which a CSP cannot hold', () => {
+    expect(() =>
+      validateEnvironment({
+        ...VALID_VARIABLES,
+        MAP_TILE_ORIGIN: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      }),
+    ).toThrow('MAP_TILE_ORIGIN must not hold a URL template in its host');
+  });
+});
+
 describe('validateEnvironment: rate limit', () => {
   it('reads RATE_LIMIT and RATE_LIMIT_WINDOW_SECONDS, down to 1', () => {
     const environment = validateEnvironment({
@@ -199,6 +239,10 @@ describe('validateEnvironment: rate limit', () => {
     ['RATE_LIMIT', 'abc'],
     ['RATE_LIMIT_WINDOW_SECONDS', '0'],
     ['RATE_LIMIT_WINDOW_SECONDS', '1.5'],
+    ['RATE_LIMIT', '0x10'],
+    ['RATE_LIMIT', '1e2'],
+    ['RATE_LIMIT', '0b11'],
+    ['RATE_LIMIT_WINDOW_SECONDS', '60.0'],
   ])('throws when %s is %j, not a positive integer', (name, value) => {
     expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: value })).toThrow(
       `${name} must be a positive integer`,
@@ -211,15 +255,19 @@ describe('validateEnvironment: trusted proxies', () => {
     ['1', 1],
     ['0', 0],
     [' ', 0],
+    ['5', 5],
   ])('reads TRUSTED_PROXY_HOPS=%j as %d', (value, expected) => {
     expect(
       validateEnvironment({ ...VALID_VARIABLES, TRUSTED_PROXY_HOPS: value }).trustedProxyHops,
     ).toBe(expected);
   });
 
-  it.each(['-1', '1.5', 'yes'])('throws when TRUSTED_PROXY_HOPS is %j', (value) => {
-    expect(() => validateEnvironment({ ...VALID_VARIABLES, TRUSTED_PROXY_HOPS: value })).toThrow(
-      'TRUSTED_PROXY_HOPS must be 0 or a positive integer',
-    );
-  });
+  it.each(['-1', '1.5', 'yes', '1e1', '0x1', '0b1', '1.0', '6'])(
+    'throws when TRUSTED_PROXY_HOPS is %j, which would trust addresses written by the client',
+    (value) => {
+      expect(() => validateEnvironment({ ...VALID_VARIABLES, TRUSTED_PROXY_HOPS: value })).toThrow(
+        'TRUSTED_PROXY_HOPS must be an integer from 0 to 5',
+      );
+    },
+  );
 });

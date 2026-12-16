@@ -104,7 +104,7 @@ describe('Security headers (integration)', () => {
         "object-src 'none'",
         "script-src 'self'",
         "script-src-attr 'none'",
-        "style-src 'self' 'unsafe-inline'",
+        "style-src 'self'",
         'upgrade-insecure-requests',
         `connect-src 'self' ${TEST_MAP_TILE_ORIGIN}`,
       ].join(';'),
@@ -119,6 +119,37 @@ describe('Security headers (integration)', () => {
     expect(response.headers.get('content-security-policy')).not.toContain(
       'upgrade-insecure-requests',
     );
+  });
+});
+
+describe('Security headers: Swagger UI, 429 and preflight (integration)', () => {
+  it('allows the inline styles of Swagger UI only when it is served', async () => {
+    const app = await startApp({ isApiDocumentationServed: true });
+
+    const response = await request(app, '/api/v1/pings');
+
+    expect(response.headers.get('content-security-policy')).toContain(
+      "style-src 'self' 'unsafe-inline';",
+    );
+  });
+
+  it('sets the security headers on a 429 and on a CORS preflight', async () => {
+    const app = await startApp({ rateLimit: { limit: 1, windowMs: 60_000 } });
+
+    await request(app, '/api/v1/pings');
+    const limited = await request(app, '/api/v1/pings');
+    const preflight = await request(app, '/api/v1/pings', {
+      method: 'OPTIONS',
+      headers: { Origin: TEST_PWA_ORIGIN, 'Access-Control-Request-Method': 'POST' },
+    });
+
+    expect([limited.status, preflight.status]).toEqual([429, 204]);
+    expect(limited.headers.get('strict-transport-security')).not.toBeNull();
+    expect(limited.headers.get('content-security-policy')).not.toBeNull();
+    expect(limited.headers.get('permissions-policy')).toBe('geolocation=(self)');
+    expect(preflight.headers.get('strict-transport-security')).not.toBeNull();
+    expect(preflight.headers.get('content-security-policy')).not.toBeNull();
+    expect(preflight.headers.get('permissions-policy')).toBe('geolocation=(self)');
   });
 
   it('puts the configured map tile provider in the CSP', async () => {

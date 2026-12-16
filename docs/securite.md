@@ -7,11 +7,11 @@ l'OWASP Top 10:2025. Le code est dans `apps/api/src/configure-app.ts`, `apps/api
 
 ## En-têtes de sécurité
 
-Helmet pose ses en-têtes sur toutes les réponses de l'API, erreurs et 404 compris :
+Helmet pose ses en-têtes sur toutes les réponses de l'API, erreurs, 404, 429 et prévols CORS compris :
 
 | En-tête | Valeur |
 | --- | --- |
-| `Content-Security-Policy` | `default-src 'self'` ; `img-src` et `connect-src` : `'self'` et l'origine du fournisseur de tuiles (`MAP_TILE_ORIGIN`) ; `font-src 'self' data:` ; `style-src 'self' 'unsafe-inline'` (styles en ligne de Swagger UI, servie hors production) ; `object-src 'none'`, `frame-ancestors 'self'`, `upgrade-insecure-requests` (sauf quand Swagger UI est servie, en développement sur http). Aucune autre origine externe. |
+| `Content-Security-Policy` | `default-src 'self'` ; `img-src` et `connect-src` : `'self'` et l'origine du fournisseur de tuiles (`MAP_TILE_ORIGIN`) ; `font-src 'self' data:` ; `style-src 'self'` (plus `'unsafe-inline'` seulement quand Swagger UI, qui en a besoin, est servie : hors production) ; `object-src 'none'`, `frame-ancestors 'self'`, `upgrade-insecure-requests` (sauf quand Swagger UI est servie, en développement sur http). Aucune autre origine externe. |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` (HTTPS terminé par Caddy, § 8.9) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `no-referrer` |
@@ -46,10 +46,13 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
   pseudonymisation, pas une anonymisation (l'espace des adresses IPv4 se parcourt). Un compteur est supprimé au premier
   balayage (toutes les 60 s) après la fin de sa fenêtre : une adresse reste au plus une fenêtre plus 60 s.
 - Une réponse `429` ne contient aucune donnée personnelle : texte fixe, chemin sans la chaîne de requête.
-- Une route inconnue (404) n'atteint aucun contrôleur, donc aucun garde : elle n'est pas comptée.
+- Une route inconnue (404) n'atteint aucun contrôleur, donc aucun garde : elle n'est pas comptée. De même, un prévol
+  CORS (`OPTIONS`, répondu par le middleware CORS) et un corps refusé par le lecteur JSON (400 JSON invalide, 413 trop
+  gros) sont répondus avant le garde. Ces réponses coûtent peu (pas de base de données) ; une limite en amont, dans
+  Caddy (P001-069, #84), couvrirait aussi ce trafic.
 - Derrière Caddy, l'adresse vue par l'API est celle du proxy : `TRUSTED_PROXY_HOPS=1` fait lire l'adresse du client dans
   `X-Forwarded-For` (réglage `trust proxy` d'Express). À 0 (défaut, API jointe directement), cet en-tête est ignoré, car un
-  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler.
+  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler (au plus 5).
 - La limite par couple (e-mail, IP) et par IP des tentatives de connexion (RG-18) relève de P001-012 (#27).
 - Envois de fichiers (renvoyé par la PR #107, P001-007) : la limite globale couvre aussi la route d'envoi. Le nombre
   d'envois en cours et une part équitable par utilisateur demandent l'authentification : à traiter avec elle
@@ -59,15 +62,20 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
 
 L'API refuse de démarrer (message clair, code de sortie 1) si une variable obligatoire manque ou est invalide :
 `DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `RATE_LIMIT`, `RATE_LIMIT_WINDOW_SECONDS` et `TRUSTED_PROXY_HOPS` sont
-facultatives, mais une valeur invalide arrête aussi l'API. Les variables sont décrites dans `apps/api/.env.example`.
+facultatives, mais une valeur invalide arrête aussi l'API : elles n'acceptent que des chiffres (`1e1`, `0x1` ou `1.0`
+sont refusés) et `TRUSTED_PROXY_HOPS` vaut au plus 5. Avec `NODE_ENV=production`, `PWA_ORIGIN` et `MAP_TILE_ORIGIN`
+doivent être en https ; un modèle d'URL de tuiles dans l'hôte (`https://{s}.tile…`) est refusé, car une CSP ne peut pas
+le contenir. Les variables sont décrites dans `apps/api/.env.example`.
 
 ## Journaux
 
 Le logger de l'application (`RedactingLogger`, posé par `main.ts`) passe chaque message, chaque paramètre structuré
 (`logger.log('…', { email })`) et chaque pile par `redactSensitiveText`, ceux de Nest compris (erreur au démarrage des
-modules) : la valeur des clés contenant `password`, `token`, `secret`, `authorization` ou `cookie` (variantes comme
+modules), ainsi que le contexte d'une ligne : la valeur des clés contenant `password`, `passwd`, `passphrase`, `pwd`,
+`token`, `secret`, `authorization`, `credential`, `apikey`/`api_key`/`api-key` ou `cookie` (y compris derrière un
+guillemet échappé, JSON dans une chaîne) (variantes comme
 `accessToken`, `passwordHash` ou `refresh_token_hash` comprises), l'en-tête `Authorization` quel que soit son schéma, les
-jetons `Bearer`, le mot de passe d'une URL (`postgresql://user:…@host`, utilisateur vide compris), les coordonnées GPS
+jetons `Bearer`, les identifiants `Basic` et les JSON Web Tokens écrits sans leur clé, le mot de passe d'une URL (`postgresql://user:…@host`, utilisateur vide compris), les coordonnées GPS
 (clés `lat`, `lng`, `lon`, `latitude`, `longitude`, `coordinates`) et les adresses e-mail sont masqués.
 
 Limites, à connaître :
@@ -77,7 +85,9 @@ Limites, à connaître :
   personnelle.
 - Les adresses IP ne sont pas masquées par motif : l'API ne journalise aujourd'hui aucune adresse IP cliente (pas de
   journal d'accès). Un futur journal d'accès devra décider s'il les garde, sous quelle forme et combien de temps (P001-071, #86).
-- Le mode JSON du logger de Nest n'est pas utilisé ; les journaux JSON (Pino) et l'identifiant de corrélation relèvent
+- Le mode JSON du logger de Nest contournerait le masquage : `RedactingLogger` le refuse (erreur à la première ligne).
+  Une exception non rattrapée est affichée par Node lui-même, sans passer par le logger.
+- Les journaux JSON (Pino) et l'identifiant de corrélation relèvent
   de P001-071 (#86) : ils reprendront ce masquage.
 
 Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P001-003).

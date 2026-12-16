@@ -35,6 +35,10 @@ const DEFAULT_RATE_LIMIT = 60;
 const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
 const MS_PER_SECOND = 1000;
 const DEFAULT_FILES_DIRECTORY = 'uploads';
+// Digits only: Number() would also read `0x1`, `1e1` or `1.0`, hiding a typo.
+const DECIMAL_INTEGER = /^\d+$/u;
+// Caddy is the only proxy (cahier § 8.9): a larger count would trust X-Forwarded-For entries written by the client.
+const MAX_TRUSTED_PROXY_HOPS = 5;
 
 // Relative to the working directory of the API when the path is not absolute.
 function resolveFilesDirectory(rawDirectory: string | undefined): string {
@@ -81,8 +85,9 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
   return url;
 }
 
-// Keeps only the origin (scheme, host and port): a path or a trailing slash would never match.
-function validateOrigin(name: string, rawUrl: string | undefined): string {
+// Keeps only the origin (scheme, host and port): a path or a trailing slash would never match. In production, the
+// origin must use https: CORS and the CSP must not trust a cleartext origin.
+function validateOrigin(name: string, rawUrl: string | undefined, isProduction: boolean): string {
   const url = rawUrl?.trim() ?? '';
   if (url === '') {
     throw new Error(`Invalid configuration: ${name} is missing (see apps/api/.env.example).`);
@@ -92,7 +97,15 @@ function validateOrigin(name: string, rawUrl: string | undefined): string {
       `Invalid configuration: ${name} must be an http or https URL such as https://example.com.`,
     );
   }
-  return new URL(url).origin;
+  const { hostname, origin, protocol } = new URL(url);
+  // A tile URL template such as https://{s}.tile.example gives a host the browser refuses in a CSP.
+  if (hostname.includes('{')) {
+    throw new Error(`Invalid configuration: ${name} must not hold a URL template in its host.`);
+  }
+  if (isProduction && protocol !== 'https:') {
+    throw new Error(`Invalid configuration: ${name} must be an https URL in production.`);
+  }
+  return origin;
 }
 
 // Optional: unset uses the default, but a wrong value stops the API instead of being ignored.
@@ -105,7 +118,7 @@ function validatePositiveInteger(
   if (value === '') {
     return defaultValue;
   }
-  const number = Number(value);
+  const number = DECIMAL_INTEGER.test(value) ? Number(value) : NaN;
   if (!Number.isSafeInteger(number) || number <= 0) {
     throw new Error(`Invalid configuration: ${name} must be a positive integer.`);
   }
@@ -113,24 +126,29 @@ function validatePositiveInteger(
 }
 
 // Optional, 0 when unset; a wrong value stops the API.
-function validateNonNegativeInteger(name: string, rawValue: string | undefined): number {
+function validateTrustedProxyHops(rawValue: string | undefined): number {
   const value = rawValue?.trim() ?? '';
-  const number = Number(value);
-  if (!Number.isSafeInteger(number) || number < 0) {
-    throw new Error(`Invalid configuration: ${name} must be 0 or a positive integer.`);
+  if (value === '') {
+    return 0;
+  }
+  const number = DECIMAL_INTEGER.test(value) ? Number(value) : NaN;
+  if (Number.isNaN(number) || number > MAX_TRUSTED_PROXY_HOPS) {
+    throw new Error(
+      `Invalid configuration: TRUSTED_PROXY_HOPS must be an integer from 0 to ${String(MAX_TRUSTED_PROXY_HOPS)}.`,
+    );
   }
   return number;
 }
 
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
+  const nodeEnvironment = variables['NODE_ENV']?.trim().toLowerCase() ?? '';
+  const isProduction = nodeEnvironment === 'production';
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(
-      variables['NODE_ENV']?.trim().toLowerCase() ?? '',
-    ),
-    pwaOrigin: validateOrigin('PWA_ORIGIN', variables['PWA_ORIGIN']),
-    mapTileOrigin: validateOrigin('MAP_TILE_ORIGIN', variables['MAP_TILE_ORIGIN']),
+    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(nodeEnvironment),
+    pwaOrigin: validateOrigin('PWA_ORIGIN', variables['PWA_ORIGIN'], isProduction),
+    mapTileOrigin: validateOrigin('MAP_TILE_ORIGIN', variables['MAP_TILE_ORIGIN'], isProduction),
     rateLimit: {
       limit: validatePositiveInteger('RATE_LIMIT', variables['RATE_LIMIT'], DEFAULT_RATE_LIMIT),
       windowMs:
@@ -140,10 +158,7 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
           DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
         ) * MS_PER_SECOND,
     },
-    trustedProxyHops: validateNonNegativeInteger(
-      'TRUSTED_PROXY_HOPS',
-      variables['TRUSTED_PROXY_HOPS'],
-    ),
+    trustedProxyHops: validateTrustedProxyHops(variables['TRUSTED_PROXY_HOPS']),
     filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
   };
 }
