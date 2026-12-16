@@ -27,6 +27,7 @@ export type JobHandler<T> = (job: Job<T>) => Promise<void>;
 export class JobQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(JobQueueService.name);
   private readonly boss: PgBoss;
+  private starting: Promise<unknown> | undefined;
 
   public constructor(@Inject(ENVIRONMENT) environment: Environment, @Inject(JOB_QUEUE_SCHEMA) schema: string) {
     this.boss = new PgBoss({
@@ -41,19 +42,36 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // Started once, by whichever comes first of onModuleInit, addWorker and send: Nest does not order the init
+  // hooks of the providers of a module, so another provider may use the queue before onModuleInit runs here.
+  private async start(): Promise<void> {
+    this.starting ??= this.boss.start();
+    await this.starting;
+  }
+
   // The API refuses to start when the queue cannot start: the jobs would never run.
   public async onModuleInit(): Promise<void> {
-    await this.boss.start();
+    await this.start();
   }
 
   public async onModuleDestroy(): Promise<void> {
+    // Never started (for example by the OpenAPI generation, which does not initialize the application).
+    if (this.starting === undefined) {
+      return;
+    }
     await this.boss.stop({ graceful: true, timeout: STOP_TIMEOUT_MS });
   }
 
-  // Creates the queue (with its retry and retention options) if it does not exist, then starts a worker on it.
-  // Call it from onApplicationBootstrap: the queue is started by then. The handler throws to have the job retried.
+  // Creates the queue if needed, applies its retry and retention options, then starts a worker on it.
+  // Call it from onModuleInit. The handler throws to have the job retried.
   public async addWorker<T extends object>(queue: string, options: QueueOptions, handler: JobHandler<T>): Promise<void> {
+    await this.start();
     await this.boss.createQueue(queue, options);
+    // createQueue keeps the options of an existing queue: a changed policy is applied at the next start.
+    // pg-boss refuses an update without any option.
+    if (Object.keys(options).length > 0) {
+      await this.boss.updateQueue(queue, options);
+    }
     await this.boss.work<T>(queue, async (jobs) => {
       await Promise.all(
         jobs.map(async (job) => {
@@ -65,6 +83,7 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
 
   // Adds a job to a queue created by addWorker. Returns the job id.
   public async send(queue: string, data: object): Promise<string> {
+    await this.start();
     const id = await this.boss.send(queue, data);
     if (id === null) {
       throw new Error(`Job not created on queue ${queue}`);

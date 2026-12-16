@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Logger } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
 
@@ -17,25 +17,64 @@ function fakeJob(data: object): Job {
   return { id: 'job-1', name: 'queue', data, retryCount: 0 } as Job;
 }
 
-describe('JobQueueService', () => {
+// Mocks the pg-boss calls that open connections; returns the mock of start().
+function mockPgBoss(): jest.SpiedFunction<PgBoss['start']> {
+  jest.spyOn(PgBoss.prototype, 'createQueue').mockResolvedValue();
+  jest.spyOn(PgBoss.prototype, 'updateQueue').mockResolvedValue();
+  return jest.spyOn(PgBoss.prototype, 'start').mockResolvedValue(Object.create(PgBoss.prototype) as PgBoss);
+}
+
+describe('JobQueueService lifecycle', () => {
+  let start: jest.SpiedFunction<PgBoss['start']>;
+
+  beforeEach(() => {
+    start = mockPgBoss();
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
   it('starts pg-boss when the module starts', async () => {
-    const start = jest.spyOn(PgBoss.prototype, 'start').mockResolvedValue(Object.create(PgBoss.prototype) as PgBoss);
-
     await createService().onModuleInit();
+
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts pg-boss only once when a worker is added before the module starts', async () => {
+    jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
+    const service = createService();
+
+    await service.addWorker('reports', {}, jest.fn<() => Promise<void>>().mockResolvedValue());
+    await service.onModuleInit();
+
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts pg-boss before sending a job', async () => {
+    jest.spyOn(PgBoss.prototype, 'send').mockResolvedValue('job-42');
+
+    await createService().send('reports', {});
 
     expect(start).toHaveBeenCalledTimes(1);
   });
 
   it('stops pg-boss gracefully, with a time limit, when the module is destroyed', async () => {
     const stop = jest.spyOn(PgBoss.prototype, 'stop').mockResolvedValue();
+    const service = createService();
+    await service.onModuleInit();
+
+    await service.onModuleDestroy();
+
+    expect(stop).toHaveBeenCalledWith({ graceful: true, timeout: 10_000 });
+  });
+
+  it('does not stop pg-boss that never started', async () => {
+    const stop = jest.spyOn(PgBoss.prototype, 'stop').mockResolvedValue();
 
     await createService().onModuleDestroy();
 
-    expect(stop).toHaveBeenCalledWith({ graceful: true, timeout: 10_000 });
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it('logs a pg-boss error by its class and code only', () => {
@@ -47,6 +86,35 @@ describe('JobQueueService', () => {
     listener(Object.assign(new Error('job data: camille@example.org'), { code: 'ECONNRESET' }));
 
     expect(logError).toHaveBeenCalledWith('Job queue error (Error ECONNRESET)');
+  });
+
+});
+
+describe('JobQueueService queues', () => {
+  beforeEach(() => {
+    mockPgBoss();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('applies the queue options to an existing queue too', async () => {
+    jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
+    const queueUpdate = jest.spyOn(PgBoss.prototype, 'updateQueue').mockResolvedValue();
+
+    await createService().addWorker('reports', { retryLimit: 3 }, jest.fn<() => Promise<void>>().mockResolvedValue());
+
+    expect(queueUpdate).toHaveBeenCalledWith('reports', { retryLimit: 3 });
+  });
+
+  it('leaves the options of a queue declared without options untouched', async () => {
+    jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
+    const queueUpdate = jest.spyOn(PgBoss.prototype, 'updateQueue').mockResolvedValue();
+
+    await createService().addWorker('reports', {}, jest.fn<() => Promise<void>>().mockResolvedValue());
+
+    expect(queueUpdate).not.toHaveBeenCalled();
   });
 
   it('creates the queue with its options, then runs the handler for each job of a batch', async () => {
