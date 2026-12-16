@@ -42,7 +42,7 @@ Every error is answered as *Problem Details* (RFC 9457) with the type `applicati
 
 ## Rate limit and security headers
 
-All routes, `/health` included, share one rate limit counter per client IP address (100 requests per 60 seconds by
+All routes, `/health` included, share one rate limit counter per client IP address (60 requests per 60 seconds by
 default, `RATE_LIMIT` and `RATE_LIMIT_WINDOW_SECONDS`). Beyond it the API answers `429` problem details with the code
 `TOO_MANY_REQUESTS` and a `Retry-After` header (seconds). Security headers, CORS and the OWASP review are described in
 [securite.md](securite.md).

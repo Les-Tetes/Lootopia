@@ -23,7 +23,7 @@ describe('validateEnvironment', () => {
       filesDirectory: path.resolve('uploads'),
       pwaOrigin: 'https://lootopia.example',
       mapTileOrigin: 'https://tile.openstreetmap.org',
-      rateLimit: { limit: 100, windowMs: 60_000 },
+      rateLimit: { limit: 60, windowMs: 60_000 },
       trustedProxyHops: 0,
     });
   });
@@ -189,7 +189,7 @@ describe('validateEnvironment: rate limit', () => {
   it('uses 100 requests per 60 seconds when both are unset or blank', () => {
     const environment = validateEnvironment({ ...VALID_VARIABLES, RATE_LIMIT: ' ' });
 
-    expect(environment.rateLimit).toEqual({ limit: 100, windowMs: 60_000 });
+    expect(environment.rateLimit).toEqual({ limit: 60, windowMs: 60_000 });
   });
 
   it.each([

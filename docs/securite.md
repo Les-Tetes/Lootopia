@@ -35,7 +35,7 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
 ## Limite de débit globale
 
 `@nestjs/throttler` limite chaque adresse IP cliente à `RATE_LIMIT` requêtes par fenêtre de
-`RATE_LIMIT_WINDOW_SECONDS` secondes (100 par 60 s par défaut), avec un seul compteur par client pour toutes les routes,
+`RATE_LIMIT_WINDOW_SECONDS` secondes (60 par 60 s par défaut), avec un seul compteur par client pour toutes les routes,
 `/health` comprise. Au-delà, l'API répond `429` au format *Problem Details* (`code: TOO_MANY_REQUESTS`) avec l'en-tête
 `Retry-After` (en secondes). Les réponses portent aussi `X-RateLimit-Limit`, `X-RateLimit-Remaining` et
 `X-RateLimit-Reset`, lisibles par la PWA en CORS.
