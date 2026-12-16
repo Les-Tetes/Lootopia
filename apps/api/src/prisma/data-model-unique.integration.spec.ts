@@ -26,6 +26,15 @@ describe('unique constraints of the accounts', () => {
     });
   });
 
+  it('reject an e-mail that only differs by its case', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const email = `Alice-${randomUUID()}@Example.test`;
+      await createUser(tx, email);
+
+      await expect(createUser(tx, email.toLowerCase())).rejects.toThrow(/utilisateur_email_lower_key/u);
+    });
+  });
+
   it('reject a duplicate session token hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);

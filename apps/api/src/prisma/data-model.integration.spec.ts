@@ -135,12 +135,14 @@ describe('data model: physical deletion of a hunt', () => {
     });
   });
 
-  it('is refused while a report targets the hunt, so that the report keeps its target (RG-24)', async () => {
+  it('deletes the reports about the hunt with it (RG-24)', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
       await tx.report.create({ data: { reason: 'Other', authorId: playerId, huntId } });
 
-      await expect(tx.hunt.delete({ where: { id: huntId } })).rejects.toMatchObject({ code: 'P2003' });
+      await tx.hunt.delete({ where: { id: huntId } });
+
+      await expect(tx.report.count({ where: { huntId } })).resolves.toBe(0);
     });
   });
 });

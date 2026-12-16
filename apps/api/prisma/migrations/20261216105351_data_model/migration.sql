@@ -366,9 +366,6 @@ CREATE TABLE "obtenir" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "utilisateur_email_key" ON "utilisateur"("email");
-
--- CreateIndex
 CREATE INDEX "posseder_code_role_idx" ON "posseder"("code_role");
 
 -- CreateIndex
@@ -534,10 +531,10 @@ ALTER TABLE "filtrer" ADD CONSTRAINT "filtrer_id_utilisateur_fkey" FOREIGN KEY (
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_auteur_fkey" FOREIGN KEY ("id_auteur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_utilisateur_signale_fkey" FOREIGN KEY ("id_utilisateur_signale") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_utilisateur_signale_fkey" FOREIGN KEY ("id_utilisateur_signale") REFERENCES "utilisateur"("id_utilisateur") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -588,6 +585,9 @@ ALTER TABLE "obtenir" ADD CONSTRAINT "obtenir_id_utilisateur_fkey" FOREIGN KEY (
 ALTER TABLE "obtenir" ADD CONSTRAINT "obtenir_id_badge_fkey" FOREIGN KEY ("id_badge") REFERENCES "badge"("id_badge") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- Constraints that Prisma cannot express (specification § 7.3, RG-24), added by hand.
+
+-- E-mail addresses are unique whatever their case (Alice@x.fr and alice@x.fr collide).
+CREATE UNIQUE INDEX "utilisateur_email_lower_key" ON "utilisateur"(lower("email"));
 
 -- A report targets a hunt or a user account: exactly one of the two.
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_une_seule_cible"

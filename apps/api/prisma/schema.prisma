@@ -4,7 +4,8 @@
 // Identifiers are UUID and dates are stored with their time zone (read in UTC).
 // Secrets are never stored in clear text: only their hash (mdp_hash, jeton_hash, lien_hash).
 //
-// Prisma cannot express two constraints of § 7.3: they are written in the migration SQL.
+// Prisma cannot express these constraints: they are written in the migration SQL.
+// - a unique index on lower(email): e-mail addresses are unique whatever their case;
 // - "signalement_une_seule_cible": a report targets a hunt or a user, never both nor none (RG-24);
 // - two partial unique indexes: one OPEN report per (author, hunt) and per (author, reported user) (RG-24).
 
@@ -103,7 +104,8 @@ model Role {
 model User {
   id               String        @id @default(uuid()) @map("id_utilisateur") @db.Uuid
   // email and passwordHash are emptied when the account is anonymized (RG-03).
-  email            String?       @unique
+  // Unique whatever the case: unique index on lower(email) in the migration SQL.
+  email            String?
   passwordHash     String?       @map("mdp_hash")
   nickname         String        @map("pseudo")
   avatarUrl        String?       @map("avatar_url")
@@ -356,13 +358,13 @@ model Report {
   processedAt    DateTime?    @map("date_traitement") @db.Timestamptz(3)
   authorId       String       @map("id_auteur") @db.Uuid
   // Exactly one of the two targets is set (RG-24, CHECK constraint in the migration).
-  // Restrict: deleting a reported target must not empty the report (SET NULL would break the CHECK).
+  // Cascade: a report is deleted with its target (SET NULL would break the CHECK).
   huntId         String?      @map("id_chasse") @db.Uuid
   reportedUserId String?      @map("id_utilisateur_signale") @db.Uuid
   adminId        String?      @map("id_admin") @db.Uuid
   author         User         @relation("ReportAuthor", fields: [authorId], references: [id])
-  hunt           Hunt?        @relation(fields: [huntId], references: [id], onDelete: Restrict)
-  reportedUser   User?        @relation("ReportReportedUser", fields: [reportedUserId], references: [id], onDelete: Restrict)
+  hunt           Hunt?        @relation(fields: [huntId], references: [id], onDelete: Cascade)
+  reportedUser   User?        @relation("ReportReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
   admin          User?        @relation("ReportAdmin", fields: [adminId], references: [id])
 
   @@index([authorId])

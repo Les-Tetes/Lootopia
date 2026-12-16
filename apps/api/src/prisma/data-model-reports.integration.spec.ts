@@ -84,3 +84,17 @@ describe('one open report per author and target (RG-24)', () => {
     });
   });
 });
+
+describe('deletion of the target of a report (RG-24)', () => {
+  it('deletes the reports about a user with the account', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const authorId = await createUser(tx);
+      const reportedUserId = await createUser(tx);
+      await tx.report.create({ data: report(authorId, { reportedUserId }) });
+
+      await tx.user.delete({ where: { id: reportedUserId } });
+
+      await expect(tx.report.count({ where: { reportedUserId } })).resolves.toBe(0);
+    });
+  });
+});
