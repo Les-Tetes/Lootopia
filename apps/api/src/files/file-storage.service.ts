@@ -40,8 +40,10 @@ export class FileStorageService {
     }
     const image = await processImage(upload);
     const id = randomUUID();
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory (FILES_DIRECTORY), no user input
     await mkdir(this.directory, { recursive: true });
     // `wx`: never overwrites an existing file.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + random UUID generated here, no user input
     await writeFile(this.path(id, image.type), image.content, { flag: 'wx' });
     return id;
   }
@@ -53,6 +55,7 @@ export class FileStorageService {
     }
     for (const [type, contentType] of IMAGE_CONTENT_TYPES) {
       try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + id validated as a UUID above + fixed extension
         return { content: await readFile(this.path(id, type)), contentType };
       } catch (error: unknown) {
         if (!isMissingFile(error)) {
