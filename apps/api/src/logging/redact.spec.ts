@@ -40,4 +40,37 @@ describe('redactSensitiveText', () => {
 
     expect(redactSensitiveText(text)).toBe(text);
   });
+
+  it('masks every cookie of a Cookie header', () => {
+    expect(redactSensitiveText('headers Cookie: sid=abc; refresh=def\nnext line')).toBe(
+      'headers Cookie: [REDACTED]\nnext line',
+    );
+  });
+
+  it('masks a quoted value that holds an escaped quote', () => {
+    expect(redactSensitiveText('{"password":"pa\\"ss word","name":"x"}')).toBe(
+      '{"password":[REDACTED],"name":"x"}',
+    );
+  });
+
+  it('masks the long password of a URL', () => {
+    const password = 'p'.repeat(1000);
+
+    expect(redactSensitiveText(`postgresql://lootopia:${password}@localhost/db`)).toBe(
+      'postgresql://lootopia:[REDACTED]@localhost/db',
+    );
+  });
+
+  // Measured before the cap on the URL password: 1.9 s for this 100 kB line, 73 ms after.
+  it.each(['//a:', 'a@b.', 'password=', 'password="', 'cookie=', 'bearer ', 'a.'])(
+    'handles a 100 kB line made of %j in well under a second',
+    (piece) => {
+      const line = piece.repeat(Math.ceil(100_000 / piece.length));
+      const start = performance.now();
+
+      redactSensitiveText(line);
+
+      expect(performance.now() - start).toBeLessThan(1000);
+    },
+  );
 });
