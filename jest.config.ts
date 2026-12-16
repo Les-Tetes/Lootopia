@@ -95,6 +95,8 @@ const config: Config = {
 
   // A map from regular expressions to module names or to arrays of module names that allow to stub out resources with a single module
   // moduleNameMapper: {},
+  // `@/` alias of the web app (apps/web/tsconfig.json, vite.config.ts).
+  moduleNameMapper: { "^@/(.*)$": "<rootDir>/apps/web/src/$1" },
 
   // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader
   // modulePathIgnorePatterns: [],
@@ -180,6 +182,10 @@ const config: Config = {
 
   // A map from regular expressions to paths to transformers
   // transform: undefined,
+  // Web files (React, JSX) are compiled with the web app tsconfig.
+  transform: {
+    "apps[/\\\\]web[/\\\\].+\\.tsx?$": ["ts-jest", { tsconfig: "apps/web/tsconfig.spec.json" }],
+  },
 
   // An array of regexp pattern strings that are matched against all source file paths, matched files will skip transformation
   // transformIgnorePatterns: [
