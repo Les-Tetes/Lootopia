@@ -1,6 +1,6 @@
 // Integration test of the API hardening (cahier § 8.3): security headers, CORS, global rate limit
 // and startup validation, on a real server. No database needed.
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { Controller, Get, Logger, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -31,12 +31,18 @@ class PingsController {
 }
 
 const startedApps: INestApplication[] = [];
+// Imported once @nestjs/common is loaded: @nestjs/throttler is a CommonJS package that requires the
+// ES module @nestjs/common, which Jest refuses while it links the test's imports. Loading it may take
+// a while on a cold cache: beforeAll waits for it with a longer timeout than a test.
+const rateLimitModule = import('./http/rate-limit.module.js');
+
+beforeAll(async () => {
+  await rateLimitModule;
+}, 30_000);
 
 async function startApp(overrides: Partial<Environment> = {}): Promise<INestApplication> {
   const environment = createTestEnvironment(overrides);
-  // Imported once @nestjs/common is loaded: @nestjs/throttler is a CommonJS package that requires
-  // the ES module @nestjs/common, which Jest refuses while it links the test's imports.
-  const { RateLimitModule } = await import('./http/rate-limit.module.js');
+  const { RateLimitModule } = await rateLimitModule;
   @Module({
     imports: [RateLimitModule.forRoot(environment.rateLimit)],
     controllers: [PingsController],
