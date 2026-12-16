@@ -15,11 +15,13 @@ docker compose up -d                      # PostgreSQL (port 5432) and Mailpit (
 cp apps/api/.env.example apps/api/.env    # local settings, never committed
 npm run db:migrate                        # apply the Prisma migrations to the local database
 npm run db:generate                       # generate the Prisma Client (after each schema change)
-npm run dev:api   # http://localhost:3000/api/health
+npm run dev:api   # http://localhost:3000/health
 npm run dev:web   # http://localhost:5173
 ```
 
-The API refuses to start when `DATABASE_URL` is missing or invalid. `/api/health` answers 200 when the
+Uncomment `NODE_ENV=development` in `apps/api/.env` to get the Swagger interface on
+http://localhost:3000/api/docs (never in production, see [docs/api.md](docs/api.md)).
+The API refuses to start when `DATABASE_URL` is missing or invalid. `/health` answers 200 when the
 database is reachable, 503 otherwise. Stop the services with `docker compose down` (add `-v` to delete
 the database volume).
 
@@ -46,7 +48,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
   - `layouts/PlayerLayout.tsx`: player, mobile first, bottom navigation bar (`/`, and `/design-system` in development only);
   - `layouts/BackOfficeLayout.tsx`: organizer and administrator, side navigation on computers
     (`/organizer`, `/admin`).
-  Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
+    Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
 - `src/index.css`: design system tokens (`@theme`: colours, fonts). The colours come from the Figma
   mockup variables and fonts (Cinzel Decorative for h1-h3, Montserrat for the body, self-hosted); components use only the token names.
 - `src/components/ui/`: shadcn/ui-style components (`Button` with the `action`, `details`, `accept`,
@@ -55,7 +57,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 - `src/lib/api-client.ts`: the single API client (`api` in `src/lib/api.ts`, routes under `/api/v1`).
   It adds the `Authorization: Bearer` header when an access token is set (`lib/access-token.ts`, memory only)
   and turns every error response into an `ApiError` (`status`, `code`, `detail`, `errors`) read from
-  the *Problem Details* body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
+  the _Problem Details_ body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
   client refuses an absolute base URL and paths with `..`, `//` or `\`; encode every dynamic part with
   `pathSegment()` (for example `` `/hunts/${pathSegment(id)}` ``).
 - `src/features/reference-form/`: the reference form (TanStack Form + Zod + shadcn/ui fields) that the
@@ -70,6 +72,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 
 - `npm run lint`: strict ESLint on the whole repository (zero warnings), including complexity rules
 - `npm run duplication`: copy-paste detection with jscpd, fails above 3 % duplication (`.jscpd.json`)
+- `npm run format:check`: Prettier check on the whole repository (`npm run format` fixes it)
 - `npm run typecheck`: TypeScript checks
 - `npm run test`: Jest unit and integration tests (the API integration tests need the database: `docker compose up -d`)
 - `npm run build`: production builds
@@ -77,7 +80,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 ## CI
 
 - On Pull Requests to `develop`, only the light checks run: `quality` (lint, complexity,
-  duplication, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
+  duplication, formatting, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
 - On Pull Requests to `main`, `pre-release.yml` runs `quality`, `test`, `build` and `e2e`
   (reused through `workflow_call`), then the pre-release version when the PR comes from `develop`.
   `pr-title` runs on its own.

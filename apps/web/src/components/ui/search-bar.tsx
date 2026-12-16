@@ -17,7 +17,11 @@ export interface SearchBarProperties {
   onQueryChange?: () => void;
 }
 
-export function SearchBar({ label, onSearch, onQueryChange }: Readonly<SearchBarProperties>): JSX.Element {
+export function SearchBar({
+  label,
+  onSearch,
+  onQueryChange,
+}: Readonly<SearchBarProperties>): JSX.Element {
   const inputId = useId();
   const [query, setQuery] = useState('');
 

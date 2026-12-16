@@ -2,7 +2,12 @@
 @jest-environment jsdom
 */
 import { describe, expect, it, jest } from '@jest/globals';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -12,7 +17,10 @@ describe('RouteError', () => {
   it('retryButton_click_resetsRouteWithoutReloadingThePage', async () => {
     const reset = jest.fn();
     const rootRoute = createRootRoute({ component: () => <RouteError reset={reset} /> });
-    const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
     const invalidate = jest.spyOn(router, 'invalidate');
     render(<RouterProvider router={router} />);
 
@@ -24,7 +32,10 @@ describe('RouteError', () => {
 
   it('RouteError_insideLayout_rendersNoMainLandmark', async () => {
     const rootRoute = createRootRoute({ component: () => <RouteError reset={jest.fn()} /> });
-    const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
     render(<RouterProvider router={router} />);
 
     await screen.findByRole('heading', { name: 'Une erreur est survenue' });
@@ -34,7 +45,10 @@ describe('RouteError', () => {
 
   it('PageRouteError_rootOrLayoutCrash_rendersMainContentLandmark', async () => {
     const rootRoute = createRootRoute({ component: () => <PageRouteError reset={jest.fn()} /> });
-    const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
     render(<RouterProvider router={router} />);
 
     const actual = await screen.findByRole('main');

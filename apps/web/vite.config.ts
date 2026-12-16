@@ -19,7 +19,9 @@ const entryChunkBudget: Plugin = {
       }
       const sizeKb = Buffer.byteLength(output.code) / 1000;
       if (sizeKb > ENTRY_CHUNK_BUDGET_KB) {
-        throw new Error(`Entry chunk ${output.fileName} is ${sizeKb.toFixed(0)} kB, over its budget of ${String(ENTRY_CHUNK_BUDGET_KB)} kB.`);
+        throw new Error(
+          `Entry chunk ${output.fileName} is ${sizeKb.toFixed(0)} kB, over its budget of ${String(ENTRY_CHUNK_BUDGET_KB)} kB.`,
+        );
       }
     }
   },
@@ -35,6 +37,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:3000',
+      '/health': 'http://localhost:3000',
     },
   },
 });

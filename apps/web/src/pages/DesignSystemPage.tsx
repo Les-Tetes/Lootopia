@@ -78,8 +78,8 @@ export function DesignSystemPage(): JSX.Element {
           Formulaire de référence
         </h2>
         <p className="text-sm text-muted-foreground">
-          Démonstration : rien n'est envoyé à l'API. Le pseudo « {SIMULATED_REFUSAL_NICKNAME} » simule un refus de
-          l'API.
+          Démonstration : rien n'est envoyé à l'API. Le pseudo « {SIMULATED_REFUSAL_NICKNAME} »
+          simule un refus de l'API.
         </p>
         <ReferenceForm
           onEdit={() => {
