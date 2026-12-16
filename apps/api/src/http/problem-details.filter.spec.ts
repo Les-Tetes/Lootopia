@@ -228,6 +228,20 @@ describe('ProblemDetailsFilter.catch', () => {
     error.mockRestore();
   });
 
+  it('logs an unexpected error without its password or e-mail address in clear', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const filter = new ProblemDetailsFilter({
+      httpAdapter: createHttpAdapter(false),
+    } as unknown as HttpAdapterHost);
+
+    filter.catch(new Error('login failed for jane@example.com with password=hunter2'), host);
+
+    const logged = String(error.mock.calls[0]?.[0]);
+    expect(logged).toContain('Error: login failed for [EMAIL] with password=[REDACTED]');
+    expect(logged).not.toContain('hunter2');
+    error.mockRestore();
+  });
+
   it('logs a Prisma error by class, code and frames, without its message', () => {
     const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
     const filter = new ProblemDetailsFilter({
