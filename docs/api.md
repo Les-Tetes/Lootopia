@@ -85,27 +85,31 @@ lives in `apps/api/src/files/`.
 - **Upload.** Each resource receives its image on its own route (for example `PUT /me/avatar`), in
   `multipart/form-data`, in the field `file`. The route uses the `@UploadImage()` decorator and gives `@UploadedFile()`
   to `FileStorageService.storeImage()`, which returns the id of the file.
-- **Accepted files.** JPEG, PNG or WebP, 5 MB and 50 megapixels at most. The type is read from the first bytes of
+- **Accepted files.** JPEG, PNG or WebP, 5 MB and 50 megapixels at most, 200 MB once decoded (a 16-bit image or
+  one with an alpha channel takes more bytes per pixel). The type is read from the first bytes of
   the file (magic bytes), not from its name; the type declared by the client (`Content-Type` of the part, which the
-  browser derives from the extension; `image/jpg` is read as `image/jpeg`) must match it, unless it is empty or
-  `application/octet-stream` (a file sent without a type): the content then decides. Too big, another format, a
-  declared type that lies or a corrupt image (corrupt pixel data included):
+  browser derives from the extension; `image/jpg` is read as `image/jpeg`) must match it, unless it is
+  `application/octet-stream` (a Blob without a type) or `text/plain` (what the multipart parser gives a part sent
+  without a type): the content then decides. Too big, another format, a
+  declared type that lies, a corrupt image (corrupt pixel data included) or a decode longer than 10 seconds:
   400 with the code `INVALID_IMAGE` and the detail
   `The file must be a JPEG, PNG or WebP image of 5 MB at most.` A request without a file gets the same answer. Other
   errors of the multipart parser (file sent under another field, more than one file, more than 20 text fields or a
   text field above 100 kB) answer 400 with the parser message.
 - **Re-encoding.** The image is re-encoded with sharp in its own format: every metadata (EXIF, GPS position, camera)
   is removed, XMP and ICC profile included; the EXIF orientation is applied first so that the photo keeps its
-  direction. At most 2 images are decoded at once (a 50-megapixel image takes up to 200 MB in memory): the other
-  uploads wait their turn.
+  direction. At most 2 images are decoded at once (up to 400 MB each when the orientation is applied) and 8 more
+  wait their turn; past that the upload answers 503 with the code `UPLOADS_BUSY`, without being decoded.
 - **Storage.** The file is saved in the directory `FILES_DIRECTORY` (default `./uploads`, see
   `apps/api/.env.example`) under a random UUID (`crypto.randomUUID()`), for example
   `0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg`. No path is built from the request: an id that is not a UUID is refused.
-  On Linux the directory and the files are readable by the account of the API only (modes 700 and 600), and a
-  symbolic link put in the directory is not followed.
+  On Linux the files are readable by the account of the API only (mode 600), and so is the directory when the API
+  creates it (mode 700): an existing directory, such as a mounted volume, keeps its mode and must be created with
+  700 at deployment. A symbolic link put in the directory is not followed. A file is flushed to the disk before its
+  id is returned, and a failed write leaves no partial file.
 - **Reading.** `GET /api/v1/files/{id}` serves the file with its content type, `Cache-Control: private, no-cache` and
   `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
-  `Cross-Origin-Resource-Policy: same-site` and `Content-Disposition: inline; filename="<id>.<ext>"`, after the access
+  `Cross-Origin-Resource-Policy: same-origin` and `Content-Disposition: inline; filename="<id>.<ext>"`, after the access
   check: the caller needs the same rights as on the resource the
   file is attached to. An unknown file, a malformed id and a file the caller may not see all answer the same 404.
 - **Access check.** Each resource type that holds files gives a `FileAccessPolicy` (`file-access-policy.ts`):

@@ -1,12 +1,29 @@
 import { once } from 'node:events';
 
-import { describe, expect, it } from '@jest/globals';
-import { BadRequestException } from '@nestjs/common';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import sharp from 'sharp';
 
-import { detectImageType, INVALID_IMAGE_DETAIL, limitConcurrency, MAX_IMAGE_BYTES, processImage } from './image';
+import {
+  DECODE_TIMEOUT_SECONDS,
+  detectImageType,
+  INVALID_IMAGE_DETAIL,
+  limitConcurrency,
+  MAX_IMAGE_BYTES,
+  MAX_PARALLEL_DECODES,
+  MAX_WAITING_DECODES,
+  processImage,
+} from './image';
 
 import type { ImageType } from './image';
+import type { Sharp } from 'sharp';
+
+// The prototype of the sharp pipelines, to watch or replace one of their steps.
+const sharpPrototype = (sharp as unknown as { prototype: Sharp }).prototype;
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 async function createImage(type: ImageType): Promise<Buffer> {
   return await sharp({ create: { width: 8, height: 8, channels: 3, background: '#c0392b' } }).toFormat(type).toBuffer();
@@ -67,7 +84,7 @@ describe('processImage: type check', () => {
     await expectInvalidImage(processImage({ buffer: corrupt, mimetype: 'image/jpeg' }));
   });
 
-  it.each(['', 'application/octet-stream'])('accepts an image whose declared type is generic (%j): the content decides', async (mimetype) => {
+  it.each(['text/plain', 'application/octet-stream'])('accepts an image whose declared type is generic (%j): the content decides', async (mimetype) => {
     const image = await processImage({ buffer: await createImage('png'), mimetype });
 
     expect(image.type).toBe('png');
@@ -95,6 +112,60 @@ describe('processImage: type check', () => {
     expect(huge.length).toBeLessThan(MAX_IMAGE_BYTES);
 
     await expectInvalidImage(processImage({ buffer: huge, mimetype: 'image/png' }));
+  });
+
+  it('refuses an image whose decoded size is above 200 MB, although it has less than 50 megapixels', async () => {
+    // 5100 x 5100 = 26 megapixels of 16-bit RGBA, 8 bytes each: 208 MB decoded, a PNG of a few hundred kB.
+    const deep = await sharp({ create: { width: 5100, height: 5100, channels: 4, background: '#ffffffff' } })
+      .toColourspace('rgb16')
+      .png()
+      .toBuffer();
+    expect(deep.length).toBeLessThan(MAX_IMAGE_BYTES);
+
+    await expectInvalidImage(processImage({ buffer: deep, mimetype: 'image/png' }));
+  });
+});
+
+describe('processImage: slow and simultaneous decodes', () => {
+  it('stops a decode that takes too long', async () => {
+    const timeout = jest.spyOn(sharpPrototype, 'timeout');
+
+    await processImage({ buffer: await createImage('png'), mimetype: 'image/png' });
+
+    expect(timeout).toHaveBeenCalledWith({ seconds: DECODE_TIMEOUT_SECONDS });
+  });
+
+  it('answers 400 when the decode is stopped by the timeout', async () => {
+    const png = await createImage('png');
+    jest.spyOn(sharpPrototype, 'toBuffer').mockRejectedValueOnce(new Error('timeout: 10s exceeded'));
+
+    await expectInvalidImage(processImage({ buffer: png, mimetype: 'image/png' }));
+  });
+
+  it('answers 503 without decoding when too many uploads already wait', async () => {
+    const png = await createImage('png');
+    // Every decode hangs until the event `release` is emitted.
+    const gate = new EventTarget();
+    const hanging = new Promise<void>((resolve) => {
+      gate.addEventListener('release', () => {
+        resolve();
+      });
+    });
+    jest.spyOn(sharpPrototype, 'toBuffer').mockImplementation((async () => {
+      await hanging;
+      return png;
+    }) as never);
+    const accepted = Array.from({ length: MAX_PARALLEL_DECODES + MAX_WAITING_DECODES }, async () =>
+      await processImage({ buffer: png, mimetype: 'image/png' }),
+    );
+    await flushPromises();
+
+    const refused = processImage({ buffer: png, mimetype: 'image/png' });
+
+    await expect(refused).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(refused).rejects.toMatchObject({ response: { code: 'UPLOADS_BUSY' } });
+    gate.dispatchEvent(new Event('release'));
+    await expect(Promise.all(accepted)).resolves.toHaveLength(MAX_PARALLEL_DECODES + MAX_WAITING_DECODES);
   });
 });
 
@@ -165,6 +236,10 @@ async function failingTask(): Promise<never> {
   throw new Error('decode failed');
 }
 
+function queueFull(): Error {
+  return new Error('queue full');
+}
+
 async function succeedingTask(): Promise<string> {
   await flushPromises();
   return 'next';
@@ -172,7 +247,7 @@ async function succeedingTask(): Promise<string> {
 
 describe('limitConcurrency', () => {
   it('runs at most the given number of tasks at once, the next ones in their order of arrival', async () => {
-    const run = limitConcurrency(2);
+    const run = limitConcurrency(2, 2, queueFull);
     // Task n ends when the event `end-n` is emitted.
     const ends = new EventTarget();
     const started: number[] = [];
@@ -199,9 +274,24 @@ describe('limitConcurrency', () => {
   });
 
   it('frees the slot of a task that fails', async () => {
-    const run = limitConcurrency(1);
+    const run = limitConcurrency(1, 0, queueFull);
 
     await expect(run(failingTask)).rejects.toThrow('decode failed');
+    await expect(run(succeedingTask)).resolves.toBe('next');
+  });
+
+  it('refuses a task at once when the waiting list is full, and accepts one again once a place is free', async () => {
+    const run = limitConcurrency(1, 1, queueFull);
+    const ends = new EventTarget();
+    const first = run(async () => {
+      await once(ends, 'end');
+      return 'first';
+    });
+    const second = run(succeedingTask);
+
+    await expect(run(succeedingTask)).rejects.toThrow('queue full');
+    ends.dispatchEvent(new Event('end'));
+    await expect(Promise.all([first, second])).resolves.toEqual(['first', 'next']);
     await expect(run(succeedingTask)).resolves.toBe('next');
   });
 });

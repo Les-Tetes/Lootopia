@@ -34,6 +34,15 @@ function isMissingFile(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ELOOP';
 }
 
+// A cleanup step after a failed write: its own failure is ignored, the error to report is the one of the write.
+async function cleanUp(step: () => Promise<unknown>): Promise<void> {
+  try {
+    await step();
+  } catch {
+    // Ignored on purpose (see above).
+  }
+}
+
 @Injectable()
 export class FileStorageService {
   public constructor(@Inject(FILES_DIRECTORY) private readonly directory: string) {}
@@ -57,14 +66,18 @@ export class FileStorageService {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + random UUID generated here, no user input
     const handle = await open(file, 'wx', FILE_MODE);
     try {
-      try {
-        await handle.writeFile(image.content);
-      } finally {
-        await handle.close();
-      }
+      // sync(): the file is on the disk before its id is returned, even if the server stops right after.
+      await handle.writeFile(image.content);
+      await handle.sync();
+      await handle.close();
     } catch (error: unknown) {
       // A failed write (disk full...) must not leave a partial file that nothing would read or remove.
-      await rm(file, { force: true });
+      await cleanUp(async () => {
+        await handle.close();
+      });
+      await cleanUp(async () => {
+        await rm(file, { force: true });
+      });
       throw error;
     }
     return id;

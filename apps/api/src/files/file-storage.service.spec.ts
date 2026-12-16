@@ -26,12 +26,18 @@ afterEach(async () => {
 });
 
 // The prototype shared by every FileHandle, read from a handle of a temporary file.
-async function fileHandlePrototype(): Promise<{ writeFile: (data: Buffer) => Promise<void> }> {
+interface FileHandleSteps {
+  writeFile: (data: Buffer) => Promise<void>;
+  sync: () => Promise<void>;
+  close: () => Promise<void>;
+}
+
+async function fileHandlePrototype(): Promise<FileHandleSteps> {
   await mkdir(DIRECTORY, { recursive: true });
   const handle = await open(path.join(DIRECTORY, 'prototype.tmp'), 'w');
   await handle.close();
   await rm(path.join(DIRECTORY, 'prototype.tmp'));
-  return Object.getPrototypeOf(handle) as { writeFile: (data: Buffer) => Promise<void> };
+  return Object.getPrototypeOf(handle) as FileHandleSteps;
 }
 
 describe('FileStorageService.storeImage', () => {
@@ -83,14 +89,43 @@ describe('FileStorageService.storeImage', () => {
   });
 });
 
+const diskFull = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+
+// The upload fails with the error of the write, and leaves no file behind.
+async function expectDiskFullWithoutFile(): Promise<void> {
+  const storage = new FileStorageService(UPLOADS);
+
+  await expect(storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' })).rejects.toBe(diskFull);
+  await expect(readdir(UPLOADS)).resolves.toEqual([]);
+}
+
 describe('FileStorageService.storeImage on a disk error', () => {
   it('removes the partial file and rethrows when the write fails', async () => {
-    const diskFull = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
     jest.spyOn(await fileHandlePrototype(), 'writeFile').mockRejectedValueOnce(diskFull);
+
+    await expectDiskFullWithoutFile();
+  });
+
+  it('reports the write error, not the one of closing the file, and still removes the file', async () => {
+    // `close` is a property of each handle, not of the prototype: the failed write replaces it on its handle.
+    jest.spyOn(await fileHandlePrototype(), 'writeFile').mockImplementationOnce(async function (this: FileHandleSteps) {
+      await this.close();
+      this.close = async (): Promise<void> => {
+        await Promise.reject(new Error('close failed'));
+      };
+      throw diskFull;
+    });
+
+    await expectDiskFullWithoutFile();
+  });
+
+  it('flushes the file to the disk before returning its id', async () => {
+    const sync = jest.spyOn(await fileHandlePrototype(), 'sync');
     const storage = new FileStorageService(UPLOADS);
 
-    await expect(storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' })).rejects.toBe(diskFull);
-    await expect(readdir(UPLOADS)).resolves.toEqual([]);
+    await storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' });
+
+    expect(sync).toHaveBeenCalledTimes(1);
   });
 });
 

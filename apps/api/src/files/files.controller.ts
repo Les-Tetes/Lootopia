@@ -28,7 +28,8 @@ export class FilesController {
   // Opened directly, the file is shown as an image and nothing else: no script, no resource, no
   // embedding by another site, even if a stored type were ever wrong.
   @Header('Content-Security-Policy', "default-src 'none'; sandbox")
-  @Header('Cross-Origin-Resource-Policy', 'same-site')
+  // Loaded by the pages of the same origin only: the PWA and the API are served together (Caddy, Vite proxy).
+  @Header('Cross-Origin-Resource-Policy', 'same-origin')
   @ApiProduces('image/jpeg', 'image/png', 'image/webp')
   @ApiOkResponse({ description: 'The image.' })
   @ApiNotFoundResponse({ description: 'Unknown file, or not visible to the caller.' })
