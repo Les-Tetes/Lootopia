@@ -85,17 +85,19 @@ lives in `apps/api/src/files/`.
 - **Upload.** Each resource receives its image on its own route (for example `PUT /me/avatar`), in
   `multipart/form-data`, in the field `file`. The route uses the `@UploadImage()` decorator and gives `@UploadedFile()`
   to `FileStorageService.storeImage()`, which returns the id of the file.
-- **Accepted files.** JPEG, PNG or WebP, 5 MB at most. The type is read from the first bytes of the file (magic
-  bytes), not from its name; the type declared by the client (`Content-Type` of the part, which the browser derives
-  from the extension) must match it. Too big, another format, a declared type that lies or a corrupt image:
+- **Accepted files.** JPEG, PNG or WebP, 5 MB and 50 megapixels at most. The type is read from the first bytes of
+  the file (magic bytes), not from its name; the type declared by the client (`Content-Type` of the part, which the
+  browser derives from the extension; `image/jpg` is read as `image/jpeg`) must match it. Too big, another format, a declared type that lies or a corrupt image:
   400 with the code `INVALID_IMAGE` and the detail
-  `The file must be a JPEG, PNG or WebP image of 5 MB at most.` A request without a file gets the same answer.
+  `The file must be a JPEG, PNG or WebP image of 5 MB at most.` A request without a file gets the same answer. Other
+  errors of the multipart parser (file sent under another field, more than one file, more than 20 text fields or a
+  text field above 100 kB) answer 400 with the parser message.
 - **Re-encoding.** The image is re-encoded with sharp in its own format: every metadata (EXIF, GPS position, camera)
   is removed; the EXIF orientation is applied first so that the photo keeps its direction.
 - **Storage.** The file is saved in the directory `FILES_DIRECTORY` (default `./uploads`, see
   `apps/api/.env.example`) under a random UUID (`crypto.randomUUID()`), for example
   `0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg`. No path is built from the request: an id that is not a UUID is refused.
-- **Reading.** `GET /api/v1/files/{id}` serves the file with its content type, `Cache-Control: private` and
+- **Reading.** `GET /api/v1/files/{id}` serves the file with its content type, `Cache-Control: private, no-cache` and
   `X-Content-Type-Options: nosniff`, after the access check: the caller needs the same rights as on the resource the
   file is attached to. An unknown file, a malformed id and a file the caller may not see all answer the same 404.
 - **Access check.** Each resource type that holds files gives a `FileAccessPolicy` (`file-access-policy.ts`):

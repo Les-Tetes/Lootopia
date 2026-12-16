@@ -91,7 +91,7 @@ describe('Files: upload then read (integration)', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('image/jpeg');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(response.headers.get('cache-control')).toBe('private');
+    expect(response.headers.get('cache-control')).toBe('private, no-cache');
     const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
     expect(metadata.format).toBe('jpeg');
     expect(metadata.exif).toBeUndefined();
@@ -107,6 +107,16 @@ describe('Files: upload then read (integration)', () => {
     expect(response.status).toBe(404);
     expect(response.headers.get('content-type')).toContain('application/problem+json');
     await expect(response.json()).resolves.toMatchObject(NOT_FOUND);
+  });
+
+  it('serves a file asked for with its id in uppercase', async () => {
+    const baseUrl = await startApp([GRANT_ALL]);
+    const created = await upload(baseUrl, await createJpegWithGps(), 'image/jpeg', 'photo.jpg');
+    const { id } = (await created.json()) as { id: string };
+
+    const response = await fetch(`${baseUrl}/files/${id.toUpperCase()}`);
+
+    expect(response.status).toBe(200);
   });
 
   it.each(['0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', 'not-a-uuid', '..%2F..%2Fpackage.json'])(
@@ -140,6 +150,18 @@ describe('Files: refused uploads (integration)', () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject(INVALID_IMAGE);
+  });
+
+  it('answers 400 with the parser message for a file sent under another field', async () => {
+    const baseUrl = await startApp([GRANT_ALL]);
+    const photo = new Blob([new Uint8Array(await createJpegWithGps())], { type: 'image/jpeg' });
+    const form = new FormData();
+    form.append('image', photo, 'photo.jpg');
+
+    const response = await fetch(`${baseUrl}/test-uploads`, { method: 'POST', body: form });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ status: 400, code: 'BAD_REQUEST' });
   });
 
   it('answers 400 with the same message when the request has no file', async () => {

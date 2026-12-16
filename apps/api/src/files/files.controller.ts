@@ -21,8 +21,9 @@ export class FilesController {
 
   // Served after the access check, with the rights of the resource the file is attached to (cahier § 8.6).
   @Get(':id')
-  // The file may be personal: no shared cache keeps it, and the browser never guesses another type.
-  @Header('Cache-Control', 'private')
+  // The file may be personal: no shared cache keeps it, the browser checks the rights again before
+  // reusing its copy, and it never guesses another type.
+  @Header('Cache-Control', 'private, no-cache')
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiProduces('image/jpeg', 'image/png', 'image/webp')
   @ApiOkResponse({ description: 'The image.' })
@@ -31,10 +32,12 @@ export class FilesController {
     @Param('id', new ParseUUIDPipe({ version: '4', exceptionFactory: fileNotFound })) id: string,
     @Req() request: unknown,
   ): Promise<StreamableFile> {
-    if (!(await canReadFile(this.policies, id, request))) {
+    // The files are saved under a lowercase UUID; ParseUUIDPipe also accepts uppercase.
+    const fileId = id.toLowerCase();
+    if (!(await canReadFile(this.policies, fileId, request))) {
       throw fileNotFound();
     }
-    const file = await this.storage.read(id);
+    const file = await this.storage.read(fileId);
     if (file === undefined) {
       throw fileNotFound();
     }

@@ -10,6 +10,10 @@ import { invalidImage, MAX_IMAGE_BYTES } from './image';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import type { Observable } from 'rxjs';
 
+// One file of 5 MB at most; the other fields of the form (an answer text with its photo, for example)
+// are limited like a JSON body (100 kB, see docs/api.md), so that they cannot fill the memory either.
+const UPLOAD_LIMITS = { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 20, fieldSize: 100 * 1024 };
+
 // Multer stops reading past 5 MB and answers 413: the contract asks for a 400 that recalls
 // the accepted formats and size (cahier § 8.6).
 @Injectable()
@@ -24,7 +28,7 @@ export class ImageTooLargeInterceptor implements NestInterceptor {
 export function UploadImage(fieldName = 'file'): MethodDecorator & ClassDecorator {
   return applyDecorators(
     // Listed first, so that it wraps the multer interceptor and sees its error.
-    UseInterceptors(ImageTooLargeInterceptor, FileInterceptor(fieldName, { limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } })),
+    UseInterceptors(ImageTooLargeInterceptor, FileInterceptor(fieldName, { limits: UPLOAD_LIMITS })),
     ApiConsumes('multipart/form-data'),
     ApiBody({
       schema: {

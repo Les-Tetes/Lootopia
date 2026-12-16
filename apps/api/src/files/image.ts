@@ -4,6 +4,9 @@ import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// A small file can hold a huge image (a PNG of one color compresses well): decoding is limited to
+// 50 megapixels, above the photos of current phones, so that one upload cannot exhaust the memory.
+export const MAX_IMAGE_PIXELS = 50_000_000;
 export const INVALID_IMAGE_CODE = 'INVALID_IMAGE';
 export const INVALID_IMAGE_DETAIL = 'The file must be a JPEG, PNG or WebP image of 5 MB at most.';
 
@@ -25,6 +28,9 @@ export interface ProcessedImage {
   readonly content: Buffer;
   readonly type: ImageType;
 }
+
+// Declared types also accepted, sent by some clients for a JPEG file.
+const DECLARED_TYPE_ALIASES: ReadonlyMap<string, string> = new Map([['image/jpg', 'image/jpeg']]);
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 const JPEG_SIGNATURE = Buffer.from([0xFF, 0xD8, 0xFF]);
@@ -49,6 +55,12 @@ export function detectImageType(buffer: Buffer): ImageType | undefined {
   return undefined;
 }
 
+// 'IMAGE/JPG; charset=binary' -> 'image/jpeg': the media type alone, lowercased, without its parameters.
+function normalizeDeclaredType(mimetype: string): string {
+  const mediaType = (mimetype.split(';', 1)[0] ?? '').trim().toLowerCase();
+  return DECLARED_TYPE_ALIASES.get(mediaType) ?? mediaType;
+}
+
 export function invalidImage(): BadRequestException {
   return new BadRequestException({ code: INVALID_IMAGE_CODE, detail: INVALID_IMAGE_DETAIL });
 }
@@ -60,15 +72,15 @@ export async function processImage(upload: UploadedImage): Promise<ProcessedImag
     throw invalidImage();
   }
   const type = detectImageType(upload.buffer);
-  if (type === undefined || IMAGE_CONTENT_TYPES.get(type) !== upload.mimetype.toLowerCase()) {
+  if (type === undefined || IMAGE_CONTENT_TYPES.get(type) !== normalizeDeclaredType(upload.mimetype)) {
     throw invalidImage();
   }
   try {
     // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
-    const content = await sharp(upload.buffer, { failOn: 'error' }).rotate().toFormat(type).toBuffer();
+    const content = await sharp(upload.buffer, { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS }).rotate().toFormat(type).toBuffer();
     return { content, type };
   } catch {
-    // A truncated or corrupt file behind a valid signature.
+    // A truncated or corrupt file behind a valid signature, or an image above MAX_IMAGE_PIXELS.
     throw invalidImage();
   }
 }

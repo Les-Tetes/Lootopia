@@ -58,6 +58,20 @@ describe('processImage: type check', () => {
 
     expect(image.type).toBe('webp');
   });
+
+  it.each(['image/jpg', 'image/jpeg; charset=binary'])('accepts a JPEG image declared as %j', async (mimetype) => {
+    const image = await processImage({ buffer: await createImage('jpeg'), mimetype });
+
+    expect(image.type).toBe('jpeg');
+  });
+
+  it('refuses an image above 50 megapixels, even when its file is small', async () => {
+    // 8000 x 6500 = 52 megapixels of one color: a PNG of a few hundred kB.
+    const huge = await sharp({ create: { width: 8000, height: 6500, channels: 3, background: '#ffffff' } }).png().toBuffer();
+    expect(huge.length).toBeLessThan(MAX_IMAGE_BYTES);
+
+    await expectInvalidImage(processImage({ buffer: huge, mimetype: 'image/png' }));
+  });
 });
 
 // A valid PNG padded after its end: the decoder ignores the trailing bytes.
