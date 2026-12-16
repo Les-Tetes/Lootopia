@@ -6,7 +6,7 @@ import { parseEnv } from 'node:util';
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
-import { AppModule } from './app.module';
+import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
 import { PrismaService } from './prisma/prisma.service';
 import { isLocalDatabaseUrl } from './prisma/testing/local-database-url';
@@ -40,7 +40,10 @@ async function readDatabaseUrl(): Promise<string> {
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
-  const environment = { port: 0, databaseUrl, isApiDocumentationServed: false };
+  const environment = createTestEnvironment({ databaseUrl });
+  // Imported once @nestjs/common is loaded: @nestjs/throttler (in AppModule) is a CommonJS package
+  // that requires the ES module @nestjs/common, which Jest refuses while it links the test's imports.
+  const { AppModule } = await import('./app.module.js');
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
   }).compile();
