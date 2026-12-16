@@ -41,14 +41,14 @@ CREATE TABLE "utilisateur" (
     "id_utilisateur" UUID NOT NULL,
     "email" VARCHAR(254),
     "mdp_hash" TEXT,
-    "pseudo" TEXT NOT NULL,
+    "pseudo" TEXT,
     "avatar_url" TEXT,
     "solde_couronnes" INTEGER NOT NULL DEFAULT 0,
     "statut_compte" "statut_compte" NOT NULL DEFAULT 'ACTIF',
     "fin_suspension" TIMESTAMPTZ(3),
     "motif_sanction" TEXT,
     "cgu_acceptees_le" TIMESTAMPTZ(3) NOT NULL,
-    "derniere_connexion_le" TIMESTAMPTZ(3),
+    "derniere_connexion_le" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_creation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "utilisateur_pkey" PRIMARY KEY ("id_utilisateur")
@@ -66,7 +66,7 @@ CREATE TABLE "posseder" (
 CREATE TABLE "session" (
     "id_session" UUID NOT NULL,
     "jeton_hash" TEXT NOT NULL,
-    "agent_utilisateur" TEXT NOT NULL,
+    "agent_utilisateur" TEXT,
     "date_creation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_derniere_utilisation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_expiration" TIMESTAMPTZ(3) NOT NULL,
@@ -588,6 +588,31 @@ ALTER TABLE "obtenir" ADD CONSTRAINT "obtenir_id_badge_fkey" FOREIGN KEY ("id_ba
 
 -- E-mail addresses are unique whatever their case (Alice@x.fr and alice@x.fr collide).
 CREATE UNIQUE INDEX "utilisateur_email_lower_key" ON "utilisateur"(lower("email"));
+
+-- Nicknames are unique whatever their case (CU6.1, CU7.5); NULL once the account is anonymized.
+CREATE UNIQUE INDEX "utilisateur_pseudo_lower_key" ON "utilisateur"(lower("pseudo"));
+
+-- Only an anonymized account has no e-mail, password or nickname (RG-03).
+ALTER TABLE "utilisateur" ADD CONSTRAINT "utilisateur_donnees_nominatives" CHECK (
+    "statut_compte" = 'ANONYMISE'
+    OR ("email" IS NOT NULL AND "mdp_hash" IS NOT NULL AND "pseudo" IS NOT NULL));
+
+-- A granted GPS consent is dated (RG-05).
+ALTER TABLE "participation" ADD CONSTRAINT "participation_consentement_gps_date"
+    CHECK (NOT "consentement_gps" OR "consentement_gps_le" IS NOT NULL);
+
+-- A validation position is kept or erased as a whole (RG-03, § 8.7).
+ALTER TABLE "valider" ADD CONSTRAINT "valider_coordonnees_completes"
+    CHECK (("latitude" IS NULL) = ("longitude" IS NULL));
+
+-- Consents are an append-only history kept as proof (§ 8.7): a row is never rewritten.
+CREATE FUNCTION "consentement_refuser_modification"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'consentement is append-only: insert a new row instead of updating one';
+END;
+$$;
+CREATE TRIGGER "consentement_ajout_seul" BEFORE UPDATE ON "consentement"
+    FOR EACH ROW EXECUTE FUNCTION "consentement_refuser_modification"();
 
 -- A report targets a hunt or a user account: exactly one of the two.
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_une_seule_cible"

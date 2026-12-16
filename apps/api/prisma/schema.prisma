@@ -104,19 +104,23 @@ model Role {
 
 model User {
   id               String        @id @default(uuid()) @map("id_utilisateur") @db.Uuid
-  // email and passwordHash are emptied when the account is anonymized (RG-03).
-  // Unique whatever the case: unique index on lower(email) in the migration SQL.
+  // email, passwordHash and nickname are emptied when the account is anonymized (RG-03, § 8.7);
+  // a CHECK in the migration SQL keeps them filled for any other account status.
+  // email and nickname are unique whatever the case: unique indexes on lower(email) and lower(pseudo)
+  // in the migration SQL (CU6.1 "pseudo déjà utilisé", CU7.5 lists filled by nickname).
   // Look up with lower(email) = lower($1) (raw query): "mode: insensitive" (ILIKE) cannot use that index.
   email            String?       @db.VarChar(254)
   passwordHash     String?       @map("mdp_hash")
-  nickname         String        @map("pseudo")
+  nickname         String?       @map("pseudo")
   avatarUrl        String?       @map("avatar_url")
   crownBalance     Int           @default(0) @map("solde_couronnes")
   accountStatus    AccountStatus @default(ACTIVE) @map("statut_compte")
   suspensionEndsAt DateTime?     @map("fin_suspension") @db.Timestamptz(3)
+  // Free text that may name people: whether it is emptied at anonymization is a team decision.
   sanctionReason   String?       @map("motif_sanction")
   termsAcceptedAt  DateTime      @map("cgu_acceptees_le") @db.Timestamptz(3)
-  lastLoginAt      DateTime?     @map("derniere_connexion_le") @db.Timestamptz(3)
+  // Set at signup, then at each login: the RG-20 inactivity job also finds accounts that never logged in.
+  lastLoginAt      DateTime      @default(now()) @map("derniere_connexion_le") @db.Timestamptz(3)
   createdAt        DateTime      @default(now()) @map("date_creation") @db.Timestamptz(3)
 
   roles                     UserRole[]
@@ -156,7 +160,8 @@ model UserRole {
 model Session {
   id         String    @id @default(uuid()) @map("id_session") @db.Uuid
   tokenHash  String    @unique @map("jeton_hash")
-  userAgent  String    @map("agent_utilisateur")
+  // Empty when the client sends no User-Agent header.
+  userAgent  String?   @map("agent_utilisateur")
   createdAt  DateTime  @default(now()) @map("date_creation") @db.Timestamptz(3)
   lastUsedAt DateTime  @default(now()) @map("date_derniere_utilisation") @db.Timestamptz(3)
   expiresAt  DateTime  @map("date_expiration") @db.Timestamptz(3)
@@ -185,6 +190,8 @@ model OrganizerRequest {
   @@map("demande_orga")
 }
 
+// Read by its author only (RG-11), deleted when the player deletes their account.
+// What happens to the notes of an organizer who deletes their own account is a team decision.
 model OrganizerNote {
   id        String   @id @default(uuid()) @map("id_note") @db.Uuid
   content   String   @map("contenu")
@@ -199,6 +206,7 @@ model OrganizerNote {
   @@map("note_orga")
 }
 
+// Append-only history, kept as proof (§ 8.7): a trigger in the migration SQL rejects any UPDATE.
 model Consent {
   id          String   @id @default(uuid()) @map("id_consentement") @db.Uuid
   type        String
@@ -231,6 +239,8 @@ model DataExport {
   requestedAt   DateTime         @default(now()) @map("date_demande") @db.Timestamptz(3)
   // Filled when the archive is generated.
   generatedAt   DateTime?        @map("date_generation") @db.Timestamptz(3)
+  // Internal storage path of the archive, never served as is: the download goes through the
+  // hashed link (linkHash) and an authenticated request (CU6.2).
   fileUrl       String?          @map("fichier_url")
   linkHash      String?          @unique @map("lien_hash")
   linkExpiresAt DateTime?        @map("lien_expire_le") @db.Timestamptz(3)
@@ -260,8 +270,10 @@ model AuditLog {
   id         String   @id @default(uuid()) @map("id_action") @db.Uuid
   actionType String   @map("type_action")
   targetType String   @map("type_cible")
-  // Identifier of the target: a UUID, or a code for a setting.
+  // Identifier of the target: a UUID, or a code for a setting (no foreign key).
+  // Whether entries that target a user belong to their export (CU6.2) is a team decision.
   targetId   String   @map("id_cible")
+  // Free text: no more personal data than the action needs.
   reason     String?  @map("motif")
   occurredAt DateTime @default(now()) @map("date_action") @db.Timestamptz(3)
   actorId    String   @map("id_acteur") @db.Uuid
@@ -283,7 +295,8 @@ model Setting {
   @@map("parametre")
 }
 
-// Technical table, not linked to a user: the key is the hash of (e-mail typed, IP address) (RG-18).
+// Technical table, not linked to a user (RG-18): the key is a keyed hash, HMAC-SHA256 with a server
+// secret, of (e-mail typed, IP address): a plain hash could be reversed by enumerating IP addresses.
 model LoginThrottle {
   key            String    @id @map("cle")
   failures       Int       @default(0) @map("echecs")
@@ -444,6 +457,7 @@ model Participation {
   neutralizedTimeSeconds Int                 @default(0) @map("temps_neutralise_s")
   arrivalRank            Int?                @map("rang_arrivee")
   rewardGranted          Boolean             @default(false) @map("recompense_attribuee")
+  // A granted consent is dated (RG-05): CHECK in the migration SQL.
   gpsConsent             Boolean             @default(false) @map("consentement_gps")
   gpsConsentAt           DateTime?           @map("consentement_gps_le") @db.Timestamptz(3)
   userId                 String              @map("id_utilisateur") @db.Uuid
@@ -466,6 +480,7 @@ model StepValidation {
   participationId String        @map("id_participation") @db.Uuid
   stepId          String        @map("id_etape") @db.Uuid
   validatedAt     DateTime      @map("date_validation") @db.Timestamptz(3)
+  // Both set or both erased (RG-03, 30-day purge of § 8.7): CHECK in the migration SQL.
   latitude        Float?
   longitude       Float?
   mode            String

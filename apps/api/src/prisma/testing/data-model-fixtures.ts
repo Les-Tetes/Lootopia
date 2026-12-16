@@ -80,7 +80,9 @@ export function useTestDatabase(): TestDatabase {
 // A unique e-mail by default: test files run in parallel, and the same e-mail would make
 // their transactions wait for each other on the unique index.
 export async function createUser(tx: Transaction, email = `user-${randomUUID()}@example.test`): Promise<string> {
-  const user = await tx.user.create({ data: { email, nickname: email, termsAcceptedAt: new Date() } });
+  const user = await tx.user.create({
+    data: { email, passwordHash: 'hash', nickname: `player-${randomUUID()}`, termsAcceptedAt: new Date() },
+  });
   return user.id;
 }
 
