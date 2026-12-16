@@ -1,0 +1,90 @@
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from '@jest/globals';
+import { BadRequestException } from '@nestjs/common';
+import sharp from 'sharp';
+
+import { FileStorageService } from './file-storage.service';
+
+const UUID_V4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u;
+
+async function createPng(): Promise<Buffer> {
+  return await sharp({ create: { width: 4, height: 4, channels: 3, background: '#27ae60' } }).png().toBuffer();
+}
+
+// Ignored by git (uploads/), removed after each test.
+const DIRECTORY = path.resolve('apps/api/uploads/file-storage-spec');
+const UPLOADS = path.join(DIRECTORY, 'uploads');
+const KNOWN_ID = '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00';
+
+afterEach(async () => {
+  await rm(DIRECTORY, { recursive: true, force: true });
+});
+
+describe('FileStorageService.storeImage', () => {
+  it('saves the re-encoded image under a random UUID and reads it back with its type', async () => {
+    // A directory that does not exist yet: it is created on the first upload.
+    const storage = new FileStorageService(UPLOADS);
+
+    const id = await storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' });
+
+    expect(id).toMatch(UUID_V4);
+    await expect(readdir(UPLOADS)).resolves.toEqual([`${id}.png`]);
+    const file = await storage.read(id);
+    expect(file?.contentType).toBe('image/png');
+    await expect(sharp(file?.content).metadata()).resolves.toMatchObject({ format: 'png', width: 4 });
+  });
+
+  it('gives a different id to each upload of the same image', async () => {
+    const storage = new FileStorageService(DIRECTORY);
+    const png = await createPng();
+
+    const first = await storage.storeImage({ buffer: png, mimetype: 'image/png' });
+    const second = await storage.storeImage({ buffer: png, mimetype: 'image/png' });
+
+    expect(first).not.toBe(second);
+  });
+
+  it('answers 400 when the request has no file', async () => {
+    const storage = new FileStorageService(DIRECTORY);
+
+    await expect(storage.storeImage(undefined)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('saves nothing when the image is refused', async () => {
+    const storage = new FileStorageService(UPLOADS);
+
+    await expect(storage.storeImage({ buffer: Buffer.from('text'), mimetype: 'image/png' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(readdir(UPLOADS)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('FileStorageService.read', () => {
+  it('returns undefined for an unknown id', async () => {
+    const storage = new FileStorageService(DIRECTORY);
+
+    await expect(storage.read(KNOWN_ID)).resolves.toBeUndefined();
+  });
+
+  it.each(['../secret', '..%2Fsecret', 'not-a-uuid', '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.png'])(
+    'returns undefined for the malformed id %j without reading the disk',
+    async (id) => {
+      await mkdir(DIRECTORY, { recursive: true });
+      await writeFile(path.join(DIRECTORY, 'secret.png'), 'private');
+      const storage = new FileStorageService(UPLOADS);
+
+      await expect(storage.read(id)).resolves.toBeUndefined();
+    },
+  );
+
+  it('rethrows a disk error other than a missing file', async () => {
+    // A directory in place of the file: reading it fails with EISDIR, not ENOENT.
+    await mkdir(path.join(DIRECTORY, '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg'), { recursive: true });
+    const storage = new FileStorageService(DIRECTORY);
+
+    await expect(storage.read(KNOWN_ID)).rejects.toMatchObject({ code: 'EISDIR' });
+  });
+});

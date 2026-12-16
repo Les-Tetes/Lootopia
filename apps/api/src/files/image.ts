@@ -1,0 +1,74 @@
+// Checks and re-encodes an uploaded image (cahier § 8.6): JPEG, PNG or WebP, 5 MB at most.
+// The type is read from the content (magic bytes), never from the name or the declared type alone.
+import { BadRequestException } from '@nestjs/common';
+import sharp from 'sharp';
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const INVALID_IMAGE_CODE = 'INVALID_IMAGE';
+export const INVALID_IMAGE_DETAIL = 'The file must be a JPEG, PNG or WebP image of 5 MB at most.';
+
+export type ImageType = 'jpeg' | 'png' | 'webp';
+
+export const IMAGE_CONTENT_TYPES: ReadonlyMap<ImageType, string> = new Map([
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+]);
+
+// What the upload gives: the bytes and the type declared by the client.
+export interface UploadedImage {
+  readonly buffer: Buffer;
+  readonly mimetype: string;
+}
+
+export interface ProcessedImage {
+  readonly content: Buffer;
+  readonly type: ImageType;
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+const JPEG_SIGNATURE = Buffer.from([0xFF, 0xD8, 0xFF]);
+
+function hasSignature(buffer: Buffer, signature: Buffer | string, offset = 0): boolean {
+  const expected = typeof signature === 'string' ? Buffer.from(signature, 'ascii') : signature;
+  return buffer.subarray(offset, offset + expected.length).equals(expected);
+}
+
+// The type given by the first bytes of the file, or undefined when it is not an accepted image.
+export function detectImageType(buffer: Buffer): ImageType | undefined {
+  if (hasSignature(buffer, JPEG_SIGNATURE)) {
+    return 'jpeg';
+  }
+  if (hasSignature(buffer, PNG_SIGNATURE)) {
+    return 'png';
+  }
+  // RIFF container: "RIFF", 4 bytes of size, then "WEBP".
+  if (hasSignature(buffer, 'RIFF') && hasSignature(buffer, 'WEBP', 8)) {
+    return 'webp';
+  }
+  return undefined;
+}
+
+export function invalidImage(): BadRequestException {
+  return new BadRequestException({ code: INVALID_IMAGE_CODE, detail: INVALID_IMAGE_DETAIL });
+}
+
+// Refuses a file that is too big, of another type, or whose declared type lies about its content,
+// then re-encodes it: sharp drops every metadata (EXIF, GPS position...) unless asked to keep it.
+export async function processImage(upload: UploadedImage): Promise<ProcessedImage> {
+  if (upload.buffer.length > MAX_IMAGE_BYTES) {
+    throw invalidImage();
+  }
+  const type = detectImageType(upload.buffer);
+  if (type === undefined || IMAGE_CONTENT_TYPES.get(type) !== upload.mimetype.toLowerCase()) {
+    throw invalidImage();
+  }
+  try {
+    // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
+    const content = await sharp(upload.buffer, { failOn: 'error' }).rotate().toFormat(type).toBuffer();
+    return { content, type };
+  } catch {
+    // A truncated or corrupt file behind a valid signature.
+    throw invalidImage();
+  }
+}
