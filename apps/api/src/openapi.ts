@@ -13,6 +13,8 @@ const environment = {
   databaseUrl: 'postgresql://openapi@localhost:5432/openapi',
   isApiDocumentationServed: false,
   filesDirectory: 'unused',
+  // Never signs a token here: only the length is checked.
+  jwtSecret: 'unused-openapi-generation-placeholder',
 };
 
 async function writeOpenApiDocument(): Promise<void> {

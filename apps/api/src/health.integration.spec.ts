@@ -45,6 +45,7 @@ async function startApp(databaseUrl: string): Promise<INestApplication> {
     databaseUrl,
     isApiDocumentationServed: false,
     filesDirectory: 'unused',
+    jwtSecret: 'test-secret-of-at-least-32-chars!',
   };
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],

@@ -77,6 +77,7 @@ async function startApp(policies: readonly FileAccessPolicy[]): Promise<string> 
     databaseUrl: 'postgresql://user@127.0.0.1:1/unused',
     isApiDocumentationServed: false,
     filesDirectory: DIRECTORY,
+    jwtSecret: 'test-secret-of-at-least-32-chars!',
   });
   await app.listen(0, '127.0.0.1');
   return `${await app.getUrl()}/api/v1`;

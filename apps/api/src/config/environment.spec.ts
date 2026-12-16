@@ -5,16 +5,24 @@ import { describe, expect, it } from '@jest/globals';
 import { validateEnvironment } from './environment';
 
 const VALID_URL = 'postgresql://user:password@localhost:5432/lootopia';
+// Test value only, never used to sign a real token.
+const JWT_SECRET = 'test-secret-of-at-least-32-chars!';
+
+// Every case gets a valid JWT_SECRET unless it gives its own.
+function validate(variables: NodeJS.ProcessEnv): ReturnType<typeof validateEnvironment> {
+  return validateEnvironment({ JWT_SECRET, ...variables });
+}
 
 describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {
-    const environment = validateEnvironment({ PORT: '4000', DATABASE_URL: VALID_URL });
+    const environment = validate({ PORT: '4000', DATABASE_URL: VALID_URL });
 
     expect(environment).toEqual({
       port: 4000,
       databaseUrl: VALID_URL,
       isApiDocumentationServed: false,
       filesDirectory: path.resolve('uploads'),
+      jwtSecret: JWT_SECRET,
     });
   });
 
@@ -26,50 +34,48 @@ describe('validateEnvironment', () => {
     ],
     ['a percent-encoded password', 'postgresql://user:p%40ss@localhost:5432/db'],
   ])('accepts %s', (_case, url) => {
-    expect(validateEnvironment({ DATABASE_URL: url }).databaseUrl).toBe(url);
+    expect(validate({ DATABASE_URL: url }).databaseUrl).toBe(url);
   });
 
   it('defaults the port to 3000 when PORT is missing or invalid', () => {
-    expect(validateEnvironment({ DATABASE_URL: VALID_URL }).port).toBe(3000);
-    expect(validateEnvironment({ PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(3000);
+    expect(validate({ DATABASE_URL: VALID_URL }).port).toBe(3000);
+    expect(validate({ PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(3000);
   });
 
   it('throws when DATABASE_URL is missing', () => {
-    expect(() => validateEnvironment({})).toThrow('DATABASE_URL is missing');
+    expect(() => validate({})).toThrow('DATABASE_URL is missing');
   });
 
   it('throws when DATABASE_URL is blank', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: ' '.repeat(3) })).toThrow(
-      'DATABASE_URL is missing',
-    );
+    expect(() => validate({ DATABASE_URL: ' '.repeat(3) })).toThrow('DATABASE_URL is missing');
   });
 
   it('throws when DATABASE_URL is not a URL', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'not a url' })).toThrow(
+    expect(() => validate({ DATABASE_URL: 'not a url' })).toThrow(
       'DATABASE_URL must be a PostgreSQL URL',
     );
   });
 
   it('throws when DATABASE_URL is not a PostgreSQL URL', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'mysql://user@localhost/lootopia' })).toThrow(
+    expect(() => validate({ DATABASE_URL: 'mysql://user@localhost/lootopia' })).toThrow(
       'DATABASE_URL must be a PostgreSQL URL',
     );
   });
 
   it('returns the URL without surrounding whitespace', () => {
-    expect(validateEnvironment({ DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(VALID_URL);
+    expect(validate({ DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(VALID_URL);
   });
 
   it('never puts the URL, which holds the password, in the error message', () => {
-    expect(() =>
-      validateEnvironment({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' }),
-    ).not.toThrow(/s3cret/);
+    expect(() => validate({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' })).not.toThrow(
+      /s3cret/,
+    );
   });
 
   it('throws when the password has an invalid percent-encoding', () => {
-    expect(() =>
-      validateEnvironment({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
-    ).toThrow('DATABASE_URL must be a PostgreSQL URL');
+    expect(() => validate({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' })).toThrow(
+      'DATABASE_URL must be a PostgreSQL URL',
+    );
   });
 });
 
@@ -78,8 +84,7 @@ describe('validateEnvironment: FILES_DIRECTORY', () => {
     'stores the files in ./uploads when FILES_DIRECTORY is %j',
     (filesDirectory) => {
       expect(
-        validateEnvironment({ FILES_DIRECTORY: filesDirectory, DATABASE_URL: VALID_URL })
-          .filesDirectory,
+        validate({ FILES_DIRECTORY: filesDirectory, DATABASE_URL: VALID_URL }).filesDirectory,
       ).toBe(path.resolve('uploads'));
     },
   );
@@ -88,12 +93,11 @@ describe('validateEnvironment: FILES_DIRECTORY', () => {
     const absolute = path.resolve('data', 'files');
 
     expect(
-      validateEnvironment({ FILES_DIRECTORY: ' data/files ', DATABASE_URL: VALID_URL })
-        .filesDirectory,
+      validate({ FILES_DIRECTORY: ' data/files ', DATABASE_URL: VALID_URL }).filesDirectory,
     ).toBe(absolute);
-    expect(
-      validateEnvironment({ FILES_DIRECTORY: absolute, DATABASE_URL: VALID_URL }).filesDirectory,
-    ).toBe(absolute);
+    expect(validate({ FILES_DIRECTORY: absolute, DATABASE_URL: VALID_URL }).filesDirectory).toBe(
+      absolute,
+    );
   });
 });
 
@@ -102,8 +106,7 @@ describe('validateEnvironment: API documentation', () => {
     'serves the API docs when NODE_ENV is %j',
     (nodeEnvironment) => {
       expect(
-        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
-          .isApiDocumentationServed,
+        validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed,
       ).toBe(true);
     },
   );
@@ -112,9 +115,28 @@ describe('validateEnvironment: API documentation', () => {
     'hides the API docs when NODE_ENV is %j (fail closed)',
     (nodeEnvironment) => {
       expect(
-        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
-          .isApiDocumentationServed,
+        validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed,
       ).toBe(false);
     },
   );
+});
+
+describe('validateEnvironment: JWT_SECRET', () => {
+  it('returns the secret without surrounding whitespace', () => {
+    expect(validate({ DATABASE_URL: VALID_URL, JWT_SECRET: ` ${JWT_SECRET}\r` }).jwtSecret).toBe(
+      JWT_SECRET,
+    );
+  });
+
+  it.each([undefined, '', 'x'.repeat(31)])('throws when JWT_SECRET is %j', (secret) => {
+    expect(() => validate({ DATABASE_URL: VALID_URL, JWT_SECRET: secret })).toThrow(
+      'JWT_SECRET must hold at least 32 characters',
+    );
+  });
+
+  it('never puts the secret in the error message', () => {
+    expect(() => validate({ DATABASE_URL: VALID_URL, JWT_SECRET: 'tooShortS3cret' })).not.toThrow(
+      /tooShortS3cret/,
+    );
+  });
 });

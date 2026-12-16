@@ -82,6 +82,7 @@ async function startApp(isApiDocumentationServed: boolean): Promise<INestApplica
     databaseUrl: 'postgresql://user@127.0.0.1:1/unused',
     isApiDocumentationServed,
     filesDirectory: 'unused',
+    jwtSecret: 'test-secret-of-at-least-32-chars!',
   });
   await app.listen(0, '127.0.0.1');
   startedApps.push(app);

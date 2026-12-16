@@ -11,12 +11,15 @@ export interface Environment {
   readonly isApiDocumentationServed: boolean;
   // Absolute path of the directory that holds the uploaded files (cahier § 8.1).
   readonly filesDirectory: string;
+  // Secret that signs the access tokens (JWT, HS256, cahier § 8.3): at least 32 characters.
+  readonly jwtSecret: string;
 }
 
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
 const API_DOCS_ENVIRONMENTS = new Set(['development', 'test']);
 const DEFAULT_FILES_DIRECTORY = 'uploads';
+const MIN_JWT_SECRET_LENGTH = 32;
 
 // Relative to the working directory of the API when the path is not absolute.
 function resolveFilesDirectory(rawDirectory: string | undefined): string {
@@ -63,6 +66,17 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
   return url;
 }
 
+// The message never includes the secret itself.
+function validateJwtSecret(rawSecret: string | undefined): string {
+  const secret = rawSecret?.trim() ?? '';
+  if (secret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(
+      `Invalid configuration: JWT_SECRET must hold at least ${String(MIN_JWT_SECRET_LENGTH)} characters (see apps/api/.env.example).`,
+    );
+  }
+  return secret;
+}
+
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
@@ -71,5 +85,6 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
       variables['NODE_ENV']?.trim().toLowerCase() ?? '',
     ),
     filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
+    jwtSecret: validateJwtSecret(variables['JWT_SECRET']),
   };
 }

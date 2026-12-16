@@ -10,6 +10,7 @@ function createService(): PrismaService {
     databaseUrl: 'postgresql://user:password@localhost:5432/test',
     isApiDocumentationServed: false,
     filesDirectory: 'unused',
+    jwtSecret: 'test-secret-of-at-least-32-chars!',
   });
 }
 
