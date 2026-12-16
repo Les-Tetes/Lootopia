@@ -1,7 +1,7 @@
 // Integration test of the HTTP conventions (cahier § 8.6) on a real server.
 // No database needed: the test controller never queries it.
-import { afterEach, describe, expect, it } from '@jest/globals';
-import { Body, Controller, Get, Module, Post, Query } from '@nestjs/common';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { Body, Controller, Get, Logger, Module, Post, Query } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { IsString } from 'class-validator';
 
@@ -147,5 +147,15 @@ describe('API conventions: Swagger (integration)', () => {
     const response = await request(app, '/api/docs');
 
     expect(response.status).toBe(404);
+  });
+
+  it('warns at startup that Swagger is served, and not in production', async () => {
+    const warn = jest.spyOn(Logger, 'warn');
+
+    await startApp(true);
+    expect(warn).not.toHaveBeenCalled();
+    await startApp(false);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('NODE_ENV=production'), 'Bootstrap');
   });
 });

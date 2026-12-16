@@ -98,9 +98,12 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     // The path only: the query string may carry personal data. Nest's "Cannot GET <url>" detail
     // of an unknown route repeats the full URL, so it gets the path too.
     const url = String(httpAdapter.getRequestUrl(request));
-    const instance = new URL(url, 'http://localhost').pathname;
+    const queryStart = url.indexOf('?');
+    const instance = queryStart === -1 ? url : url.slice(0, queryStart);
     const problem = toProblemDetails(exception, instance);
-    problem.detail = problem.detail.replaceAll(url, () => instance);
+    if (queryStart !== -1) {
+      problem.detail = problem.detail.replaceAll(url, () => instance);
+    }
     httpAdapter.setHeader(response, 'Content-Type', PROBLEM_CONTENT_TYPE);
     httpAdapter.reply(response, problem, problem.status);
   }

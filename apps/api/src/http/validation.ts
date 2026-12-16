@@ -6,6 +6,8 @@ import type { FieldError } from './problem-details.filter';
 import type { ValidationError } from '@nestjs/common';
 
 export const VALIDATION_FAILED = 'VALIDATION_FAILED';
+// A body full of unknown keys must not give a response as big as the request.
+export const MAX_FIELD_ERRORS = 20;
 
 // Nested DTOs give a dotted path, for example `address.city`.
 export function toFieldErrors(errors: ValidationError[], parentPath = ''): FieldError[] {
@@ -21,11 +23,14 @@ export function createValidationPipe(): ValidationPipe {
     whitelist: true,
     forbidNonWhitelisted: true,
     transform: true,
+    // One message per field, and no copy of the DTO or of the submitted values in each error.
+    stopAtFirstError: true,
+    validationError: { target: false, value: false },
     exceptionFactory: (errors) =>
       new BadRequestException({
         code: VALIDATION_FAILED,
         detail: 'The request contains invalid fields.',
-        errors: toFieldErrors(errors),
+        errors: toFieldErrors(errors).slice(0, MAX_FIELD_ERRORS),
       }),
   });
 }

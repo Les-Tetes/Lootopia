@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { Type } from 'class-transformer';
 import { IsString, ValidateNested } from 'class-validator';
 
-import { createValidationPipe } from './validation';
+import { createValidationPipe, MAX_FIELD_ERRORS } from './validation';
 
 import type { BadRequestException } from '@nestjs/common';
 
@@ -50,5 +50,23 @@ describe('createValidationPipe', () => {
     await expect(validationErrorOf({ nickname: 'Ana', address: { city: 7 } })).resolves.toMatchObject({
       errors: [{ field: 'address.city', message: 'city must be a string' }],
     });
+  });
+
+  it('lists at most MAX_FIELD_ERRORS errors for a body full of unknown fields', async () => {
+    const unknownFields = Object.fromEntries(Array.from({ length: 500 }, (_, index) => [`extra${String(index)}`, 1]));
+
+    const response = (await validationErrorOf({ nickname: 'Ana', address: { city: 'Lyon' }, ...unknownFields })) as {
+      errors: unknown[];
+    };
+
+    expect(response.errors).toHaveLength(MAX_FIELD_ERRORS);
+  });
+
+  it('gives one message per field', async () => {
+    const response = (await validationErrorOf({ nickname: 7, address: { city: 'Lyon' } })) as {
+      errors: { field: string }[];
+    };
+
+    expect(response.errors.filter(({ field }) => field === 'nickname')).toHaveLength(1);
   });
 });

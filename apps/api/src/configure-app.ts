@@ -1,5 +1,5 @@
 // HTTP conventions of the API (cahier § 8.6), applied by main.ts and by the integration tests.
-import { RequestMethod } from '@nestjs/common';
+import { Logger, RequestMethod } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
@@ -23,7 +23,10 @@ export function configureApp(app: INestApplication, environment: Environment): v
   app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'api/health', method: RequestMethod.GET }] });
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new ProblemDetailsFilter(app.get(HttpAdapterHost)));
-  if (!environment.isProduction) {
-    SwaggerModule.setup(DOCS_PATH, app, buildOpenApiDocument(app));
+  if (environment.isProduction) {
+    return;
   }
+  // Makes the cost (the document is built at startup) and the exposure of /api/docs visible.
+  Logger.warn(`Swagger UI served on /${DOCS_PATH}: set NODE_ENV=production to disable it.`, 'Bootstrap');
+  SwaggerModule.setup(DOCS_PATH, app, buildOpenApiDocument(app));
 }

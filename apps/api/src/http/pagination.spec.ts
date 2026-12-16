@@ -1,7 +1,7 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import { BadRequestException } from '@nestjs/common';
 
-import { paginate, PaginationQuery, toSkipTake } from './pagination';
+import { findPage, paginate, PaginationQuery, toSkipTake } from './pagination';
 import { createValidationPipe } from './validation';
 
 async function parseQuery(query: Record<string, string>): Promise<PaginationQuery> {
@@ -61,5 +61,35 @@ describe('paginate', () => {
 describe('toSkipTake', () => {
   it('skips the rows of the previous pages', () => {
     expect(toSkipTake({ page: 3, limit: 20 })).toEqual({ skip: 40, take: 20 });
+  });
+});
+
+describe('findPage', () => {
+  it('reads the rows of the page and the total, and answers the paginated shape', async () => {
+    const fetchRows = jest.fn<(range: { skip: number; take: number }) => string[]>().mockReturnValue(['c', 'd']);
+
+    await expect(findPage({ page: 2, limit: 2 }, fetchRows, () => 10)).resolves.toEqual({
+      data: ['c', 'd'],
+      meta: { page: 2, limit: 2, total: 10 },
+    });
+    expect(fetchRows).toHaveBeenCalledWith({ skip: 2, take: 2 });
+  });
+
+  it('starts the count before the rows are read', async () => {
+    const events: string[] = [];
+    const fetchRows = async (): Promise<string[]> => {
+      events.push('rows start');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      events.push('rows end');
+      return [];
+    };
+    const countRows = (): number => {
+      events.push('count start');
+      return 0;
+    };
+
+    await findPage({ page: 1, limit: 20 }, fetchRows, countRows);
+
+    expect(events.slice(0, 2)).toEqual(['rows start', 'count start']);
   });
 });

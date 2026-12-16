@@ -39,7 +39,8 @@ Every error is answered as *Problem Details* (RFC 9457) with the type `applicati
 ## Validation
 
 Inputs (body, query, parameters) are declared in DTO classes with class-validator. The validation
-works by allow list: a field that the DTO does not declare is refused with a 400.
+works by allow list: a field that the DTO does not declare is refused with a 400. The answer gives one message per
+field and lists at most 20 fields, so that a body full of unknown fields does not get a response as big as the request.
 
 ## Pagination
 
@@ -49,9 +50,11 @@ Lists accept `page` (1 to 1,000,000, default 1) and `limit` (1 to 100, default 2
 { "data": [], "meta": { "page": 1, "limit": 20, "total": 0 } }
 ```
 
-A `limit` above 100 (or a `page` beyond 1,000,000) answers 400. In a controller, take `@Query() query: PaginationQuery`, read the
-rows with `toSkipTake(query)` (`skip` and `take` for Prisma) and answer `paginate(rows, total, query)`
-(`apps/api/src/http/pagination.ts`).
+A `limit` above 100 (or a `page` beyond 1,000,000) answers 400. In a controller, take `@Query() query: PaginationQuery`
+and answer `findPage(query, fetchRows, countRows)` (`apps/api/src/http/pagination.ts`): it runs the page query
+(`fetchRows` gets `{ skip, take }` for Prisma) and the count at the same time, and builds the answer.
+Sort the page query on an indexed column. A deep page makes PostgreSQL skip every earlier row: keyset pagination is
+the later option if a list needs it.
 
 ## OpenAPI and Swagger
 

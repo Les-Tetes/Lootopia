@@ -46,3 +46,15 @@ export function toSkipTake({ page, limit }: PageRequest): { skip: number; take: 
 export function paginate<T>(data: T[], total: number, { page, limit }: PageRequest): Paginated<T> {
   return { data, meta: { page, limit, total } };
 }
+
+// Reads a page and the total together: the two queries are independent, so they run at once
+// instead of one after the other. `fetchRows` receives `{ skip, take }` and must sort on an
+// indexed column. A deep page still makes the database skip every earlier row.
+export async function findPage<T>(
+  request: PageRequest,
+  fetchRows: (range: { skip: number; take: number }) => T[] | Promise<T[]>,
+  countRows: () => number | Promise<number>,
+): Promise<Paginated<T>> {
+  const [data, total] = await Promise.all([fetchRows(toSkipTake(request)), countRows()]);
+  return paginate(data, total, request);
+}
