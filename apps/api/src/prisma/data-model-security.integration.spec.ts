@@ -19,7 +19,13 @@ const FOREIGN_KEY_VIOLATION = { code: 'P2003' };
 
 async function createAuditEntry(tx: Transaction): Promise<string> {
   const entry = await tx.auditLog.create({
-    data: { actionType: 'BAN', targetType: 'USER', targetId: 'some-user', reason: 'Spam', actorId: await createUser(tx) },
+    data: {
+      actionType: 'BAN',
+      targetType: 'USER',
+      targetId: 'some-user',
+      reason: 'Spam',
+      actorId: await createUser(tx),
+    },
   });
   return entry.id;
 }
@@ -28,7 +34,12 @@ describe('consent history', () => {
   it('dates a consent at insertion, even when the application sends an older date', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const consent = await tx.consent.create({
-        data: { type: 'NOTIFICATIONS_EMAIL', granted: true, consentedAt: new Date('2020-01-01T00:00:00Z'), userId: await createUser(tx) },
+        data: {
+          type: 'NOTIFICATIONS_EMAIL',
+          granted: true,
+          consentedAt: new Date('2020-01-01T00:00:00Z'),
+          userId: await createUser(tx),
+        },
       });
 
       expect(consent.consentedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
@@ -47,9 +58,9 @@ describe('audit log', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const entryId = await createAuditEntry(tx);
 
-      await expect(tx.auditLog.update({ where: { id: entryId }, data: { reason: 'Changed' } })).rejects.toThrow(
-        /append-only/u,
-      );
+      await expect(
+        tx.auditLog.update({ where: { id: entryId }, data: { reason: 'Changed' } }),
+      ).rejects.toThrow(/append-only/u);
     });
   });
 
@@ -75,9 +86,13 @@ describe('administrator of a processed item', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
       const adminId = await createUser(tx);
-      await tx.report.create({ data: { reason: 'Other', status: 'PROCESSED', authorId: playerId, huntId, adminId } });
+      await tx.report.create({
+        data: { reason: 'Other', status: 'PROCESSED', authorId: playerId, huntId, adminId },
+      });
 
-      await expect(tx.user.delete({ where: { id: adminId } })).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(tx.user.delete({ where: { id: adminId } })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
     });
   });
 
@@ -85,10 +100,17 @@ describe('administrator of a processed item', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const adminId = await createUser(tx);
       await tx.organizerRequest.create({
-        data: { motivation: 'I organize hunts', status: 'APPROVED', requesterId: await createUser(tx), adminId },
+        data: {
+          motivation: 'I organize hunts',
+          status: 'APPROVED',
+          requesterId: await createUser(tx),
+          adminId,
+        },
       });
 
-      await expect(tx.user.delete({ where: { id: adminId } })).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(tx.user.delete({ where: { id: adminId } })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
     });
   });
 
@@ -97,7 +119,9 @@ describe('administrator of a processed item', () => {
       const adminId = await createUser(tx);
       await tx.setting.update({ where: { code: 'PLAFOND_COURONNES_CHASSE' }, data: { adminId } });
 
-      await expect(tx.user.delete({ where: { id: adminId } })).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(tx.user.delete({ where: { id: adminId } })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
     });
   });
 });
@@ -106,10 +130,16 @@ describe('answer of an attempt', () => {
   it('rejects deleting a multiple-choice option a player chose', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { participationId, stepId } = await createParticipationAndStep(tx);
-      const option = await tx.choiceOption.create({ data: { order: 1, label: 'B', isCorrect: false, stepId } });
-      await tx.attempt.create({ data: { status: 'INCORRECT', participationId, stepId, optionId: option.id } });
+      const option = await tx.choiceOption.create({
+        data: { order: 1, label: 'B', isCorrect: false, stepId },
+      });
+      await tx.attempt.create({
+        data: { status: 'INCORRECT', participationId, stepId, optionId: option.id },
+      });
 
-      await expect(tx.choiceOption.delete({ where: { id: option.id } })).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(tx.choiceOption.delete({ where: { id: option.id } })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
     });
   });
 });
@@ -120,7 +150,9 @@ describe('data export', () => {
       const userId = await createUser(tx);
       await tx.dataExport.create({ data: { userId } });
 
-      await expect(tx.dataExport.create({ data: { userId } })).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expect(tx.dataExport.create({ data: { userId } })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
     });
   });
 

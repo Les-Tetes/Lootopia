@@ -60,7 +60,9 @@ function isFieldError(value: unknown): value is FieldError {
 
 // Only `{ field, message }` entries are kept, without any other key.
 function readFieldErrors(value: unknown): FieldError[] | undefined {
-  return Array.isArray(value) ? value.filter(isFieldError).map(({ field, message }) => ({ field, message })) : undefined;
+  return Array.isArray(value)
+    ? value.filter(isFieldError).map(({ field, message }) => ({ field, message }))
+    : undefined;
 }
 
 // A 5xx shows only a `detail` given on purpose: its `message` may wrap an internal error
@@ -97,12 +99,17 @@ function describeForLog(exception: unknown): string {
     return exception.stack ?? exception.message;
   }
   const { code } = exception as { code?: unknown };
-  const frames = (exception.stack ?? '').split('\n').filter((line) => line.trimStart().startsWith('at '));
-  return [typeof code === 'string' ? `${exception.name} ${code}` : exception.name, ...frames].join('\n');
+  const frames = (exception.stack ?? '')
+    .split('\n')
+    .filter((line) => line.trimStart().startsWith('at '));
+  return [typeof code === 'string' ? `${exception.name} ${code}` : exception.name, ...frames].join(
+    '\n',
+  );
 }
 
 export function toProblemDetails(exception: unknown, instance: string): ProblemDetails {
-  const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+  const status =
+    exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
   // Only an HttpException is meant for the client: any other error may leak internals.
   const overrides = exception instanceof HttpException ? readHttpOverrides(exception, status) : {};
   const title = STATUS_TITLES.get(String(status)) ?? 'Error';

@@ -17,7 +17,12 @@ export interface ApiClient {
   /**
   `signal` lets the caller cancel the call (TanStack Query passes its own); every call also stops after `REQUEST_TIMEOUT_MS`.
   */
-  request: <T>(method: HttpMethod, path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
+  request: <T>(
+    method: HttpMethod,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ) => Promise<T>;
 }
 
 /**
@@ -76,7 +81,11 @@ async function readSuccessBody(response: Response): Promise<unknown> {
     text = await response.text();
   } catch {
     // The body stalled past the timeout, or the caller cancelled while it was read.
-    throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE, title: 'Le serveur est injoignable.' });
+    throw new ApiError({
+      status: 0,
+      code: NETWORK_ERROR_CODE,
+      title: 'Le serveur est injoignable.',
+    });
   }
   if (text === '') {
     return undefined;
@@ -122,7 +131,10 @@ Single entry point for API calls: adds the `Authorization` header and reads Prob
 Aborts when the caller cancels or after the timeout. Written with `AbortController` and `setTimeout`:
 `AbortSignal.any` and `AbortSignal.timeout` are missing from older mobile browsers.
 */
-function withTimeout(callerSignal: AbortSignal | undefined): { signal: AbortSignal; clear: () => void } {
+function withTimeout(callerSignal: AbortSignal | undefined): {
+  signal: AbortSignal;
+  clear: () => void;
+} {
   const controller = new AbortController();
   const abort = (): void => {
     controller.abort();
@@ -148,7 +160,11 @@ function buildHeaders(accessToken: string | null): Headers {
       headers.set('Authorization', `Bearer ${accessToken}`);
     } catch {
       // A token with a character not allowed in a header (corrupt or truncated value): nothing is sent.
-      throw new ApiError({ status: 0, code: INVALID_ACCESS_TOKEN_CODE, title: 'La session est invalide.' });
+      throw new ApiError({
+        status: 0,
+        code: INVALID_ACCESS_TOKEN_CODE,
+        title: 'La session est invalide.',
+      });
     }
   }
   return headers;
@@ -159,7 +175,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     throw new TypeError(`The API base URL must be a same-origin path: ${options.baseUrl}`);
   }
 
-  async function request<T>(method: HttpMethod, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  async function request<T>(
+    method: HttpMethod,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
     assertSafePath(path);
     const headers = buildHeaders(options.getAccessToken());
     const init: RequestInit = { method, headers };
@@ -176,7 +197,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         response = await fetch(`${options.baseUrl}${path}`, init);
       } catch {
         // No response at all (offline, DNS, CORS, timeout, cancel): same error type, so screens handle one case.
-        throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE, title: 'Le serveur est injoignable.' });
+        throw new ApiError({
+          status: 0,
+          code: NETWORK_ERROR_CODE,
+          title: 'Le serveur est injoignable.',
+        });
       }
       if (!response.ok) {
         throw await toApiError(response);

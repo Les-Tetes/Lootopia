@@ -1,5 +1,9 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { BadRequestException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { firstValueFrom, throwError } from 'rxjs';
 
 import { INVALID_IMAGE_CODE, UPLOADS_BUSY_CODE } from './image';
@@ -9,7 +13,9 @@ import type { CallHandler, ExecutionContext } from '@nestjs/common';
 
 // The 413 that @nestjs/platform-express makes from the multer error past the file size limit.
 function multerFileTooLarge(): PayloadTooLargeException {
-  return new PayloadTooLargeException('File too large', { cause: Object.assign(new Error('File too large'), { code: 'LIMIT_FILE_SIZE' }) });
+  return new PayloadTooLargeException('File too large', {
+    cause: Object.assign(new Error('File too large'), { code: 'LIMIT_FILE_SIZE' }),
+  });
 }
 
 function uploadsBusy(): ServiceUnavailableException {
@@ -20,7 +26,9 @@ function uploadsBusy(): ServiceUnavailableException {
 async function intercept(error: unknown, setHeader = jest.fn()): Promise<unknown> {
   const next: CallHandler = { handle: () => throwError(() => error) };
   const response = { setHeader };
-  const context = { switchToHttp: (): object => ({ getResponse: (): object => response }) } as unknown as ExecutionContext;
+  const context = {
+    switchToHttp: (): object => ({ getResponse: (): object => response }),
+  } as unknown as ExecutionContext;
   try {
     return await firstValueFrom(new UploadErrorsInterceptor().intercept(context, next));
   } catch (error_: unknown) {
@@ -35,7 +43,10 @@ describe('isFileTooLarge', () => {
 
   it.each<[string, unknown]>([
     ['a 413 thrown by the route handler', new PayloadTooLargeException('Quota exceeded')],
-    ['a 413 with another multer cause', new PayloadTooLargeException('x', { cause: { code: 'LIMIT_FIELD_VALUE' } })],
+    [
+      'a 413 with another multer cause',
+      new PayloadTooLargeException('x', { cause: { code: 'LIMIT_FIELD_VALUE' } }),
+    ],
     ['another error', new BadRequestException()],
   ])('ignores %s', (_case, error) => {
     expect(isFileTooLarge(error)).toBe(false);
@@ -57,7 +68,9 @@ describe('isUploadsBusy', () => {
 
 describe('UploadErrorsInterceptor', () => {
   it('turns the 413 of multer into the 400 that recalls the accepted formats and size', async () => {
-    await expect(intercept(multerFileTooLarge())).resolves.toMatchObject({ response: { code: INVALID_IMAGE_CODE } });
+    await expect(intercept(multerFileTooLarge())).resolves.toMatchObject({
+      response: { code: INVALID_IMAGE_CODE },
+    });
   });
 
   it('lets a 413 thrown by the route handler through unchanged, without any header', async () => {

@@ -30,12 +30,16 @@ const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f
 // Missing file (ENOENT), or symbolic link refused by O_NOFOLLOW (ELOOP): answered as unknown.
 // Read from the error code: `instanceof Error` fails for an error created in another realm.
 function isMissingFile(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+  const code =
+    typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
   return code === 'ENOENT' || code === 'ELOOP';
 }
 
 // A cleanup step after a failed write: the error to report to the client stays the one of the write.
-async function cleanUp(step: () => Promise<unknown>, onError?: (error: unknown) => void): Promise<void> {
+async function cleanUp(
+  step: () => Promise<unknown>,
+  onError?: (error: unknown) => void,
+): Promise<void> {
   try {
     await step();
   } catch (error: unknown) {

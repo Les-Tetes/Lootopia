@@ -29,6 +29,8 @@ async function writeOpenApiDocument(): Promise<void> {
 }
 
 void writeOpenApiDocument().catch((error: unknown) => {
-  process.stderr.write(`OpenAPI generation failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+  process.stderr.write(
+    `OpenAPI generation failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
   process.exitCode = 1;
 });

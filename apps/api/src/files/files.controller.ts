@@ -1,4 +1,14 @@
-import { Controller, Get, Header, Inject, NotFoundException, Param, ParseUUIDPipe, Req, StreamableFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Inject,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Req,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
 
 import { canReadFile, FILE_ACCESS_POLICIES } from './file-access-policy';
@@ -46,6 +56,9 @@ export class FilesController {
     if (file === undefined) {
       throw fileNotFound();
     }
-    return new StreamableFile(file.content, { type: file.contentType, disposition: `inline; filename="${fileId}.${file.type}"` });
+    return new StreamableFile(file.content, {
+      type: file.contentType,
+      disposition: `inline; filename="${fileId}.${file.type}"`,
+    });
   }
 }

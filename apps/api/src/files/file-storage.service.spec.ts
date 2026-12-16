@@ -10,7 +10,9 @@ import { FileStorageService } from './file-storage.service';
 const UUID_V4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u;
 
 async function createPng(): Promise<Buffer> {
-  return await sharp({ create: { width: 4, height: 4, channels: 3, background: '#27ae60' } }).png().toBuffer();
+  return await sharp({ create: { width: 4, height: 4, channels: 3, background: '#27ae60' } })
+    .png()
+    .toBuffer();
 }
 
 // Ignored by git (uploads/), removed after each test.
@@ -51,17 +53,23 @@ describe('FileStorageService.storeImage', () => {
     await expect(readdir(UPLOADS)).resolves.toEqual([`${id}.png`]);
     const file = await storage.read(id);
     expect(file?.contentType).toBe('image/png');
-    await expect(sharp(file?.content).metadata()).resolves.toMatchObject({ format: 'png', width: 4 });
+    await expect(sharp(file?.content).metadata()).resolves.toMatchObject({
+      format: 'png',
+      width: 4,
+    });
   });
 
-  itOnPosix('makes the directory of the files reachable by the account of the API only', async () => {
-    const storage = new FileStorageService(UPLOADS);
+  itOnPosix(
+    'makes the directory of the files reachable by the account of the API only',
+    async () => {
+      const storage = new FileStorageService(UPLOADS);
 
-    await storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' });
+      await storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' });
 
-    const directory = await stat(UPLOADS);
-    expect(directory.mode & 0o777).toBe(0o700);
-  });
+      const directory = await stat(UPLOADS);
+      expect(directory.mode & 0o777).toBe(0o700);
+    },
+  );
 
   it('gives a different id to each upload of the same image', async () => {
     const storage = new FileStorageService(DIRECTORY);
@@ -82,9 +90,9 @@ describe('FileStorageService.storeImage', () => {
   it('saves nothing when the image is refused', async () => {
     const storage = new FileStorageService(UPLOADS);
 
-    await expect(storage.storeImage({ buffer: Buffer.from('text'), mimetype: 'image/png' })).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      storage.storeImage({ buffer: Buffer.from('text'), mimetype: 'image/png' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
     await expect(readdir(UPLOADS)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
@@ -95,7 +103,9 @@ const diskFull = Object.assign(new Error('no space left on device'), { code: 'EN
 async function expectDiskFullWithoutFile(): Promise<void> {
   const storage = new FileStorageService(UPLOADS);
 
-  await expect(storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' })).rejects.toBe(diskFull);
+  await expect(
+    storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' }),
+  ).rejects.toBe(diskFull);
   await expect(readdir(UPLOADS)).resolves.toEqual([]);
 }
 
@@ -108,7 +118,9 @@ describe('FileStorageService.storeImage on a disk error', () => {
 
   it('reports the write error, not the one of closing the file, and still removes the file', async () => {
     // `close` is a property of each handle, not of the prototype: the failed write replaces it on its handle.
-    jest.spyOn(await fileHandlePrototype(), 'writeFile').mockImplementationOnce(async function (this: FileHandleSteps) {
+    jest.spyOn(await fileHandlePrototype(), 'writeFile').mockImplementationOnce(async function (
+      this: FileHandleSteps,
+    ) {
       await this.close();
       this.close = async (): Promise<void> => {
         await Promise.reject(new Error('close failed'));
@@ -158,7 +170,9 @@ describe('FileStorageService.read', () => {
 
   it('rethrows a disk error other than a missing file', async () => {
     // A directory in place of the file: reading it fails with EISDIR, not ENOENT.
-    await mkdir(path.join(DIRECTORY, '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg'), { recursive: true });
+    await mkdir(path.join(DIRECTORY, '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg'), {
+      recursive: true,
+    });
     const storage = new FileStorageService(DIRECTORY);
 
     await expect(storage.read(KNOWN_ID)).rejects.toMatchObject({ code: 'EISDIR' });

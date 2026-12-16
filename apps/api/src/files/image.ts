@@ -58,8 +58,8 @@ const SAMPLE_BYTES: ReadonlyMap<string, number> = new Map([
 ]);
 const LARGEST_SAMPLE_BYTES = 8;
 
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-const JPEG_SIGNATURE = Buffer.from([0xFF, 0xD8, 0xFF]);
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 
 function hasSignature(buffer: Buffer, signature: Buffer | string, offset = 0): boolean {
   const expected = typeof signature === 'string' ? Buffer.from(signature, 'ascii') : signature;

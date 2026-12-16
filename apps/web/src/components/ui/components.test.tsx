@@ -11,7 +11,16 @@ import { TextField } from './text-field';
 
 describe('TextField', () => {
   it('render_withError_announcesErrorAndLinksItToInput', () => {
-    render(<TextField name="email" label="E-mail" value="" errors={['Adresse invalide.']} onChange={jest.fn()} onBlur={jest.fn()} />);
+    render(
+      <TextField
+        name="email"
+        label="E-mail"
+        value=""
+        errors={['Adresse invalide.']}
+        onChange={jest.fn()}
+        onBlur={jest.fn()}
+      />,
+    );
 
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toBe('Adresse invalide.');
@@ -19,7 +28,16 @@ describe('TextField', () => {
   });
 
   it('render_withoutError_showsNoAlert', () => {
-    render(<TextField name="email" label="E-mail" value="" errors={[]} onChange={jest.fn()} onBlur={jest.fn()} />);
+    render(
+      <TextField
+        name="email"
+        label="E-mail"
+        value=""
+        errors={[]}
+        onChange={jest.fn()}
+        onBlur={jest.fn()}
+      />,
+    );
 
     expect(screen.queryByRole('alert')).toBeNull();
   });

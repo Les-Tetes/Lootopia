@@ -61,7 +61,9 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     } catch (error: unknown) {
       // Only the error class is logged: driver messages can name the host, user or database.
       if (this.lastHealthCheckSucceeded) {
-        this.logger.warn(`Database unreachable (${error instanceof Error ? error.name : 'unknown error'})`);
+        this.logger.warn(
+          `Database unreachable (${error instanceof Error ? error.name : 'unknown error'})`,
+        );
       }
       this.lastHealthCheckSucceeded = false;
       return false;

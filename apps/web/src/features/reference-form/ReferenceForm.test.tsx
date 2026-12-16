@@ -65,7 +65,12 @@ describe('ReferenceForm', () => {
 
   it('submit_apiErrorWithoutFieldErrors_showsFormAlertWithDetail', async () => {
     onSubmit.mockRejectedValue(
-      new ApiError({ status: 403, code: 'FORBIDDEN', title: 'Accès refusé', detail: 'Votre compte est suspendu.' }),
+      new ApiError({
+        status: 403,
+        code: 'FORBIDDEN',
+        title: 'Accès refusé',
+        detail: 'Votre compte est suspendu.',
+      }),
     );
     render(<ReferenceForm onSubmit={onSubmit} />);
 

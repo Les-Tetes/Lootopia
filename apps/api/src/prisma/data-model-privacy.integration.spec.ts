@@ -37,7 +37,14 @@ async function createPositionValidation(
 ): Promise<{ participationId_stepId: { participationId: string; stepId: string } }> {
   const { participationId, stepId } = await createParticipationAndStep(tx);
   await tx.stepValidation.create({
-    data: { participationId, stepId, validatedAt: new Date(), latitude: 48.85, longitude: 2.35, mode: 'POSITION' },
+    data: {
+      participationId,
+      stepId,
+      validatedAt: new Date(),
+      latitude: 48.85,
+      longitude: 2.35,
+      mode: 'POSITION',
+    },
   });
   return { participationId_stepId: { participationId, stepId } };
 }
@@ -49,9 +56,9 @@ describe('user personal data', () => {
       const secondId = await createUser(tx);
       await tx.user.update({ where: { id: firstId }, data: { nickname: 'Alice' } });
 
-      await expect(tx.user.update({ where: { id: secondId }, data: { nickname: 'alice' } })).rejects.toMatchObject(
-        UNIQUE_VIOLATION,
-      );
+      await expect(
+        tx.user.update({ where: { id: secondId }, data: { nickname: 'alice' } }),
+      ).rejects.toMatchObject(UNIQUE_VIOLATION);
     });
   });
 
@@ -59,9 +66,9 @@ describe('user personal data', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);
 
-      await expect(tx.user.update({ where: { id: userId }, data: { nickname: null } })).rejects.toThrow(
-        /utilisateur_donnees_nominatives/u,
-      );
+      await expect(
+        tx.user.update({ where: { id: userId }, data: { nickname: null } }),
+      ).rejects.toThrow(/utilisateur_donnees_nominatives/u);
     });
   });
 
@@ -69,7 +76,10 @@ describe('user personal data', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);
 
-      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { lastLoginAt: true } });
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { lastLoginAt: true },
+      });
 
       expect(user.lastLoginAt).toBeInstanceOf(Date);
     });
@@ -79,7 +89,9 @@ describe('user personal data', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);
 
-      const session = await tx.session.create({ data: { tokenHash: 'hash', expiresAt: new Date(), userId } });
+      const session = await tx.session.create({
+        data: { tokenHash: 'hash', expiresAt: new Date(), userId },
+      });
 
       expect(session.userAgent).toBeNull();
     });
@@ -145,7 +157,9 @@ describe('account anonymization and deletion', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const organizerId = await createUser(tx);
       const playerId = await createUser(tx);
-      await tx.organizerNote.create({ data: { content: 'Fast player', authorId: organizerId, playerId } });
+      await tx.organizerNote.create({
+        data: { content: 'Fast player', authorId: organizerId, playerId },
+      });
 
       await tx.user.delete({ where: { id: organizerId } });
 
@@ -177,7 +191,10 @@ describe('location data', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const where = await createPositionValidation(tx);
 
-      const erased = await tx.stepValidation.update({ where, data: { latitude: null, longitude: null } });
+      const erased = await tx.stepValidation.update({
+        where,
+        data: { latitude: null, longitude: null },
+      });
 
       expect(erased).toMatchObject({ latitude: null, longitude: null });
     });
@@ -189,9 +206,9 @@ describe('consent history', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const consentId = await createConsent(tx);
 
-      await expect(tx.consent.update({ where: { id: consentId }, data: { granted: false } })).rejects.toThrow(
-        /append-only/u,
-      );
+      await expect(
+        tx.consent.update({ where: { id: consentId }, data: { granted: false } }),
+      ).rejects.toThrow(/append-only/u);
     });
   });
 

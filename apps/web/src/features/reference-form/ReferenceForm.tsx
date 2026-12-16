@@ -48,23 +48,36 @@ function clearSubmitError({ fieldApi }: { fieldApi: AnyFieldApi }): void {
   fieldApi.setMeta((meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: undefined } }));
 }
 
-function onFieldChange(event: { fieldApi: AnyFieldApi }, onEdit?: () => void): void {
-  clearSubmitError(event);
-  onEdit?.();
+function onFieldChange(onEdit?: () => void): (event: { fieldApi: AnyFieldApi }) => void {
+  return (event) => {
+    clearSubmitError(event);
+    onEdit?.();
+  };
+}
+
+function SubmitButton({ isSubmitting }: Readonly<{ isSubmitting: boolean }>): JSX.Element {
+  return (
+    <Button type="submit" disabled={isSubmitting}>
+      {isSubmitting ? 'Envoi…' : 'Enregistrer'}
+    </Button>
+  );
 }
 
 /**
 Reference assembly of TanStack Form, Zod and the shadcn/ui fields: input errors under each field,
 API errors (Problem Details `errors` and `detail`) under the fields and above the form.
 */
-export function ReferenceForm({ onSubmit, onEdit }: Readonly<ReferenceFormProperties>): JSX.Element {
+export function ReferenceForm({
+  onSubmit,
+  onEdit,
+}: Readonly<ReferenceFormProperties>): JSX.Element {
   const form = useForm({
     defaultValues: { email: '', nickname: '' } satisfies ReferenceFormValues,
     validators: {
       onSubmit: referenceFormSchema,
       onSubmitAsync: async ({ value }) => await submitToApi(onSubmit, value),
     },
-    listeners: { onChange: (event) => { onFieldChange(event, onEdit); } },
+    listeners: { onChange: onFieldChange(onEdit) },
   });
 
   return (
@@ -107,11 +120,7 @@ export function ReferenceForm({ onSubmit, onEdit }: Readonly<ReferenceFormProper
         )}
       </form.Field>
       <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => (
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Envoi…' : 'Enregistrer'}
-          </Button>
-        )}
+        {(isSubmitting) => <SubmitButton isSubmitting={isSubmitting} />}
       </form.Subscribe>
     </form>
   );

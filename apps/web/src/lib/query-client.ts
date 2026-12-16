@@ -26,6 +26,8 @@ Defaults tuned for mobile: no refetch each time the player comes back to the app
 */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
-    defaultOptions: { queries: { staleTime: STALE_TIME_MS, refetchOnWindowFocus: false, retry: shouldRetry } },
+    defaultOptions: {
+      queries: { staleTime: STALE_TIME_MS, refetchOnWindowFocus: false, retry: shouldRetry },
+    },
   });
 }

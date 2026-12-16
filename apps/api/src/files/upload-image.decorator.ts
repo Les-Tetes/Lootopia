@@ -8,7 +8,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBadRequestResponse, ApiBody, ApiConsumes, ApiServiceUnavailableResponse } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiServiceUnavailableResponse,
+} from '@nestjs/swagger';
 import { catchError, throwError } from 'rxjs';
 
 import { DECODE_TIMEOUT_SECONDS, invalidImage, MAX_IMAGE_BYTES, UPLOADS_BUSY_CODE } from './image';
@@ -27,7 +32,11 @@ export function isFileTooLarge(error: unknown): boolean {
     return false;
   }
   const cause: unknown = error.cause;
-  return typeof cause === 'object' && cause !== null && (cause as { code?: unknown }).code === 'LIMIT_FILE_SIZE';
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    (cause as { code?: unknown }).code === 'LIMIT_FILE_SIZE'
+  );
 }
 
 // True for the 503 sent when too many images already wait for their decode.
@@ -36,7 +45,9 @@ export function isUploadsBusy(error: unknown): boolean {
     return false;
   }
   const response = error.getResponse();
-  return typeof response === 'object' && (response as { code?: unknown }).code === UPLOADS_BUSY_CODE;
+  return (
+    typeof response === 'object' && (response as { code?: unknown }).code === UPLOADS_BUSY_CODE
+  );
 }
 
 // The part of the HTTP response used here (an Express response).
@@ -53,7 +64,10 @@ export class UploadErrorsInterceptor implements NestInterceptor {
     return next.handle().pipe(
       catchError((error: unknown) => {
         if (isUploadsBusy(error)) {
-          context.switchToHttp().getResponse<HeaderWriter>().setHeader('Retry-After', String(DECODE_TIMEOUT_SECONDS));
+          context
+            .switchToHttp()
+            .getResponse<HeaderWriter>()
+            .setHeader('Retry-After', String(DECODE_TIMEOUT_SECONDS));
         }
         return throwError(() => (isFileTooLarge(error) ? invalidImage() : error));
       }),
@@ -74,6 +88,8 @@ export function UploadImage(fieldName = 'file'): MethodDecorator & ClassDecorato
       },
     }),
     ApiBadRequestResponse({ description: 'Not a JPEG, PNG or WebP image, or larger than 5 MB.' }),
-    ApiServiceUnavailableResponse({ description: 'Too many images are being processed (UPLOADS_BUSY), with Retry-After.' }),
+    ApiServiceUnavailableResponse({
+      description: 'Too many images are being processed (UPLOADS_BUSY), with Retry-After.',
+    }),
   );
 }

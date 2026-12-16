@@ -20,7 +20,10 @@ describe('validateEnvironment', () => {
 
   it.each([
     ['the postgres:// protocol', 'postgres://user:password@db:5432/lootopia'],
-    ['a URL without host (Unix socket given by a host parameter)', 'postgresql:///lootopia?host=/var/run/postgresql'],
+    [
+      'a URL without host (Unix socket given by a host parameter)',
+      'postgresql:///lootopia?host=/var/run/postgresql',
+    ],
     ['a percent-encoded password', 'postgresql://user:p%40ss@localhost:5432/db'],
   ])('accepts %s', (_case, url) => {
     expect(validateEnvironment({ DATABASE_URL: url }).databaseUrl).toBe(url);
@@ -31,20 +34,14 @@ describe('validateEnvironment', () => {
     expect(validateEnvironment({ PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(3000);
   });
 
-  it.each(['development', 'test', ' Development ', 'TEST'])('serves the API docs when NODE_ENV is %j', (nodeEnvironment) => {
-    expect(validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed).toBe(true);
-  });
-
-  it.each([undefined, '', 'production', 'staging', 'dev'])('hides the API docs when NODE_ENV is %j (fail closed)', (nodeEnvironment) => {
-    expect(validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed).toBe(false);
-  });
-
   it('throws when DATABASE_URL is missing', () => {
     expect(() => validateEnvironment({})).toThrow('DATABASE_URL is missing');
   });
 
   it('throws when DATABASE_URL is blank', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: ' '.repeat(3) })).toThrow('DATABASE_URL is missing');
+    expect(() => validateEnvironment({ DATABASE_URL: ' '.repeat(3) })).toThrow(
+      'DATABASE_URL is missing',
+    );
   });
 
   it('throws when DATABASE_URL is not a URL', () => {
@@ -64,29 +61,60 @@ describe('validateEnvironment', () => {
   });
 
   it('never puts the URL, which holds the password, in the error message', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' })).not.toThrow(
-      /s3cret/,
-    );
+    expect(() =>
+      validateEnvironment({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' }),
+    ).not.toThrow(/s3cret/);
   });
 
   it('throws when the password has an invalid percent-encoding', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' })).toThrow(
-      'DATABASE_URL must be a PostgreSQL URL',
-    );
+    expect(() =>
+      validateEnvironment({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
+    ).toThrow('DATABASE_URL must be a PostgreSQL URL');
   });
 });
 
 describe('validateEnvironment: FILES_DIRECTORY', () => {
-  it.each([undefined, '', ' '.repeat(3)])('stores the files in ./uploads when FILES_DIRECTORY is %j', (filesDirectory) => {
-    expect(validateEnvironment({ FILES_DIRECTORY: filesDirectory, DATABASE_URL: VALID_URL }).filesDirectory).toBe(
-      path.resolve('uploads'),
-    );
-  });
+  it.each([undefined, '', ' '.repeat(3)])(
+    'stores the files in ./uploads when FILES_DIRECTORY is %j',
+    (filesDirectory) => {
+      expect(
+        validateEnvironment({ FILES_DIRECTORY: filesDirectory, DATABASE_URL: VALID_URL })
+          .filesDirectory,
+      ).toBe(path.resolve('uploads'));
+    },
+  );
 
   it('resolves a relative FILES_DIRECTORY to an absolute path and keeps an absolute one', () => {
     const absolute = path.resolve('data', 'files');
 
-    expect(validateEnvironment({ FILES_DIRECTORY: ' data/files ', DATABASE_URL: VALID_URL }).filesDirectory).toBe(absolute);
-    expect(validateEnvironment({ FILES_DIRECTORY: absolute, DATABASE_URL: VALID_URL }).filesDirectory).toBe(absolute);
+    expect(
+      validateEnvironment({ FILES_DIRECTORY: ' data/files ', DATABASE_URL: VALID_URL })
+        .filesDirectory,
+    ).toBe(absolute);
+    expect(
+      validateEnvironment({ FILES_DIRECTORY: absolute, DATABASE_URL: VALID_URL }).filesDirectory,
+    ).toBe(absolute);
   });
+});
+
+describe('validateEnvironment: API documentation', () => {
+  it.each(['development', 'test', ' Development ', 'TEST'])(
+    'serves the API docs when NODE_ENV is %j',
+    (nodeEnvironment) => {
+      expect(
+        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
+          .isApiDocumentationServed,
+      ).toBe(true);
+    },
+  );
+
+  it.each([undefined, '', 'production', 'staging', 'dev'])(
+    'hides the API docs when NODE_ENV is %j (fail closed)',
+    (nodeEnvironment) => {
+      expect(
+        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
+          .isApiDocumentationServed,
+      ).toBe(false);
+    },
+  );
 });

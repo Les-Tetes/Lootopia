@@ -39,11 +39,15 @@ describe('FileStorageService.storeImage when the partial file cannot be removed'
   it('logs the file by its id and still reports the write error', async () => {
     const { FileStorageService } = await import('./file-storage.service.js');
     const warn = jest.spyOn(Logger.prototype, 'warn').mockReturnValue();
-    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#27ae60' } }).png().toBuffer();
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#27ae60' } })
+      .png()
+      .toBuffer();
     const storage = new FileStorageService('unused-directory');
 
     await expect(storage.storeImage({ buffer: png, mimetype: 'image/png' })).rejects.toBe(diskFull);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toMatch(/^Partial file [\da-f-]{36}\.png could not be removed \(EBUSY\)\.$/u);
+    expect(warn.mock.calls[0]?.[0]).toMatch(
+      /^Partial file [\da-f-]{36}\.png could not be removed \(EBUSY\)\.$/u,
+    );
   });
 });

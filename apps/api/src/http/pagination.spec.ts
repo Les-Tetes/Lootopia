@@ -66,7 +66,9 @@ describe('toSkipTake', () => {
 
 describe('findPage', () => {
   it('reads the rows of the page and the total, and answers the paginated shape', async () => {
-    const fetchRows = jest.fn<(range: { skip: number; take: number }) => string[]>().mockReturnValue(['c', 'd']);
+    const fetchRows = jest
+      .fn<(range: { skip: number; take: number }) => string[]>()
+      .mockReturnValue(['c', 'd']);
 
     await expect(findPage({ page: 2, limit: 2 }, fetchRows, () => 10)).resolves.toEqual({
       data: ['c', 'd'],

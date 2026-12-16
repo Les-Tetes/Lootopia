@@ -24,8 +24,15 @@ const INVALID_IMAGE = {
   code: 'INVALID_IMAGE',
   detail: 'The file must be a JPEG, PNG or WebP image of 5 MB at most.',
 };
-const NOT_FOUND = { status: 404, code: 'NOT_FOUND', detail: 'The file does not exist or is not visible to you.' };
-const GRANT_ALL: FileAccessPolicy = { resourceType: 'test', canRead: jest.fn<FileAccessPolicy['canRead']>().mockResolvedValue(true) };
+const NOT_FOUND = {
+  status: 404,
+  code: 'NOT_FOUND',
+  detail: 'The file does not exist or is not visible to you.',
+};
+const GRANT_ALL: FileAccessPolicy = {
+  resourceType: 'test',
+  canRead: jest.fn<FileAccessPolicy['canRead']>().mockResolvedValue(true),
+};
 // Ignored by git (uploads/), removed after each test.
 const DIRECTORY = path.resolve('apps/api/uploads/files-integration-spec');
 
@@ -50,7 +57,11 @@ function testModule(files: DynamicModule): DynamicModule {
 const startedApps: INestApplication[] = [];
 
 afterEach(async () => {
-  await Promise.all(startedApps.splice(0).map(async (app) => { await app.close(); }));
+  await Promise.all(
+    startedApps.splice(0).map(async (app) => {
+      await app.close();
+    }),
+  );
   await rm(DIRECTORY, { recursive: true, force: true });
 });
 
@@ -61,12 +72,22 @@ async function startApp(policies: readonly FileAccessPolicy[]): Promise<string> 
   const app = moduleReference.createNestApplication();
   startedApps.push(app);
   app.useLogger(false);
-  configureApp(app, { port: 0, databaseUrl: 'postgresql://user@127.0.0.1:1/unused', isApiDocumentationServed: false, filesDirectory: DIRECTORY });
+  configureApp(app, {
+    port: 0,
+    databaseUrl: 'postgresql://user@127.0.0.1:1/unused',
+    isApiDocumentationServed: false,
+    filesDirectory: DIRECTORY,
+  });
   await app.listen(0, '127.0.0.1');
   return `${await app.getUrl()}/api/v1`;
 }
 
-async function upload(baseUrl: string, content: Buffer, type: string, name: string): Promise<Response> {
+async function upload(
+  baseUrl: string,
+  content: Buffer,
+  type: string,
+  name: string,
+): Promise<Response> {
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(content)], { type }), name);
   return await fetch(`${baseUrl}/test-uploads`, { method: 'POST', body: form });
@@ -94,7 +115,9 @@ describe('Files: upload then read (integration)', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-cache');
     expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
-    expect(response.headers.get('content-disposition')).toMatch(/^inline; filename="[\da-f-]{36}\.jpeg"$/u);
+    expect(response.headers.get('content-disposition')).toMatch(
+      /^inline; filename="[\da-f-]{36}\.jpeg"$/u,
+    );
     const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
     expect(metadata.format).toBe('jpeg');
     expect(metadata.exif).toBeUndefined();
@@ -139,7 +162,12 @@ describe('Files: refused uploads (integration)', () => {
   it('answers 400 with the accepted formats and size for a text file named .png', async () => {
     const baseUrl = await startApp([GRANT_ALL]);
 
-    const response = await upload(baseUrl, Buffer.from('this is not an image'), 'image/png', 'fake.png');
+    const response = await upload(
+      baseUrl,
+      Buffer.from('this is not an image'),
+      'image/png',
+      'fake.png',
+    );
 
     expect(response.status).toBe(400);
     expect(response.headers.get('content-type')).toContain('application/problem+json');
@@ -149,7 +177,12 @@ describe('Files: refused uploads (integration)', () => {
   it('answers 400, not 413, for a file larger than 5 MB', async () => {
     const baseUrl = await startApp([GRANT_ALL]);
 
-    const response = await upload(baseUrl, Buffer.alloc(MAX_IMAGE_BYTES + 1), 'image/png', 'big.png');
+    const response = await upload(
+      baseUrl,
+      Buffer.alloc(MAX_IMAGE_BYTES + 1),
+      'image/png',
+      'big.png',
+    );
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject(INVALID_IMAGE);
@@ -170,7 +203,10 @@ describe('Files: refused uploads (integration)', () => {
   it('answers 400 with the same message when the request has no file', async () => {
     const baseUrl = await startApp([GRANT_ALL]);
 
-    const response = await fetch(`${baseUrl}/test-uploads`, { method: 'POST', body: new FormData() });
+    const response = await fetch(`${baseUrl}/test-uploads`, {
+      method: 'POST',
+      body: new FormData(),
+    });
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject(INVALID_IMAGE);

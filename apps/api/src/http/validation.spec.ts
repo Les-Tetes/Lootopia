@@ -39,7 +39,9 @@ describe('createValidationPipe', () => {
   });
 
   it('refuses an unknown field and names it', async () => {
-    await expect(validationErrorOf({ nickname: 'Ana', address: { city: 'Lyon' }, role: 'ADMIN' })).resolves.toEqual({
+    await expect(
+      validationErrorOf({ nickname: 'Ana', address: { city: 'Lyon' }, role: 'ADMIN' }),
+    ).resolves.toEqual({
       code: 'VALIDATION_FAILED',
       detail: 'The request contains invalid fields.',
       errors: [{ field: 'role', message: 'property role should not exist' }],
@@ -47,15 +49,23 @@ describe('createValidationPipe', () => {
   });
 
   it('reports a nested field with its dotted path', async () => {
-    await expect(validationErrorOf({ nickname: 'Ana', address: { city: 7 } })).resolves.toMatchObject({
+    await expect(
+      validationErrorOf({ nickname: 'Ana', address: { city: 7 } }),
+    ).resolves.toMatchObject({
       errors: [{ field: 'address.city', message: 'city must be a string' }],
     });
   });
 
   it('lists at most MAX_FIELD_ERRORS errors for a body full of unknown fields', async () => {
-    const unknownFields = Object.fromEntries(Array.from({ length: 500 }, (_, index) => [`extra${String(index)}`, 1]));
+    const unknownFields = Object.fromEntries(
+      Array.from({ length: 500 }, (_, index) => [`extra${String(index)}`, 1]),
+    );
 
-    const response = (await validationErrorOf({ nickname: 'Ana', address: { city: 'Lyon' }, ...unknownFields })) as {
+    const response = (await validationErrorOf({
+      nickname: 'Ana',
+      address: { city: 'Lyon' },
+      ...unknownFields,
+    })) as {
       errors: unknown[];
     };
 

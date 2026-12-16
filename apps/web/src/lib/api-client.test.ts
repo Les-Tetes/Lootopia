@@ -69,7 +69,6 @@ describe('apiClient.request success', () => {
 
     expect(actual).toBeUndefined();
   });
-
 });
 
 describe('apiClient.request errors', () => {
@@ -102,12 +101,18 @@ describe('apiClient.request errors', () => {
   });
 
   it('request_nonProblemErrorResponse_throwsApiErrorWithStatusAndFallbackTitle', async () => {
-    fetchMock.mockResolvedValue(new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }));
+    fetchMock.mockResolvedValue(
+      new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }),
+    );
 
     const actual = clientWithToken(null).request('GET', '/hunts');
 
     await expect(actual).rejects.toEqual(
-      new ApiError({ status: 502, code: 'UNKNOWN_ERROR', title: 'Le serveur a répondu par une erreur (HTTP 502).' }),
+      new ApiError({
+        status: 502,
+        code: 'UNKNOWN_ERROR',
+        title: 'Le serveur a répondu par une erreur (HTTP 502).',
+      }),
     );
   });
 
@@ -116,7 +121,11 @@ describe('apiClient.request errors', () => {
 
     const actual = clientWithToken(null).request('GET', '/hunts');
 
-    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+    await expect(actual).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
   });
 });
 
@@ -151,7 +160,11 @@ describe('apiClient.request cancellation', () => {
     const actual = clientWithToken(null).request('GET', '/hunts', undefined, controller.signal);
     controller.abort();
 
-    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+    await expect(actual).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
   });
 
   it('request_callerAlreadyAborted_throwsNetworkError', async () => {
@@ -186,7 +199,11 @@ describe('apiClient.request unexpected bodies', () => {
 
     const actual = clientWithToken(null).request('GET', '/hunts');
 
-    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 200, code: 'INVALID_RESPONSE' });
+    await expect(actual).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 200,
+      code: 'INVALID_RESPONSE',
+    });
   });
 
   it('request_problemWithMalformedErrorsItem_keepsCodeDetailAndValidErrors', async () => {
@@ -197,7 +214,10 @@ describe('apiClient.request unexpected bodies', () => {
       errors: [{ field: 'name' }, { field: 'startsAt', message: 'Date passée.' }],
     };
     fetchMock.mockResolvedValue(
-      Response.json(problem, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+      Response.json(problem, {
+        status: 409,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
     );
 
     const actual = clientWithToken(null).request('PUT', '/hunts/hunt-1', {});
@@ -221,7 +241,10 @@ describe('apiClient.request unexpected bodies', () => {
 
   it('request_jsonErrorBodyUnreadable_throwsApiErrorWithUnknownCode', async () => {
     fetchMock.mockResolvedValue(
-      new Response('{not json', { status: 500, headers: { 'Content-Type': 'application/problem+json' } }),
+      new Response('{not json', {
+        status: 500,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
     );
 
     const actual = clientWithToken(null).request('GET', '/hunts');
@@ -238,19 +261,25 @@ describe('apiClient.request body read failure', () => {
 
     const actual = clientWithToken(null).request('GET', '/hunts');
 
-    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'NETWORK_ERROR' });
+    await expect(actual).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
   });
 });
 
 describe('apiClient same-origin guard', () => {
   it('createApiClient_absoluteBaseUrl_throwsTypeError', () => {
-    expect(() => createApiClient({ baseUrl: 'https://evil.example/api', getAccessToken: () => 'token' })).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      createApiClient({ baseUrl: 'https://evil.example/api', getAccessToken: () => 'token' }),
+    ).toThrow(TypeError);
   });
 
   it('createApiClient_protocolRelativeBaseUrl_throwsTypeError', () => {
-    expect(() => createApiClient({ baseUrl: '//evil.example/api', getAccessToken: () => 'token' })).toThrow(TypeError);
+    expect(() =>
+      createApiClient({ baseUrl: '//evil.example/api', getAccessToken: () => 'token' }),
+    ).toThrow(TypeError);
   });
 
   it.each([
@@ -281,7 +310,11 @@ describe('apiClient access token', () => {
   it('request_tokenNotValidInHeader_throwsApiErrorWithoutFetch', async () => {
     const actual = clientWithToken('token\nX-Injected: 1').request('GET', '/me');
 
-    await expect(actual).rejects.toMatchObject({ name: 'ApiError', status: 0, code: 'INVALID_ACCESS_TOKEN' });
+    await expect(actual).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      code: 'INVALID_ACCESS_TOKEN',
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

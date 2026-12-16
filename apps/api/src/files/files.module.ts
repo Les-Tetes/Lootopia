@@ -11,7 +11,10 @@ import type { DynamicModule } from '@nestjs/common';
 // for FileStorageService and add their FileAccessPolicy to the list below.
 @Module({})
 export class FilesModule {
-  public static forRoot(directory: string, policies: readonly FileAccessPolicy[] = []): DynamicModule {
+  public static forRoot(
+    directory: string,
+    policies: readonly FileAccessPolicy[] = [],
+  ): DynamicModule {
     return {
       module: this,
       controllers: [FilesController],
