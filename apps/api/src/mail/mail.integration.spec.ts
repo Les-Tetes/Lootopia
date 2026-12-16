@@ -12,6 +12,7 @@ import { PgBoss } from 'pg-boss';
 import { AppModule } from '../app.module';
 import { validateEnvironment } from '../config/environment';
 import { JOB_QUEUE_SCHEMA, JobQueueService } from '../jobs/job-queue.service';
+import { isLocalDatabaseUrl } from '../prisma/testing/local-database-url';
 
 import { htmlLayout } from './mail-message';
 import { MAIL_QUEUE, MAIL_RETRY_POLICY, MailService } from './mail.service';
@@ -27,7 +28,6 @@ const SCHEMA = `pgboss_test_${String(process.pid)}`;
 const FAST_RETRY_POLICY: MailRetryPolicy = { retryLimit: 2, retryDelay: 0, retryBackoff: false };
 const WAIT_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 250;
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const SENDER = 'no-reply@lootopia.test';
 
 interface MailpitSearch {
@@ -71,7 +71,7 @@ async function readVariables(): Promise<NodeJS.ProcessEnv> {
 function localEnvironment(variables: NodeJS.ProcessEnv): Environment {
   const environment = validateEnvironment(variables);
   // These tests write to the database: never run them against a remote (shared) server.
-  if (!LOCAL_HOSTS.has(new URL(environment.databaseUrl).hostname)) {
+  if (!isLocalDatabaseUrl(environment.databaseUrl)) {
     throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
   }
   return environment;
