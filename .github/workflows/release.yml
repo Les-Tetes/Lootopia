@@ -28,6 +28,8 @@ jobs:
   # Vérifie que le projet se construit avant de publier (workflow réutilisé)
   build:
     uses: ./.github/workflows/build.yaml
+    with:
+      upload-artifact: true
 
   release:
     name: Release
@@ -57,6 +59,20 @@ jobs:
       - name: Install dependencies
         # --ignore-scripts : aucun script d'installation ne tourne avec le jeton en écriture
         run: npm ci --ignore-scripts
+
+      # Build du job « build » : rien n'est reconstruit avec le jeton en écriture
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: build
+
+      # Zips joints à la GitHub Release par semantic-release (« assets » dans .releaserc.json),
+      # renommés lootopia-api-vX.Y.Z.zip et lootopia-web-vX.Y.Z.zip
+      - name: Zip build
+        run: |
+          (cd build/api/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-api.zip" .)
+          (cd build/web/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-web.zip" .)
 
       # Calcule la version, pousse le tag vX.Y.Z et crée la GitHub Release
       - name: Release

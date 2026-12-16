@@ -14,6 +14,7 @@ export function createTestEnvironment(overrides: Partial<Environment> = {}): Env
     mapTileOrigin: TEST_MAP_TILE_ORIGIN,
     rateLimit: { limit: 1000, windowMs: 60_000 },
     trustedProxyHops: 0,
+    filesDirectory: 'unused',
     ...overrides,
   };
 }

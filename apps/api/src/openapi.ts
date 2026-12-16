@@ -9,7 +9,8 @@ import { buildOpenApiDocument, configureApp } from './configure-app';
 
 import type { Environment } from './config/environment';
 
-// The database is never contacted and no request is served: the values only have to be valid.
+// The database and the files directory are never used and no request is served: the values only
+// have to be valid.
 const environment: Environment = {
   port: 0,
   databaseUrl: 'postgresql://openapi@localhost:5432/openapi',
@@ -18,6 +19,7 @@ const environment: Environment = {
   mapTileOrigin: 'http://localhost',
   rateLimit: { limit: 1, windowMs: 1000 },
   trustedProxyHops: 0,
+  filesDirectory: 'unused',
 };
 
 async function writeOpenApiDocument(): Promise<void> {

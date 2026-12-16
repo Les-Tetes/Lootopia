@@ -1,5 +1,6 @@
 // Configuration read from environment variables and validated at startup:
 // the API refuses to start when a required variable is missing or invalid.
+import path from 'node:path';
 
 export const ENVIRONMENT = Symbol('ENVIRONMENT');
 
@@ -8,6 +9,8 @@ export interface Environment {
   readonly databaseUrl: string;
   // Swagger interface served only when NODE_ENV is development or test (fail closed, cahier § 8.6).
   readonly isApiDocumentationServed: boolean;
+  // Absolute path of the directory that holds the uploaded files (cahier § 8.1).
+  readonly filesDirectory: string;
   // Only origin allowed by CORS: the PWA (cahier § 8.3, A01).
   readonly pwaOrigin: string;
   // Map tile provider, the only external origin allowed by the CSP (cahier § 8.3, § 8.8).
@@ -31,6 +34,13 @@ const ORIGIN_PROTOCOLS = new Set(['http:', 'https:']);
 const DEFAULT_RATE_LIMIT = 100;
 const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
 const MS_PER_SECOND = 1000;
+const DEFAULT_FILES_DIRECTORY = 'uploads';
+
+// Relative to the working directory of the API when the path is not absolute.
+function resolveFilesDirectory(rawDirectory: string | undefined): string {
+  const directory = rawDirectory?.trim() ?? '';
+  return path.resolve(directory === '' ? DEFAULT_FILES_DIRECTORY : directory);
+}
 
 function resolvePort(rawPort: string | undefined): number {
   const port = Number(rawPort);
@@ -134,5 +144,6 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
       'TRUSTED_PROXY_HOPS',
       variables['TRUSTED_PROXY_HOPS'],
     ),
+    filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
   };
 }

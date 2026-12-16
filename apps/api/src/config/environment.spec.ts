@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { describe, expect, it } from '@jest/globals';
 
 import { validateEnvironment } from './environment';
@@ -18,6 +20,7 @@ describe('validateEnvironment', () => {
       port: 4000,
       databaseUrl: VALID_URL,
       isApiDocumentationServed: false,
+      filesDirectory: path.resolve('uploads'),
       pwaOrigin: 'https://lootopia.example',
       mapTileOrigin: 'https://tile.openstreetmap.org',
       rateLimit: { limit: 100, windowMs: 60_000 },
@@ -83,6 +86,34 @@ describe('validateEnvironment: database URL', () => {
     expect(() =>
       validateEnvironment({ ...ORIGINS, DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
     ).toThrow('DATABASE_URL must be a PostgreSQL URL');
+  });
+});
+
+describe('validateEnvironment: FILES_DIRECTORY', () => {
+  it.each([undefined, '', ' '.repeat(3)])(
+    'stores the files in ./uploads when FILES_DIRECTORY is %j',
+    (filesDirectory) => {
+      expect(
+        validateEnvironment({
+          ...ORIGINS,
+          FILES_DIRECTORY: filesDirectory,
+          DATABASE_URL: VALID_URL,
+        }).filesDirectory,
+      ).toBe(path.resolve('uploads'));
+    },
+  );
+
+  it('resolves a relative FILES_DIRECTORY to an absolute path and keeps an absolute one', () => {
+    const absolute = path.resolve('data', 'files');
+
+    expect(
+      validateEnvironment({ ...ORIGINS, FILES_DIRECTORY: ' data/files ', DATABASE_URL: VALID_URL })
+        .filesDirectory,
+    ).toBe(absolute);
+    expect(
+      validateEnvironment({ ...ORIGINS, FILES_DIRECTORY: absolute, DATABASE_URL: VALID_URL })
+        .filesDirectory,
+    ).toBe(absolute);
   });
 });
 

@@ -2,6 +2,12 @@ name: Build
 
 on:
   workflow_call:
+    inputs:
+      # Garde le build (apps/api/dist et apps/web/dist) en artefact « build » pour un job suivant
+      # (release.yml l'attache à la GitHub Release)
+      upload-artifact:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,3 +29,14 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Build
         run: npm run build
+      - name: Upload build artifact
+        if: inputs.upload-artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build
+          # Racine commune « apps/ » : l'artefact contient api/dist et web/dist
+          path: |
+            apps/api/dist/
+            apps/web/dist/
+          if-no-files-found: error
+          retention-days: 1

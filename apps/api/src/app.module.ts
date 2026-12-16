@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AppController } from './app.controller';
 import { ENVIRONMENT } from './config/environment';
+import { FilesModule } from './files/files.module';
 import { RateLimitModule } from './http/rate-limit.module';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -14,7 +15,10 @@ export class AppModule {
   public static forRoot(environment: Environment): DynamicModule {
     return {
       module: this,
-      imports: [RateLimitModule.forRoot(environment.rateLimit)],
+      imports: [
+        RateLimitModule.forRoot(environment.rateLimit),
+        FilesModule.forRoot(environment.filesDirectory),
+      ],
       controllers: [AppController],
       providers: [{ provide: ENVIRONMENT, useValue: environment }, PrismaService],
     };
