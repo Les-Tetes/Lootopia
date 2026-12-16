@@ -18,7 +18,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
-export function configureApp(app: INestApplication, environment: Environment): void {
+export function configureApp(app: INestApplication, environment: Pick<Environment, 'isApiDocumentationServed'>): void {
   // The health route stays outside the version prefix, at /health, for the supervision (cahier § 8.6, § 8.9).
   app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'health', method: RequestMethod.GET }] });
   app.useGlobalPipes(createValidationPipe());

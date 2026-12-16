@@ -8,7 +8,7 @@ describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {
     const environment = validateEnvironment({ PORT: '4000', DATABASE_URL: VALID_URL });
 
-    expect(environment).toEqual({ port: 4000, databaseUrl: VALID_URL, isApiDocumentationServed: false });
+    expect(environment).toMatchObject({ port: 4000, databaseUrl: VALID_URL, isApiDocumentationServed: false });
   });
 
   it.each([

@@ -67,7 +67,7 @@ async function startApp(isApiDocumentationServed: boolean): Promise<INestApplica
   const moduleReference = await Test.createTestingModule({ imports: [ItemsModule] }).compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
-  configureApp(app, { port: 0, databaseUrl: 'postgresql://user@127.0.0.1:1/unused', isApiDocumentationServed });
+  configureApp(app, { isApiDocumentationServed });
   await app.listen(0, '127.0.0.1');
   startedApps.push(app);
   return app;
