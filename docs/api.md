@@ -84,11 +84,12 @@ A pg-boss queue runs inside the API process (cahier § 8.1, § 8.9). Its jobs ar
 `apps/api/src/jobs/job-queue.service.ts`. The API refuses to start when the queue cannot start (database
 unreachable at startup). On shutdown, running jobs get 10 seconds to finish; an interrupted job is retried.
 
-- **Job on demand**: in the service of the feature, declare the queue and its worker in
-  `onApplicationBootstrap()` (the queue is started by then), then add jobs from anywhere:
+- **Job on demand**: in the service of the feature, declare the queue and its worker in `onModuleInit()` (the
+  queue starts on first use), then add jobs from anywhere. The options (retries, retention) are applied again at
+  each start, so a change takes effect at the next deployment:
 
   ```ts
-  public async onApplicationBootstrap(): Promise<void> {
+  public async onModuleInit(): Promise<void> {
     await this.jobQueue.addWorker<ExportRequest>('data-export', { retryLimit: 3 }, async (job) => {
       await this.buildArchive(job.data.userId);
     });
@@ -98,7 +99,8 @@ unreachable at startup). On shutdown, running jobs get 10 seconds to finish; an 
   ```
 
   The handler throws to have the job retried; after `retryLimit` retries the job stays `failed`. Put only
-  identifiers in the job data, not personal data: the jobs are kept 7 days in the database after completion.
+  identifiers in the job data, not personal data: by default pg-boss keeps a job 7 days in the database after it
+  is completed or failed (`deleteAfterSeconds`).
 - **Scheduled job (cron)**: same place, one call. The cron expression is read in Paris time, and each occurrence
   runs on one API instance only:
 
@@ -109,14 +111,17 @@ unreachable at startup). On shutdown, running jobs get 10 seconds to finish; an 
   ```
 
   A queue name is unique: letters, digits, `-`, `_` or `.`. Log through the Nest `Logger`, never with an e-mail
-  address or other personal data in clear (`maskEmail()`, `describeError()` in `apps/api/src/logging/`).
+  address or other personal data in clear (`maskEmail()` in `apps/api/src/mail/`, `describeError()` in
+  `apps/api/src/logging/`).
 
 ## E-mails
 
 `MailService.send(message)` (`apps/api/src/mail/`) puts the e-mail on the `mail` queue and returns at once. A worker
 sends it by SMTP with Nodemailer. A failed sending is retried 5 times, 1 minute apart then doubling (about half an
 hour of SMTP outage covered), then the job is left `failed`. Each SMTP call is bounded (connection and greeting
-10 s, inactivity 30 s). The logs show the address masked (`c***@example.org`) and the error by its class and code
+10 s, inactivity 30 s); a job still active after 10 minutes is retried. A mail job holds the whole e-mail: it is
+deleted 1 day after it is sent or abandoned. With `SMTP_USER` set and `SMTP_SECURE=false`, the API requires
+STARTTLS and never sends the credentials in clear. The logs show the address masked (`c***@example.org`) and the error by its class and code
 only.
 
 - **SMTP settings**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` / `SMTP_PASSWORD`, `MAIL_FROM`
