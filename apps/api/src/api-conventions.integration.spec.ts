@@ -1,9 +1,10 @@
 // Integration test of the HTTP conventions (cahier § 8.6) on a real server.
 // No database needed: the test controller never queries it.
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Body, Controller, Get, Logger, Module, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsString, ValidateNested } from 'class-validator';
 
 import { configureApp } from './configure-app';
 import { paginate, PaginationQuery } from './http/pagination';
@@ -11,9 +12,24 @@ import { paginate, PaginationQuery } from './http/pagination';
 import type { Paginated } from './http/pagination';
 import type { INestApplication } from '@nestjs/common';
 
+class ItemTag {
+  @IsString()
+  public label: string;
+}
+
 class CreateItemBody {
   @IsString()
   public name: string;
+}
+
+class CreateBundleBody {
+  @ValidateNested()
+  @Type(() => ItemTag)
+  public main: ItemTag;
+
+  @ValidateNested({ each: true })
+  @Type(() => ItemTag)
+  public tags: ItemTag[];
 }
 
 @Controller('items')
@@ -28,9 +44,19 @@ class ItemsController {
     return body;
   }
 
+  @Post('bundles')
+  public createBundle(@Body() body: CreateBundleBody): CreateBundleBody {
+    return body;
+  }
+
   @Get('broken')
   public broken(): never {
     throw new Error('secret internal detail');
+  }
+
+  @Get(':id')
+  public findOne(@Param('id', ParseUUIDPipe) id: string): string {
+    return id;
   }
 }
 
@@ -97,6 +123,54 @@ describe('API conventions: prefix, pagination and errors (integration)', () => {
     });
   });
 
+});
+
+describe('API conventions: input validation (integration)', () => {
+  it('refuses an unknown field in a nested object and in an array of objects', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/api/v1/items/bundles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ main: { label: 'a', role: 'admin' }, tags: [{ label: 'b', role: 'admin' }] }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      errors: [
+        { field: 'main.role', message: 'property role should not exist' },
+        { field: 'tags.0.role', message: 'property role should not exist' },
+      ],
+    });
+  });
+
+  it('answers 400 with a fixed detail, never the body, for invalid JSON', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/api/v1/items', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"password":"hunter2"',
+    });
+
+    expect(response.status).toBe(400);
+    const body = await response.text();
+    expect(body).toContain('The request body is not valid JSON.');
+    expect(body).not.toContain('hunter2');
+  });
+
+  it('answers 400 problem details for a malformed route parameter', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/api/v1/items/not-a-uuid');
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+  });
+
+});
+
+describe('API conventions: routes and unexpected errors (integration)', () => {
   it('answers 404 problem details for an unknown route and for a route outside the prefix', async () => {
     const app = await startApp(true);
 

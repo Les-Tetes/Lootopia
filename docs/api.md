@@ -34,13 +34,23 @@ Every error is answered as *Problem Details* (RFC 9457) with the type `applicati
 - Status codes: 400 invalid input, 401 no valid session, 403 insufficient role, 404 resource missing
   or not visible to the caller, 409 state conflict, 429 rate or attempt limit reached.
 - An unexpected error answers 500 with a generic `detail`: the message and the stack trace stay in
-  the server logs and are never sent to the client.
+  the server logs and are never sent to the client. A 5xx `HttpException` shows only a `detail` given on purpose
+  in its body, never its `message` (which may wrap an internal error). A Prisma error is logged by its class, its
+  code and its stack frames only: its message may repeat the query values.
+- Invalid JSON and a badly encoded path answer 400 with a fixed `detail`: the parser message, which quotes the
+  request, is not sent back.
 
 ## Validation
 
 Inputs (body, query, parameters) are declared in DTO classes with class-validator. The validation
 works by allow list: a field that the DTO does not declare is refused with a 400. The answer gives one message per
 field and lists at most 20 fields, so that a body full of unknown fields does not get a response as big as the request.
+The request body is limited to 100 kB (Express default).
+
+- A nested object or an array of objects is only checked with `@ValidateNested()` (`{ each: true }` for an array)
+  and `@Type(() => ChildDto)`. With `@IsObject()` or `@IsArray()` alone, its unknown fields are not refused.
+- A primitive route parameter (`@Param('id')`) is not validated by the global pipe: use `ParseUUIDPipe`,
+  `ParseIntPipe` or a DTO, so that a malformed value answers 400 and not a 500.
 
 ## Pagination
 
@@ -54,12 +64,15 @@ A `limit` above 100 (or a `page` beyond 1,000,000) answers 400. In a controller,
 and answer `findPage(query, fetchRows, countRows)` (`apps/api/src/http/pagination.ts`): it runs the page query
 (`fetchRows` gets `{ skip, take }` for Prisma) and the count at the same time, and builds the answer.
 Sort the page query on an indexed column. A deep page makes PostgreSQL skip every earlier row: keyset pagination is
-the later option if a list needs it.
+the later option if a list needs it. The two queries run outside a transaction, on two pool connections: under
+concurrent writes `total` may differ by a few rows from the page. A list that needs an exact total passes both
+queries to `prisma.$transaction([...])` instead.
 
 ## OpenAPI and Swagger
 
 The OpenAPI 3 description is generated from the controllers and the DTOs by `@nestjs/swagger`.
 
 - The Swagger interface is served on `/api/docs` only when `NODE_ENV` is `development` or `test` (case and spaces
-  ignored). With any other value, or when `NODE_ENV` is unset, it is not served (fail closed).
+  ignored). With any other value, or when `NODE_ENV` is unset, it is not served (fail closed). `.env.example` leaves
+  it commented out, so that a copy used to deploy does not turn it on.
 - `npm run build` writes the description to `apps/api/dist/openapi.json`.

@@ -32,6 +32,9 @@ interface ProblemOverrides {
 }
 
 const UNEXPECTED_ERROR_DETAIL = 'An unexpected error occurred.';
+// The messages of these parse errors quote the request (body or path): they never reach the client.
+const INVALID_JSON_DETAIL = 'The request body is not valid JSON.';
+const INVALID_PATH_DETAIL = 'The request path is not valid.';
 const STATUS_TITLES = new Map(Object.entries(STATUS_CODES));
 
 // 'Not Found' -> 'NOT_FOUND': a stable code when the exception does not give one.
@@ -47,22 +50,61 @@ function readText(value: unknown): string | undefined {
   return Array.isArray(value) ? value.join('; ') : undefined;
 }
 
-function readOverrides(response: string | object): ProblemOverrides {
+function isFieldError(value: unknown): value is FieldError {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { field, message } = value as Record<string, unknown>;
+  return typeof field === 'string' && typeof message === 'string';
+}
+
+// Only `{ field, message }` entries are kept, without any other key.
+function readFieldErrors(value: unknown): FieldError[] | undefined {
+  return Array.isArray(value) ? value.filter(isFieldError).map(({ field, message }) => ({ field, message })) : undefined;
+}
+
+// A 5xx shows only a `detail` given on purpose: its `message` may wrap an internal error
+// (for example `new InternalServerErrorException(error.message)`).
+function readOverrides(response: string | object, isServerError: boolean): ProblemOverrides {
   if (typeof response === 'string') {
-    return { detail: response };
+    return isServerError ? {} : { detail: response };
   }
   const { code, detail, errors, message } = response as Record<string, unknown>;
   return {
     code: typeof code === 'string' ? code : undefined,
-    detail: readText(detail) ?? readText(message),
-    errors: Array.isArray(errors) ? (errors as FieldError[]) : undefined,
+    detail: isServerError ? readText(detail) : (readText(detail) ?? readText(message)),
+    errors: readFieldErrors(errors),
   };
+}
+
+function readHttpOverrides(exception: HttpException, status: number): ProblemOverrides {
+  if (exception.cause instanceof SyntaxError) {
+    return { detail: INVALID_JSON_DETAIL };
+  }
+  if (exception.cause instanceof URIError) {
+    return { detail: INVALID_PATH_DETAIL };
+  }
+  return readOverrides(exception.getResponse(), status >= 500);
+}
+
+// Prisma messages may repeat the query with its values (e-mail, hash): only the error class,
+// its code and the stack frames are logged for them.
+function describeForLog(exception: unknown): string {
+  if (!(exception instanceof Error)) {
+    return String(exception);
+  }
+  if (!exception.name.startsWith('Prisma')) {
+    return exception.stack ?? exception.message;
+  }
+  const { code } = exception as { code?: unknown };
+  const frames = (exception.stack ?? '').split('\n').filter((line) => line.trimStart().startsWith('at '));
+  return [typeof code === 'string' ? `${exception.name} ${code}` : exception.name, ...frames].join('\n');
 }
 
 export function toProblemDetails(exception: unknown, instance: string): ProblemDetails {
   const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
   // Only an HttpException is meant for the client: any other error may leak internals.
-  const overrides = exception instanceof HttpException ? readOverrides(exception.getResponse()) : {};
+  const overrides = exception instanceof HttpException ? readHttpOverrides(exception, status) : {};
   const title = STATUS_TITLES.get(String(status)) ?? 'Error';
   return {
     type: 'about:blank',
@@ -88,7 +130,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const response: unknown = context.getResponse();
     if (!(exception instanceof HttpException)) {
       // The stack stays in the server logs; the client only gets the generic detail.
-      this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+      this.logger.error(describeForLog(exception));
     }
     // A response already started cannot carry a problem: end it, as Nest's own filter does.
     if (httpAdapter.isHeadersSent(response) === true) {
