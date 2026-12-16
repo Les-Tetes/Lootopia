@@ -14,6 +14,9 @@ export interface Environment {
   readonly mapTileOrigin: string;
   // Global rate limit per client IP address: beyond it, the API answers 429 (cahier § 8.3).
   readonly rateLimit: RateLimit;
+  // Number of reverse proxies in front of the API (Caddy, cahier § 8.9) whose X-Forwarded-For is trusted
+  // to find the client IP address; 0 when the API is reached directly.
+  readonly trustedProxyHops: number;
 }
 
 export interface RateLimit {
@@ -99,6 +102,16 @@ function validatePositiveInteger(
   return number;
 }
 
+// Optional, 0 when unset; a wrong value stops the API.
+function validateNonNegativeInteger(name: string, rawValue: string | undefined): number {
+  const value = rawValue?.trim() ?? '';
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 0) {
+    throw new Error(`Invalid configuration: ${name} must be 0 or a positive integer.`);
+  }
+  return number;
+}
+
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
@@ -117,5 +130,9 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
           DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
         ) * MS_PER_SECOND,
     },
+    trustedProxyHops: validateNonNegativeInteger(
+      'TRUSTED_PROXY_HOPS',
+      variables['TRUSTED_PROXY_HOPS'],
+    ),
   };
 }

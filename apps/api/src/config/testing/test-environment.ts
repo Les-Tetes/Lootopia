@@ -13,6 +13,7 @@ export function createTestEnvironment(overrides: Partial<Environment> = {}): Env
     pwaOrigin: TEST_PWA_ORIGIN,
     mapTileOrigin: TEST_MAP_TILE_ORIGIN,
     rateLimit: { limit: 1000, windowMs: 60_000 },
+    trustedProxyHops: 0,
     ...overrides,
   };
 }

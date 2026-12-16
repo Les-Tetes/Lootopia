@@ -21,6 +21,7 @@ describe('validateEnvironment', () => {
       pwaOrigin: 'https://lootopia.example',
       mapTileOrigin: 'https://tile.openstreetmap.org',
       rateLimit: { limit: 100, windowMs: 60_000 },
+      trustedProxyHops: 0,
     });
   });
 
@@ -170,6 +171,24 @@ describe('validateEnvironment: rate limit', () => {
   ])('throws when %s is %j, not a positive integer', (name, value) => {
     expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: value })).toThrow(
       `${name} must be a positive integer`,
+    );
+  });
+});
+
+describe('validateEnvironment: trusted proxies', () => {
+  it.each([
+    ['1', 1],
+    ['0', 0],
+    [' ', 0],
+  ])('reads TRUSTED_PROXY_HOPS=%j as %d', (value, expected) => {
+    expect(
+      validateEnvironment({ ...VALID_VARIABLES, TRUSTED_PROXY_HOPS: value }).trustedProxyHops,
+    ).toBe(expected);
+  });
+
+  it.each(['-1', '1.5', 'yes'])('throws when TRUSTED_PROXY_HOPS is %j', (value) => {
+    expect(() => validateEnvironment({ ...VALID_VARIABLES, TRUSTED_PROXY_HOPS: value })).toThrow(
+      'TRUSTED_PROXY_HOPS must be 0 or a positive integer',
     );
   });
 });

@@ -25,6 +25,8 @@ export function createSecurityHeaders(environment: Environment): Middleware {
         'connect-src': ["'self'", environment.mapTileOrigin],
         'font-src': ["'self'", 'data:'],
         'style-src': ["'self'", "'unsafe-inline'"],
+        // Swagger UI is served over http://localhost in development: its files must not be upgraded.
+        'upgrade-insecure-requests': environment.isApiDocumentationServed ? null : [],
       },
     },
   });

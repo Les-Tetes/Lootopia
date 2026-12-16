@@ -3,8 +3,6 @@ import { STATUS_CODES } from 'node:http';
 
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 
-import { redactSensitiveText } from '../logging/redact';
-
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 
@@ -138,9 +136,8 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const request: unknown = context.getRequest();
     const response: unknown = context.getResponse();
     if (!(exception instanceof HttpException)) {
-      // The stack stays in the server logs, without password, token or e-mail address in clear;
-      // the client only gets the generic detail.
-      this.logger.error(redactSensitiveText(describeForLog(exception)));
+      // The stack stays in the server logs; the client only gets the generic detail.
+      this.logger.error(describeForLog(exception));
     }
     // A response already started cannot carry a problem: end it, as Nest's own filter does.
     if (httpAdapter.isHeadersSent(response) === true) {

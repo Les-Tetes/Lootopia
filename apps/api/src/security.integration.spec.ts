@@ -23,6 +23,11 @@ class PingsController {
   public ping(): { pong: boolean } {
     return { pong: true };
   }
+
+  @Get('other')
+  public other(): { pong: boolean } {
+    return { pong: true };
+  }
 }
 
 const startedApps: INestApplication[] = [];
@@ -100,6 +105,16 @@ describe('Security headers (integration)', () => {
     );
   });
 
+  it('does not upgrade requests to https when Swagger UI is served over http (development)', async () => {
+    const app = await startApp({ isApiDocumentationServed: true });
+
+    const response = await request(app, '/api/v1/pings');
+
+    expect(response.headers.get('content-security-policy')).not.toContain(
+      'upgrade-insecure-requests',
+    );
+  });
+
   it('puts the configured map tile provider in the CSP', async () => {
     const app = await startApp({ mapTileOrigin: 'https://tiles.example' });
 
@@ -122,6 +137,16 @@ describe('CORS (integration)', () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get('access-control-allow-origin')).toBe(TEST_PWA_ORIGIN);
+  });
+
+  it('lets the PWA read the rate limit headers', async () => {
+    const app = await startApp();
+
+    const response = await request(app, '/api/v1/pings', { headers: { Origin: TEST_PWA_ORIGIN } });
+
+    expect(response.headers.get('access-control-expose-headers')).toBe(
+      'Retry-After,X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset',
+    );
   });
 
   it('refuses a foreign origin, on a preflight and on a simple request', async () => {
@@ -158,6 +183,45 @@ describe('Global rate limit (integration)', () => {
       instance: '/api/v1/pings',
       code: 'TOO_MANY_REQUESTS',
     });
+  });
+});
+
+describe('Global rate limit: one counter per client (integration)', () => {
+  it('counts the requests of a client across all routes', async () => {
+    const app = await startApp({ rateLimit: { limit: 1, windowMs: 60_000 } });
+
+    const first = await request(app, '/api/v1/pings');
+    const second = await request(app, '/api/v1/pings/other');
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+  });
+
+  it('ignores X-Forwarded-For when no proxy is trusted', async () => {
+    const app = await startApp({ rateLimit: { limit: 1, windowMs: 60_000 } });
+
+    await request(app, '/api/v1/pings', { headers: { 'X-Forwarded-For': '203.0.113.1' } });
+    const spoofed = await request(app, '/api/v1/pings', {
+      headers: { 'X-Forwarded-For': '203.0.113.2' },
+    });
+
+    expect(spoofed.status).toBe(429);
+  });
+
+  it('counts each client behind a trusted proxy separately', async () => {
+    const app = await startApp({ rateLimit: { limit: 1, windowMs: 60_000 }, trustedProxyHops: 1 });
+
+    const first = await request(app, '/api/v1/pings', {
+      headers: { 'X-Forwarded-For': '203.0.113.1' },
+    });
+    const other = await request(app, '/api/v1/pings', {
+      headers: { 'X-Forwarded-For': '203.0.113.2' },
+    });
+    const again = await request(app, '/api/v1/pings', {
+      headers: { 'X-Forwarded-For': '203.0.113.1' },
+    });
+
+    expect([first.status, other.status, again.status]).toEqual([200, 200, 429]);
   });
 });
 

@@ -17,6 +17,7 @@ const environment: Environment = {
   pwaOrigin: 'http://localhost',
   mapTileOrigin: 'http://localhost',
   rateLimit: { limit: 1, windowMs: 1000 },
+  trustedProxyHops: 0,
 };
 
 async function writeOpenApiDocument(): Promise<void> {
