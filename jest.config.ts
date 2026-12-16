@@ -98,7 +98,11 @@ const config: Config = {
   // A map from regular expressions to module names or to arrays of module names that allow to stub out resources with a single module
   // moduleNameMapper: {},
   // The generated Prisma Client imports its TypeScript files with a `.js` extension.
-  moduleNameMapper: { "^(\\.{1,2}/.*)\\.js$": "$1" },
+  // `@/` is the alias of the web app (apps/web/tsconfig.json, vite.config.ts).
+  moduleNameMapper: {
+    "^(\\.{1,2}/.*)\\.js$": "$1",
+    "^@/(.*)$": "<rootDir>/apps/web/src/$1",
+  },
 
   // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader
   // modulePathIgnorePatterns: [],
@@ -183,9 +187,11 @@ const config: Config = {
   // testRunner: "jest-circus/runner",
 
   // A map from regular expressions to paths to transformers
-  // The API needs its decorator settings. NestJS 12 ships ES modules only: tests run as ES modules
+  // Web files (React, JSX) are compiled with the web app tsconfig; listed first so they win over the API rule.
+  // NestJS 12 ships ES modules only: API tests run as ES modules
   // (`--experimental-vm-modules`, see the `test` script and apps/api/tsconfig.spec.json).
   transform: {
+    "apps[/\\\\]web[/\\\\].+\\.tsx?$": ["ts-jest", { tsconfig: "apps/web/tsconfig.spec.json", useESM: true }],
     "^.+\\.ts$": ["ts-jest", { tsconfig: "apps/api/tsconfig.spec.json", useESM: true }],
   },
   extensionsToTreatAsEsm: [".ts"],
