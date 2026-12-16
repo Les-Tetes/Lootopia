@@ -1,4 +1,4 @@
-// Integration test of GET /api/health against a real PostgreSQL server.
+// Integration test of GET /health against a real PostgreSQL server.
 // Needs DATABASE_URL: from the environment (CI) or from apps/api/.env (`docker compose up -d`).
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
@@ -37,7 +37,7 @@ async function readDatabaseUrl(): Promise<string> {
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
-  const environment = { port: 0, databaseUrl, isProduction: true };
+  const environment = { port: 0, databaseUrl, isApiDocumentationServed: false };
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
   }).compile();
@@ -49,10 +49,10 @@ async function startApp(databaseUrl: string): Promise<INestApplication> {
 }
 
 async function getHealth(app: INestApplication): Promise<Response> {
-  return await fetch(`${await app.getUrl()}/api/health`);
+  return await fetch(`${await app.getUrl()}/health`);
 }
 
-describe('GET /api/health (integration)', () => {
+describe('GET /health (integration)', () => {
   let app: INestApplication | undefined;
 
   afterEach(async () => {
@@ -69,6 +69,15 @@ describe('GET /api/health (integration)', () => {
     await expect(response.json()).resolves.toEqual({ status: 'ok', database: 'up' });
   });
 
+  it('is served at /health only, not under /api or /api/v1', async () => {
+    app = await startApp(UNREACHABLE_DATABASE_URL);
+    const baseUrl = await app.getUrl();
+
+    const prefixed = await Promise.all(['/api/health', '/api/v1/health'].map(async (path) => await fetch(`${baseUrl}${path}`)));
+
+    expect(prefixed.map((response) => response.status)).toEqual([404, 404]);
+  });
+
   it('returns a 503 problem when the database is unreachable', async () => {
     app = await startApp(UNREACHABLE_DATABASE_URL);
 
@@ -81,7 +90,7 @@ describe('GET /api/health (integration)', () => {
       title: 'Service Unavailable',
       status: 503,
       detail: 'The database is unreachable.',
-      instance: '/api/health',
+      instance: '/health',
       code: 'DATABASE_UNAVAILABLE',
     });
   });

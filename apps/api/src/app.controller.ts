@@ -7,8 +7,8 @@ export interface HealthStatus {
   database: 'up';
 }
 
-// Served at /api/health, outside the /api/v1 prefix (see configure-app.ts).
-@Controller('api')
+// Served at /health, outside the /api/v1 prefix (see configure-app.ts).
+@Controller()
 export class AppController {
   public constructor(private readonly prisma: PrismaService) {}
 

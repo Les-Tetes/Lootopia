@@ -6,12 +6,13 @@ export const ENVIRONMENT = Symbol('ENVIRONMENT');
 export interface Environment {
   readonly port: number;
   readonly databaseUrl: string;
-  // NODE_ENV=production: no Swagger interface (cahier § 8.6).
-  readonly isProduction: boolean;
+  // Swagger interface served only when NODE_ENV is development or test (fail closed, cahier § 8.6).
+  readonly isApiDocumentationServed: boolean;
 }
 
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
+const API_DOCS_ENVIRONMENTS = new Set(['development', 'test']);
 
 function resolvePort(rawPort: string | undefined): number {
   const port = Number(rawPort);
@@ -58,6 +59,6 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isProduction: variables['NODE_ENV']?.trim().toLowerCase() === 'production',
+    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(variables['NODE_ENV']?.trim().toLowerCase() ?? ''),
   };
 }

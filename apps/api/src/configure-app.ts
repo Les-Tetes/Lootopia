@@ -19,14 +19,15 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
 }
 
 export function configureApp(app: INestApplication, environment: Environment): void {
-  // The health route stays outside the version prefix, at /api/health, for the supervision.
-  app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'api/health', method: RequestMethod.GET }] });
+  // The health route stays outside the version prefix, at /health, for the supervision (cahier § 8.6, § 8.9).
+  app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'health', method: RequestMethod.GET }] });
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new ProblemDetailsFilter(app.get(HttpAdapterHost)));
-  if (environment.isProduction) {
+  // Fail closed: without NODE_ENV=development or test (unset included), /api/docs is not served.
+  if (!environment.isApiDocumentationServed) {
     return;
   }
   // Makes the cost (the document is built at startup) and the exposure of /api/docs visible.
-  Logger.warn(`Swagger UI served on /${DOCS_PATH}: set NODE_ENV=production to disable it.`, 'Bootstrap');
+  Logger.warn(`Swagger UI served on /${DOCS_PATH} (NODE_ENV=development or test).`, 'Bootstrap');
   SwaggerModule.setup(DOCS_PATH, app, buildOpenApiDocument(app));
 }

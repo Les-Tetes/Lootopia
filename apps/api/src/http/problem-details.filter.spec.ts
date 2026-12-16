@@ -102,12 +102,12 @@ describe('toProblemDetails (contract)', () => {
   it('ignores body keys outside the contract', () => {
     const exception = new ServiceUnavailableException({ code: 'DATABASE_UNAVAILABLE', internal: 'secret' });
 
-    expect(toProblemDetails(exception, '/api/health')).toEqual({
+    expect(toProblemDetails(exception, '/health')).toEqual({
       type: 'about:blank',
       title: 'Service Unavailable',
       status: 503,
       detail: 'An unexpected error occurred.',
-      instance: '/api/health',
+      instance: '/health',
       code: 'DATABASE_UNAVAILABLE',
     });
   });

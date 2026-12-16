@@ -6,7 +6,7 @@ How every route of the Lootopia API behaves (cahier des charges § 8.6). The cod
 ## Prefix
 
 Every route is served under `/api/v1`, for example `GET /api/v1/hunts`. The health route stays
-outside the version prefix for the supervision: `GET /api/health`.
+outside the version prefix for the supervision: `GET /health`.
 
 ## Errors
 
@@ -60,5 +60,6 @@ the later option if a list needs it.
 
 The OpenAPI 3 description is generated from the controllers and the DTOs by `@nestjs/swagger`.
 
-- The Swagger interface is served on `/api/docs` except in production (`NODE_ENV=production`, case and spaces ignored).
+- The Swagger interface is served on `/api/docs` only when `NODE_ENV` is `development` or `test` (case and spaces
+  ignored). With any other value, or when `NODE_ENV` is unset, it is not served (fail closed).
 - `npm run build` writes the description to `apps/api/dist/openapi.json`.

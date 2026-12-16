@@ -11,7 +11,7 @@ import { buildOpenApiDocument, configureApp } from './configure-app';
 const environment = {
   port: 0,
   databaseUrl: 'postgresql://openapi@localhost:5432/openapi',
-  isProduction: true,
+  isApiDocumentationServed: false,
 };
 
 async function writeOpenApiDocument(): Promise<void> {

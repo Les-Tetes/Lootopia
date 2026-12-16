@@ -37,11 +37,11 @@ class ItemsController {
 @Module({ controllers: [ItemsController] })
 class ItemsModule {}
 
-async function startApp(isProduction: boolean): Promise<INestApplication> {
+async function startApp(isApiDocumentationServed: boolean): Promise<INestApplication> {
   const moduleReference = await Test.createTestingModule({ imports: [ItemsModule] }).compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
-  configureApp(app, { port: 0, databaseUrl: 'postgresql://user@127.0.0.1:1/unused', isProduction });
+  configureApp(app, { port: 0, databaseUrl: 'postgresql://user@127.0.0.1:1/unused', isApiDocumentationServed });
   await app.listen(0, '127.0.0.1');
   startedApps.push(app);
   return app;
@@ -132,8 +132,8 @@ describe('API conventions: prefix, pagination and errors (integration)', () => {
 });
 
 describe('API conventions: Swagger (integration)', () => {
-  it('serves the Swagger interface on /api/docs outside production', async () => {
-    const app = await startApp(false);
+  it('serves the Swagger interface on /api/docs when NODE_ENV is development or test', async () => {
+    const app = await startApp(true);
 
     const response = await request(app, '/api/docs');
 
@@ -141,8 +141,8 @@ describe('API conventions: Swagger (integration)', () => {
     await expect(response.text()).resolves.toContain('swagger-ui');
   });
 
-  it('does not serve /api/docs when NODE_ENV is production', async () => {
-    const app = await startApp(true);
+  it('does not serve /api/docs otherwise (production or NODE_ENV unset)', async () => {
+    const app = await startApp(false);
 
     const response = await request(app, '/api/docs');
 
@@ -152,10 +152,10 @@ describe('API conventions: Swagger (integration)', () => {
   it('warns at startup that Swagger is served, and not in production', async () => {
     const warn = jest.spyOn(Logger, 'warn');
 
-    await startApp(true);
-    expect(warn).not.toHaveBeenCalled();
     await startApp(false);
+    expect(warn).not.toHaveBeenCalled();
+    await startApp(true);
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('NODE_ENV=production'), 'Bootstrap');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('/api/docs'), 'Bootstrap');
   });
 });
