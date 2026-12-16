@@ -39,7 +39,7 @@ CREATE TABLE "role" (
 -- CreateTable
 CREATE TABLE "utilisateur" (
     "id_utilisateur" UUID NOT NULL,
-    "email" TEXT,
+    "email" VARCHAR(254),
     "mdp_hash" TEXT,
     "pseudo" TEXT NOT NULL,
     "avatar_url" TEXT,
@@ -592,6 +592,30 @@ CREATE UNIQUE INDEX "utilisateur_email_lower_key" ON "utilisateur"(lower("email"
 -- A report targets a hunt or a user account: exactly one of the two.
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_une_seule_cible"
     CHECK (("id_chasse" IS NULL) <> ("id_utilisateur_signale" IS NULL));
+
+-- A user cannot report their own account.
+ALTER TABLE "signalement" ADD CONSTRAINT "signalement_pas_auto_signalement"
+    CHECK ("id_utilisateur_signale" IS DISTINCT FROM "id_auteur");
+
+-- Numeric domains of the specification (§ 7.2): counters and durations are not negative,
+-- limits are positive, coordinates are valid WGS 84 values.
+ALTER TABLE "utilisateur" ADD CONSTRAINT "utilisateur_solde_couronnes_positif" CHECK ("solde_couronnes" >= 0);
+ALTER TABLE "chasse"
+    ADD CONSTRAINT "chasse_valeurs_positives" CHECK (
+        "penalite_indice_s" >= 0 AND "recompense_couronnes" >= 0 AND "duree_estimee" > 0
+        AND "nb_places_max" > 0 AND "nb_gagnants_max" > 0),
+    ADD CONSTRAINT "chasse_zone_depart_coordonnees" CHECK (
+        "zone_depart_latitude" BETWEEN -90 AND 90 AND "zone_depart_longitude" BETWEEN -180 AND 180);
+ALTER TABLE "etape"
+    ADD CONSTRAINT "etape_valeurs_positives" CHECK (
+        "rayon_validation_m" > 0 AND "essais_max" > 0 AND "delai_blocage_min" >= 0),
+    ADD CONSTRAINT "etape_coordonnees" CHECK (
+        "latitude" BETWEEN -90 AND 90 AND "longitude" BETWEEN -180 AND 180);
+ALTER TABLE "valider" ADD CONSTRAINT "valider_coordonnees" CHECK (
+    "latitude" BETWEEN -90 AND 90 AND "longitude" BETWEEN -180 AND 180);
+ALTER TABLE "participation" ADD CONSTRAINT "participation_valeurs_positives" CHECK (
+    "score" >= 0 AND "temps_total_s" >= 0 AND "temps_neutralise_s" >= 0 AND "rang_arrivee" >= 1);
+ALTER TABLE "reveler" ADD CONSTRAINT "reveler_penalite_positive" CHECK ("penalite_s" >= 0);
 
 -- One OPEN report per (author, hunt) and per (author, reported user).
 CREATE UNIQUE INDEX "signalement_ouvert_auteur_chasse_key" ON "signalement"("id_auteur", "id_chasse")

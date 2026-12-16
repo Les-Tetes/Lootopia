@@ -10,6 +10,7 @@ import {
 } from './testing/data-model-fixtures';
 
 import type { Prisma } from '../generated/prisma/client';
+import type { Transaction } from './testing/data-model-fixtures';
 
 const database = useTestDatabase();
 
@@ -18,6 +19,14 @@ function report(
   target: Pick<Prisma.ReportUncheckedCreateInput, 'huntId' | 'reportedUserId' | 'status'>,
 ): Prisma.ReportUncheckedCreateInput {
   return { reason: 'Other', authorId, ...target };
+}
+
+// An open report of a user about another user.
+async function openReportOnUser(tx: Transaction): Promise<{ authorId: string; reportedUserId: string }> {
+  const authorId = await createUser(tx);
+  const reportedUserId = await createUser(tx);
+  await tx.report.create({ data: report(authorId, { reportedUserId }) });
+  return { authorId, reportedUserId };
 }
 
 describe('report target (RG-24)', () => {
@@ -63,9 +72,7 @@ describe('one open report per author and target (RG-24)', () => {
 
   it('rejects a second open report of the same author on the same user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const authorId = await createUser(tx);
-      const reportedUserId = await createUser(tx);
-      await tx.report.create({ data: report(authorId, { reportedUserId }) });
+      const { authorId, reportedUserId } = await openReportOnUser(tx);
 
       await expect(tx.report.create({ data: report(authorId, { reportedUserId }) })).rejects.toMatchObject(
         UNIQUE_VIOLATION,
@@ -88,13 +95,23 @@ describe('one open report per author and target (RG-24)', () => {
 describe('deletion of the target of a report (RG-24)', () => {
   it('deletes the reports about a user with the account', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const authorId = await createUser(tx);
-      const reportedUserId = await createUser(tx);
-      await tx.report.create({ data: report(authorId, { reportedUserId }) });
+      const { reportedUserId } = await openReportOnUser(tx);
 
       await tx.user.delete({ where: { id: reportedUserId } });
 
       await expect(tx.report.count({ where: { reportedUserId } })).resolves.toBe(0);
+    });
+  });
+});
+
+describe('report author (RG-24)', () => {
+  it('rejects a user reporting their own account', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const authorId = await createUser(tx);
+
+      await expect(tx.report.create({ data: report(authorId, { reportedUserId: authorId }) })).rejects.toThrow(
+        /signalement_pas_auto_signalement/u,
+      );
     });
   });
 });

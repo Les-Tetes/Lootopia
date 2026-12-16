@@ -6,6 +6,7 @@
 //
 // Prisma cannot express these constraints: they are written in the migration SQL.
 // - a unique index on lower(email): e-mail addresses are unique whatever their case;
+// - CHECK constraints on numeric domains (not negative, positive limits, valid coordinates) and "signalement_pas_auto_signalement";
 // - "signalement_une_seule_cible": a report targets a hunt or a user, never both nor none (RG-24);
 // - two partial unique indexes: one OPEN report per (author, hunt) and per (author, reported user) (RG-24).
 
@@ -105,7 +106,8 @@ model User {
   id               String        @id @default(uuid()) @map("id_utilisateur") @db.Uuid
   // email and passwordHash are emptied when the account is anonymized (RG-03).
   // Unique whatever the case: unique index on lower(email) in the migration SQL.
-  email            String?
+  // Look up with lower(email) = lower($1) (raw query): "mode: insensitive" (ILIKE) cannot use that index.
+  email            String?       @db.VarChar(254)
   passwordHash     String?       @map("mdp_hash")
   nickname         String        @map("pseudo")
   avatarUrl        String?       @map("avatar_url")
