@@ -145,4 +145,7 @@ export default defineConfig(
   },
   // Last: turns off the ESLint rules that clash with Prettier (formatting belongs to Prettier).
   eslintConfigPrettier,
+  // eslint-config-prettier also turns off `curly`; its "all" option is compatible with Prettier,
+  // so the team rule is restored after it.
+  { rules: { curly: ['error', 'all'] } },
 );
