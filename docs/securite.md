@@ -41,7 +41,11 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
 `X-RateLimit-Reset`, lisibles par la PWA en CORS.
 
 - Les compteurs sont en mémoire : ils valent pour une seule instance de l'API (le cas du prototype, § 8.9) et repartent
-  de zéro à chaque redémarrage.
+  de zéro à chaque redémarrage. Ils ne sont ni écrits sur disque ni journalisés.
+- La clé d'un compteur est l'empreinte SHA-256 de l'adresse IP : l'adresse n'est pas gardée en clair. C'est une
+  pseudonymisation, pas une anonymisation (l'espace des adresses IPv4 se parcourt). Un compteur est supprimé au premier
+  balayage (toutes les 60 s) après la fin de sa fenêtre : une adresse reste au plus une fenêtre plus 60 s.
+- Une réponse `429` ne contient aucune donnée personnelle : texte fixe, chemin sans la chaîne de requête.
 - Une route inconnue (404) n'atteint aucun contrôleur, donc aucun garde : elle n'est pas comptée.
 - Derrière Caddy, l'adresse vue par l'API est celle du proxy : `TRUSTED_PROXY_HOPS=1` fait lire l'adresse du client dans
   `X-Forwarded-For` (réglage `trust proxy` d'Express). À 0 (défaut, API jointe directement), cet en-tête est ignoré, car un
@@ -59,13 +63,24 @@ facultatives, mais une valeur invalide arrête aussi l'API. Les variables sont d
 
 ## Journaux
 
-Le logger de l'application (`RedactingLogger`, posé par `main.ts`) passe chaque message et chaque pile par
-`redactSensitiveText`, ceux de Nest compris (erreur au démarrage des modules) : la valeur des clés `password`, `token`,
-`secret`, `authorization`, `cookie` (et de leurs variantes comme `accessToken`), les jetons `Bearer`, le mot de passe
-d'une URL (`postgresql://user:…@host`) et les adresses e-mail sont masqués. Le masquage repose sur des motifs : il
-masque parfois un peu trop, et une donnée écrite sous une forme imprévue pourrait passer. Une erreur
-Prisma n'est journalisée que par sa classe, son code et sa pile (P001-003). Les journaux structurés en JSON (Pino) et
-l'identifiant de corrélation relèvent de P001-071 (#86) : ils reprendront ce masquage.
+Le logger de l'application (`RedactingLogger`, posé par `main.ts`) passe chaque message, chaque paramètre structuré
+(`logger.log('…', { email })`) et chaque pile par `redactSensitiveText`, ceux de Nest compris (erreur au démarrage des
+modules) : la valeur des clés contenant `password`, `token`, `secret`, `authorization` ou `cookie` (variantes comme
+`accessToken`, `passwordHash` ou `refresh_token_hash` comprises), l'en-tête `Authorization` quel que soit son schéma, les
+jetons `Bearer`, le mot de passe d'une URL (`postgresql://user:…@host`, utilisateur vide compris), les coordonnées GPS
+(clés `lat`, `lng`, `lon`, `latitude`, `longitude`, `coordinates`) et les adresses e-mail sont masqués.
+
+Limites, à connaître :
+
+- Le masquage repose sur des motifs : il masque parfois un peu trop, et une donnée écrite sous une forme imprévue (clé
+  inconnue, objet journalisé sur plusieurs lignes) pourrait passer. Le mieux reste de ne pas journaliser de donnée
+  personnelle.
+- Les adresses IP ne sont pas masquées par motif : l'API ne journalise aujourd'hui aucune adresse IP cliente (pas de
+  journal d'accès). Un futur journal d'accès devra décider s'il les garde, sous quelle forme et combien de temps (P001-071, #86).
+- Le mode JSON du logger de Nest n'est pas utilisé ; les journaux JSON (Pino) et l'identifiant de corrélation relèvent
+  de P001-071 (#86) : ils reprendront ce masquage.
+
+Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P001-003).
 
 ## Revue OWASP Top 10:2025
 

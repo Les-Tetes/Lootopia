@@ -1,5 +1,5 @@
-// Logger of the application: Nest's console logger, with every message and stack trace passed through
-// redactSensitiveText, Nest's own messages included (for example an error while the modules start).
+// Logger of the application: Nest's console logger, with every message, structured parameter and stack trace passed
+// through redactSensitiveText, Nest's own messages included (for example an error while the modules start).
 import { inspect } from 'node:util';
 
 import { ConsoleLogger } from '@nestjs/common';
@@ -13,6 +13,11 @@ export class RedactingLogger extends ConsoleLogger {
     const resolved = this.resolveMessage(message);
     const text = typeof resolved === 'string' ? resolved : inspect(resolved, this.inspectOptions);
     return this.colorize(redactSensitiveText(text), logLevel);
+  }
+
+  // Objects passed after the message, as in `logger.log('Login blocked', { email })`.
+  protected override stringifyParams(parameters: Record<string, unknown>): string {
+    return redactSensitiveText(super.stringifyParams(parameters));
   }
 
   // Nest calls it with no stack when an error is logged without one.

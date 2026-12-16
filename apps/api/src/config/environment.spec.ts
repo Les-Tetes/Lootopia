@@ -186,7 +186,7 @@ describe('validateEnvironment: rate limit', () => {
     expect(environment.rateLimit).toEqual({ limit: 1, windowMs: 1000 });
   });
 
-  it('uses 100 requests per 60 seconds when both are unset or blank', () => {
+  it('uses 60 requests per 60 seconds when both are unset or blank', () => {
     const environment = validateEnvironment({ ...VALID_VARIABLES, RATE_LIMIT: ' ' });
 
     expect(environment.rateLimit).toEqual({ limit: 60, windowMs: 60_000 });

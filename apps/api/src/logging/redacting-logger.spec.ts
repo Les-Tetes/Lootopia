@@ -42,4 +42,15 @@ describe('RedactingLogger', () => {
     expect(output()).toContain('postgresql://user:[REDACTED]@db:5432/lootopia');
     expect(output()).not.toContain('s3cret');
   });
+
+  it('masks the structured parameters logged after the message', () => {
+    const output = captureStream(process.stdout);
+    const logger = new RedactingLogger({ colors: false });
+
+    logger.log('login blocked', { email: 'jane@example.com', password: 'hunter2' });
+
+    expect(output()).toContain('[EMAIL]');
+    expect(output()).toContain('password: [REDACTED]');
+    expect(output()).not.toMatch(/hunter2|jane@example\.com/u);
+  });
 });
