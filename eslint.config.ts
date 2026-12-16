@@ -3,6 +3,7 @@ import js from '@eslint/js';
 import comments from '@eslint-community/eslint-plugin-eslint-comments/configs';
 import eslintReact from '@eslint-react/eslint-plugin';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript';
 import importX from 'eslint-plugin-import-x';
 import jsxA11y from 'eslint-plugin-jsx-a11y-x';
@@ -142,4 +143,6 @@ export default defineConfig(
       'import-x/no-named-as-default-member': 'off',
     },
   },
+  // Last: turns off the ESLint rules that clash with Prettier (formatting belongs to Prettier).
+  eslintConfigPrettier,
 );
