@@ -104,10 +104,12 @@ model Role {
 
 model User {
   id               String        @id @default(uuid()) @map("id_utilisateur") @db.Uuid
-  // email, passwordHash and nickname are emptied when the account is anonymized (RG-03, § 8.7);
-  // a CHECK in the migration SQL keeps them filled for any other account status.
+  // email, passwordHash, nickname and avatarUrl are emptied when the account is anonymized (RG-03, § 8.7):
+  // a CHECK in the migration SQL requires them empty for an anonymized account, and e-mail, password and
+  // nickname filled for any other status (an OAuth2 sign-in without password, after the MVP, will relax it).
   // email and nickname are unique whatever the case: unique indexes on lower(email) and lower(pseudo)
-  // in the migration SQL (CU6.1 "pseudo déjà utilisé", CU7.5 lists filled by nickname).
+  // in the migration SQL (CU6.1 "pseudo déjà utilisé", CU7.7 lists filled by nickname). A generated
+  // nickname (CU8.9 reset) can collide with a chosen one: its generator retries on a unique violation.
   // Look up with lower(email) = lower($1) (raw query): "mode: insensitive" (ILIKE) cannot use that index.
   email            String?       @db.VarChar(254)
   passwordHash     String?       @map("mdp_hash")
@@ -116,10 +118,12 @@ model User {
   crownBalance     Int           @default(0) @map("solde_couronnes")
   accountStatus    AccountStatus @default(ACTIVE) @map("statut_compte")
   suspensionEndsAt DateTime?     @map("fin_suspension") @db.Timestamptz(3)
-  // Free text that may name people: whether it is emptied at anonymization is a team decision.
+  // Sanction fields are kept at anonymization (team decision); free text: no more personal data than needed.
   sanctionReason   String?       @map("motif_sanction")
   termsAcceptedAt  DateTime      @map("cgu_acceptees_le") @db.Timestamptz(3)
-  // Set at signup, then at each login: the RG-20 inactivity job also finds accounts that never logged in.
+  // Last activity of the account (RG-20): set at signup, then at each login and each session refresh
+  // (RG-17 refresh tokens keep a player connected without logging in again), so that an active player
+  // is never anonymized as inactive. The RG-20 job also finds accounts that never logged in.
   lastLoginAt      DateTime      @default(now()) @map("derniere_connexion_le") @db.Timestamptz(3)
   createdAt        DateTime      @default(now()) @map("date_creation") @db.Timestamptz(3)
 
@@ -190,15 +194,16 @@ model OrganizerRequest {
   @@map("demande_orga")
 }
 
-// Read by its author only (RG-11), deleted when the player deletes their account.
-// What happens to the notes of an organizer who deletes their own account is a team decision.
+// Read by its author only (RG-11). Deleted when the player or the organizer deletes their account
+// (team decision): an account is anonymized, not deleted, so the anonymization deletes them explicitly;
+// the author foreign key also cascades if a user row is ever deleted.
 model OrganizerNote {
   id        String   @id @default(uuid()) @map("id_note") @db.Uuid
   content   String   @map("contenu")
   createdAt DateTime @default(now()) @map("date_creation") @db.Timestamptz(3)
   authorId  String   @map("id_auteur") @db.Uuid
   playerId  String   @map("id_joueur") @db.Uuid
-  author    User     @relation("OrganizerNoteAuthor", fields: [authorId], references: [id])
+  author    User     @relation("OrganizerNoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   player    User     @relation("OrganizerNotePlayer", fields: [playerId], references: [id])
 
   @@index([authorId])
@@ -458,6 +463,7 @@ model Participation {
   arrivalRank            Int?                @map("rang_arrivee")
   rewardGranted          Boolean             @default(false) @map("recompense_attribuee")
   // A granted consent is dated (RG-05): CHECK in the migration SQL.
+  // A withdrawal keeps only false and the grant date: recording its date (CU6.2 export) is a team decision.
   gpsConsent             Boolean             @default(false) @map("consentement_gps")
   gpsConsentAt           DateTime?           @map("consentement_gps_le") @db.Timestamptz(3)
   userId                 String              @map("id_utilisateur") @db.Uuid
