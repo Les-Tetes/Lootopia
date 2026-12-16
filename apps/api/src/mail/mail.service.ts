@@ -11,7 +11,7 @@ import { maskEmail } from './mask-email';
 
 import type { Environment, MailSettings } from '../config/environment';
 import type { MailMessage } from './mail-message';
-import type { OnApplicationBootstrap } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import type { Transporter } from 'nodemailer';
 import type { Job, QueueOptions } from 'pg-boss';
 
@@ -32,8 +32,11 @@ export const DEFAULT_MAIL_RETRY_POLICY: MailRetryPolicy = {
 const SMTP_CONNECTION_TIMEOUT_MS = 10_000;
 const SMTP_GREETING_TIMEOUT_MS = 10_000;
 const SMTP_SOCKET_TIMEOUT_MS = 30_000;
-// A job still active after this delay (process stopped in the middle) is retried.
-const MAIL_JOB_EXPIRE_SECONDS = 120;
+// A job still active after this delay (process stopped in the middle) is retried. Far above the time of one SMTP
+// call (a slow server resets the inactivity timeout at each answer), so that a slow sending is not sent twice.
+const MAIL_JOB_EXPIRE_SECONDS = 600;
+// The job holds the whole e-mail (address, links): deleted 1 day after it is sent or abandoned (RGPD, risk R12).
+const MAIL_JOB_DELETE_AFTER_SECONDS = 86_400;
 
 export function createSmtpTransport(settings: MailSettings): Transporter {
   return createTransport({
@@ -44,14 +47,17 @@ export function createSmtpTransport(settings: MailSettings): Transporter {
     connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
     greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
     socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
+    // With credentials on a non-TLS port, refuse to send them if the server does not offer STARTTLS.
+    requireTLS: settings.auth !== undefined && !settings.secure,
   });
 }
 
 @Injectable()
-export class MailService implements OnApplicationBootstrap {
+export class MailService implements OnModuleInit {
   private readonly logger = new Logger(MailService.name);
   private readonly transport: Transporter;
   private readonly from: string;
+  private worker: Promise<void> | undefined;
 
   public constructor(
     @Inject(ENVIRONMENT) environment: Environment,
@@ -75,18 +81,26 @@ export class MailService implements OnApplicationBootstrap {
     this.logger.log(`E-mail sent to ${recipient}`);
   }
 
-  public async onApplicationBootstrap(): Promise<void> {
-    await this.jobQueue.addWorker<MailMessage>(
+  // Creates the mail queue and its worker once, by whichever comes first of onModuleInit and send: another
+  // provider may send an e-mail from its own init hook, before onModuleInit runs here.
+  private async startWorker(): Promise<void> {
+    this.worker ??= this.jobQueue.addWorker<MailMessage>(
       MAIL_QUEUE,
-      { ...this.retryPolicy, expireInSeconds: MAIL_JOB_EXPIRE_SECONDS },
+      { ...this.retryPolicy, expireInSeconds: MAIL_JOB_EXPIRE_SECONDS, deleteAfterSeconds: MAIL_JOB_DELETE_AFTER_SECONDS },
       async (job) => {
         await this.deliver(job);
       },
     );
+    await this.worker;
+  }
+
+  public async onModuleInit(): Promise<void> {
+    await this.startWorker();
   }
 
   // Puts the e-mail on the queue and returns at once; the sending happens in the background. Returns the job id.
   public async send(message: MailMessage): Promise<string> {
+    await this.startWorker();
     return await this.jobQueue.send(MAIL_QUEUE, message);
   }
 }

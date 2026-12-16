@@ -177,6 +177,7 @@ describe('e-mails and job queue (integration)', () => {
     });
 
     expect(job.retryCount).toBe(2);
+    expect(job.deleteAfterSeconds).toBe(86_400);
     expect(logger.lines.filter((line) => line.includes('not sent'))).toHaveLength(3);
     expect(logger.lines.join('\n')).not.toContain(to);
   }, 40_000);

@@ -4,7 +4,7 @@ import Mail from 'nodemailer/lib/mailer';
 
 import { validateEnvironment } from '../config/environment';
 
-import { DEFAULT_MAIL_RETRY_POLICY, MAIL_QUEUE, MailService } from './mail.service';
+import { createSmtpTransport, DEFAULT_MAIL_RETRY_POLICY, MAIL_QUEUE, MailService } from './mail.service';
 
 import type { JobHandler, JobQueueService } from '../jobs/job-queue.service';
 import type { MailMessage } from './mail-message';
@@ -32,7 +32,7 @@ function createService(jobQueue = createJobQueue()): MailService {
 // Starts the service and returns the handler it registered on the mail queue.
 async function startWorker(): Promise<JobHandler<MailMessage>> {
   const jobQueue = createJobQueue();
-  await createService(jobQueue).onApplicationBootstrap();
+  await createService(jobQueue).onModuleInit();
   return jobQueue.addWorker.mock.calls[0]?.[2] as JobHandler<MailMessage>;
 }
 
@@ -48,13 +48,31 @@ describe('MailService', () => {
   it('creates the mail queue with bounded retries and a job expiry, and starts its worker', async () => {
     const jobQueue = createJobQueue();
 
-    await createService(jobQueue).onApplicationBootstrap();
+    await createService(jobQueue).onModuleInit();
 
     expect(jobQueue.addWorker).toHaveBeenCalledWith(
       'mail',
-      { retryLimit: 5, retryDelay: 60, retryBackoff: true, retryDelayMax: 3600, expireInSeconds: 120 },
+      {
+        retryLimit: 5,
+        retryDelay: 60,
+        retryBackoff: true,
+        retryDelayMax: 3600,
+        expireInSeconds: 600,
+        deleteAfterSeconds: 86_400,
+      },
       expect.any(Function),
     );
+  });
+
+  it('creates the mail queue before the first e-mail sent ahead of onModuleInit, and only once', async () => {
+    const jobQueue = createJobQueue();
+    const service = createService(jobQueue);
+
+    await service.send(MESSAGE);
+    await service.onModuleInit();
+
+    expect(jobQueue.addWorker).toHaveBeenCalledTimes(1);
+    expect(jobQueue.addWorker.mock.invocationCallOrder[0]).toBeLessThan(jobQueue.send.mock.invocationCallOrder[0] ?? 0);
   });
 
   it('puts the e-mail on the mail queue and returns the job id', async () => {
@@ -92,5 +110,23 @@ describe('MailService', () => {
 
     await expect(deliver(mailJob(2))).rejects.toBe(failure);
     expect(warn).toHaveBeenCalledWith('E-mail to c***@example.org not sent, attempt 3 (Error EENVELOPE)');
+  });
+});
+
+describe('createSmtpTransport', () => {
+  const settings = { host: 'smtp.example.org', port: 587, secure: false, from: 'Lootopia <no-reply@example.org>' };
+
+  it('requires STARTTLS when credentials are sent on a non-TLS port', () => {
+    const transport = createSmtpTransport({ ...settings, auth: { user: 'api', password: 's3cret' } });
+
+    expect(transport.options).toMatchObject({ requireTLS: true, auth: { user: 'api', pass: 's3cret' } });
+  });
+
+  it('does not require STARTTLS without credentials (local Mailpit)', () => {
+    expect(createSmtpTransport(settings).options).toMatchObject({ requireTLS: false });
+  });
+
+  it('bounds each step of the SMTP call', () => {
+    expect(createSmtpTransport(settings).options).toMatchObject({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000 });
   });
 });
