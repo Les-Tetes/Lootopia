@@ -5,7 +5,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { IMAGE_CONTENT_TYPES, invalidImage, processImage } from './image';
 
@@ -34,17 +34,19 @@ function isMissingFile(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ELOOP';
 }
 
-// A cleanup step after a failed write: its own failure is ignored, the error to report is the one of the write.
-async function cleanUp(step: () => Promise<unknown>): Promise<void> {
+// A cleanup step after a failed write: the error to report to the client stays the one of the write.
+async function cleanUp(step: () => Promise<unknown>, onError?: (error: unknown) => void): Promise<void> {
   try {
     await step();
-  } catch {
-    // Ignored on purpose (see above).
+  } catch (error: unknown) {
+    onError?.(error);
   }
 }
 
 @Injectable()
 export class FileStorageService {
+  private readonly logger = new Logger(FileStorageService.name);
+
   public constructor(@Inject(FILES_DIRECTORY) private readonly directory: string) {}
 
   // The extension keeps the type of the file, so that it is served with the right content type.
@@ -66,7 +68,8 @@ export class FileStorageService {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + random UUID generated here, no user input
     const handle = await open(file, 'wx', FILE_MODE);
     try {
-      // sync(): the file is on the disk before its id is returned, even if the server stops right after.
+      // sync(): the content of the file is on the disk before its id is returned, even if the server stops right
+      // after. The directory entry is not flushed: a power cut right after may still lose the file.
       await handle.writeFile(image.content);
       await handle.sync();
       await handle.close();
@@ -75,9 +78,16 @@ export class FileStorageService {
       await cleanUp(async () => {
         await handle.close();
       });
-      await cleanUp(async () => {
-        await rm(file, { force: true });
-      });
+      // A file that cannot be removed (held by another process...) is logged by its id, to be removed by hand.
+      await cleanUp(
+        async () => {
+          await rm(file, { force: true });
+        },
+        (cleanupError: unknown) => {
+          const code = (cleanupError as NodeJS.ErrnoException).code ?? 'unknown error';
+          this.logger.warn(`Partial file ${id}.${image.type} could not be removed (${code}).`);
+        },
+      );
       throw error;
     }
     return id;

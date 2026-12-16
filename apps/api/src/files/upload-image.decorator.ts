@@ -1,11 +1,17 @@
 // Decorator of a route that receives one image in multipart/form-data (field `file` by default),
 // for example `PUT /me/avatar`. The route then gives `@UploadedFile()` to FileStorageService.storeImage.
-import { applyDecorators, Injectable, PayloadTooLargeException, UseInterceptors } from '@nestjs/common';
+import {
+  applyDecorators,
+  Injectable,
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+  UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBadRequestResponse, ApiBody, ApiConsumes } from '@nestjs/swagger';
+import { ApiBadRequestResponse, ApiBody, ApiConsumes, ApiServiceUnavailableResponse } from '@nestjs/swagger';
 import { catchError, throwError } from 'rxjs';
 
-import { invalidImage, MAX_IMAGE_BYTES } from './image';
+import { DECODE_TIMEOUT_SECONDS, invalidImage, MAX_IMAGE_BYTES, UPLOADS_BUSY_CODE } from './image';
 
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import type { Observable } from 'rxjs';
@@ -24,13 +30,33 @@ export function isFileTooLarge(error: unknown): boolean {
   return typeof cause === 'object' && cause !== null && (cause as { code?: unknown }).code === 'LIMIT_FILE_SIZE';
 }
 
+// True for the 503 sent when too many images already wait for their decode.
+export function isUploadsBusy(error: unknown): boolean {
+  if (!(error instanceof ServiceUnavailableException)) {
+    return false;
+  }
+  const response = error.getResponse();
+  return typeof response === 'object' && (response as { code?: unknown }).code === UPLOADS_BUSY_CODE;
+}
+
+// The part of the HTTP response used here (an Express response).
+interface HeaderWriter {
+  setHeader: (name: string, value: string) => void;
+}
+
 // Multer stops reading past 5 MB and answers 413: the contract asks for a 400 that recalls
-// the accepted formats and size (cahier § 8.6).
+// the accepted formats and size (cahier § 8.6). The 503 UPLOADS_BUSY gets a Retry-After header,
+// so that clients wait (one decode timeout) instead of sending the file again at once.
 @Injectable()
-export class ImageTooLargeInterceptor implements NestInterceptor {
-  public intercept(_context: ExecutionContext, next: CallHandler): Observable<unknown> {
+export class UploadErrorsInterceptor implements NestInterceptor {
+  public intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     return next.handle().pipe(
-      catchError((error: unknown) => throwError(() => (isFileTooLarge(error) ? invalidImage() : error))),
+      catchError((error: unknown) => {
+        if (isUploadsBusy(error)) {
+          context.switchToHttp().getResponse<HeaderWriter>().setHeader('Retry-After', String(DECODE_TIMEOUT_SECONDS));
+        }
+        return throwError(() => (isFileTooLarge(error) ? invalidImage() : error));
+      }),
     );
   }
 }
@@ -38,7 +64,7 @@ export class ImageTooLargeInterceptor implements NestInterceptor {
 export function UploadImage(fieldName = 'file'): MethodDecorator & ClassDecorator {
   return applyDecorators(
     // Listed first, so that it wraps the multer interceptor and sees its error.
-    UseInterceptors(ImageTooLargeInterceptor, FileInterceptor(fieldName, { limits: UPLOAD_LIMITS })),
+    UseInterceptors(UploadErrorsInterceptor, FileInterceptor(fieldName, { limits: UPLOAD_LIMITS })),
     ApiConsumes('multipart/form-data'),
     ApiBody({
       schema: {
@@ -48,5 +74,6 @@ export function UploadImage(fieldName = 'file'): MethodDecorator & ClassDecorato
       },
     }),
     ApiBadRequestResponse({ description: 'Not a JPEG, PNG or WebP image, or larger than 5 MB.' }),
+    ApiServiceUnavailableResponse({ description: 'Too many images are being processed (UPLOADS_BUSY), with Retry-After.' }),
   );
 }

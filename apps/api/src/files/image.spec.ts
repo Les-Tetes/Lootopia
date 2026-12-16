@@ -85,6 +85,17 @@ describe('processImage: type check', () => {
     await expectInvalidImage(processImage({ buffer: cutOff, mimetype: 'image/jpeg' }));
   });
 
+  it('accepts a JPEG with extra bytes between its header markers, as some cameras write', async () => {
+    const jpeg = await createVariedJpeg();
+    // Before the Huffman tables (DHT marker): libjpeg warns about the extraneous bytes and goes on.
+    const tablesStart = jpeg.indexOf(Buffer.from([0xFF, 0xC4]));
+    const padded = Buffer.concat([jpeg.subarray(0, tablesStart), Buffer.from([0xAB, 0xAB, 0xAB, 0xAB]), jpeg.subarray(tablesStart)]);
+
+    const image = await processImage({ buffer: padded, mimetype: 'image/jpeg' });
+
+    expect(image.type).toBe('jpeg');
+  });
+
   it('accepts a JPEG that only makes the decoder warn, as some phones produce', async () => {
     // A stray restart marker in the middle of the entropy-coded data: libjpeg warns and goes on decoding.
     const quirky = await createVariedJpeg();
@@ -118,6 +129,9 @@ describe('processImage: type check', () => {
     expect(image.type).toBe('jpeg');
   });
 
+});
+
+describe('processImage: size limits', () => {
   it('refuses an image above 50 megapixels, even when its file is small', async () => {
     // 8000 x 6500 = 52 megapixels of one color: a PNG of a few hundred kB.
     const huge = await sharp({ create: { width: 8000, height: 6500, channels: 3, background: '#ffffff' } }).png().toBuffer();
@@ -135,6 +149,16 @@ describe('processImage: type check', () => {
     expect(deep.length).toBeLessThan(MAX_IMAGE_BYTES);
 
     await expectInvalidImage(processImage({ buffer: deep, mimetype: 'image/png' }));
+  });
+
+  it('refuses an image whose header gives no number of channels (decoded size unknown)', async () => {
+    const metadata = { width: 8, height: 8, depth: 'uchar' } as unknown as sharp.Metadata;
+    const png = await createImage('png');
+    jest.spyOn(sharpPrototype, 'metadata').mockResolvedValueOnce(metadata);
+    const toBuffer = jest.spyOn(sharpPrototype, 'toBuffer');
+
+    await expectInvalidImage(processImage({ buffer: png, mimetype: 'image/png' }));
+    expect(toBuffer).not.toHaveBeenCalled();
   });
 });
 

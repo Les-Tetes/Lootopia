@@ -11,7 +11,9 @@ export const MAX_IMAGE_PIXELS = 50_000_000;
 // an alpha channel has more bytes per pixel. Applying the EXIF orientation may copy it: up to 400 MB per decode.
 export const MAX_DECODED_BYTES = 200_000_000;
 // At most 2 images are decoded at once (about 800 MB at worst) and 8 more wait their turn, each holding its
-// 5 MB file: past that the upload is refused with 503, so that simultaneous uploads cannot exhaust the memory.
+// 5 MB file: past that the upload is refused with 503, so that simultaneous decodes cannot exhaust the memory.
+// This does not bound the uploads still being received: multer holds each file (5 MB at most) before this
+// check, so the number of uploads in progress is left to the rate limiting of the API (issue #78).
 export const MAX_PARALLEL_DECODES = 2;
 export const MAX_WAITING_DECODES = 8;
 // A decode that takes longer (an image built to decode slowly) is stopped, so that it frees its slot.
@@ -137,20 +139,24 @@ function uploadsBusy(): ServiceUnavailableException {
 
 const runDecode = limitConcurrency(MAX_PARALLEL_DECODES, MAX_WAITING_DECODES, uploadsBusy);
 
+// failOn 'error': a broken or cut-off file is refused, but a JPEG that only makes the decoder warn (as some
+// phones produce) is accepted; the re-encoding writes it anew. Same options to read the header and to decode.
+const DECODE_OPTIONS = { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS } as const;
+
 // Size of the decoded image, read from its header without decoding it.
 async function decodedBytes(buffer: Buffer): Promise<number> {
-  const { width, height, channels, depth } = await sharp(buffer).metadata();
+  const { width, height, channels, depth } = await sharp(buffer, DECODE_OPTIONS).metadata();
   return width * height * channels * (SAMPLE_BYTES.get(depth) ?? LARGEST_SAMPLE_BYTES);
 }
 
 // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
-// failOn 'error': a broken or cut-off file is refused, but a JPEG that only makes the decoder warn (as some
-// phones produce) is accepted; the re-encoding writes it anew.
 async function reencode(buffer: Buffer, type: ImageType): Promise<Buffer> {
-  if ((await decodedBytes(buffer)) > MAX_DECODED_BYTES) {
+  const size = await decodedBytes(buffer);
+  // A size that is not a number (a value missing from the header) is refused too.
+  if (!Number.isFinite(size) || size > MAX_DECODED_BYTES) {
     throw invalidImage();
   }
-  return await sharp(buffer, { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS })
+  return await sharp(buffer, DECODE_OPTIONS)
     .timeout({ seconds: DECODE_TIMEOUT_SECONDS })
     .rotate()
     .toFormat(type)

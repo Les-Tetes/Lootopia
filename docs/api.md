@@ -99,14 +99,17 @@ lives in `apps/api/src/files/`.
 - **Re-encoding.** The image is re-encoded with sharp in its own format: every metadata (EXIF, GPS position, camera)
   is removed, XMP and ICC profile included; the EXIF orientation is applied first so that the photo keeps its
   direction. At most 2 images are decoded at once (up to 400 MB each when the orientation is applied) and 8 more
-  wait their turn; past that the upload answers 503 with the code `UPLOADS_BUSY`, without being decoded.
+  wait their turn; past that the upload answers 503 with the code `UPLOADS_BUSY` and `Retry-After: 10`, without being decoded.
+  This bounds the decodes, not the uploads being received (multer holds each file, 5 MB at most, before this check):
+  the number of uploads in progress is left to the rate limiting of the API (issue #78).
 - **Storage.** The file is saved in the directory `FILES_DIRECTORY` (default `./uploads`, see
   `apps/api/.env.example`) under a random UUID (`crypto.randomUUID()`), for example
   `0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg`. No path is built from the request: an id that is not a UUID is refused.
   On Linux the files are readable by the account of the API only (mode 600), and so is the directory when the API
   creates it (mode 700): an existing directory, such as a mounted volume, keeps its mode and must be created with
-  700 at deployment. A symbolic link put in the directory is not followed. A file is flushed to the disk before its
-  id is returned, and a failed write leaves no partial file.
+  700 at deployment. A symbolic link put in the directory is not followed. The content of a file is flushed to the disk
+  before its id is returned (not its directory entry: a power cut right after may still lose it), and a failed write
+  removes the partial file (if it cannot be removed, a warning with its id is logged).
 - **Reading.** `GET /api/v1/files/{id}` serves the file with its content type, `Cache-Control: private, no-cache` and
   `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
   `Cross-Origin-Resource-Policy: same-origin` and `Content-Disposition: inline; filename="<id>.<ext>"`, after the access
