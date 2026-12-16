@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+/* Self-hosted fonts (no third-party request), latin subset, font-display: swap. */
+@import '@fontsource/cinzel-decorative/latin-400.css';
+@import '@fontsource/cinzel-decorative/latin-700.css';
+
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/*
+  Design system tokens.
+  Colour values come from the variables of the Figma « Maquette haute fidélité » (Beige sable #e2d9c8,
+  Cuivre #b45309, Blanc cassé #fffdf9, Bleu anthracite #0f172a, Bleu marine #1e293b, Lin #f8f5ee,
+  Ether #06b6d4, Vert #15803d, Ruby #b91c1c). Fonts: Cinzel Decorative (headings h1-h3) and Montserrat (body), self-hosted with @fontsource.
+  Adjustments made to stay WCAG 2.1 AA (checked by src/design-tokens.test.ts):
+  - Ether (#06b6d4) carries Bleu anthracite text, white on Ether is only 2.2:1;
+  - borders and the focus ring use Bleu marine / Bleu anthracite, Beige sable is 1.3:1 on Lin (3:1 needed).
+*/
+@theme {
+  --font-sans: 'Montserrat', system-ui, sans-serif;
+  --font-heading: 'Cinzel Decorative', Georgia, serif;
+
+  /* Page background (Lin) and cards / fields (Blanc cassé) */
+  --color-background: #f8f5ee;
+  --color-foreground: #0f172a;
+  --color-surface: #fffdf9;
+  --color-muted: #e2d9c8;
+  --color-muted-foreground: #1e293b;
+  /* Borders of fields and controls (3:1 minimum against the background) */
+  --color-border: #1e293b;
+
+  /* Action button (Ether) */
+  --color-primary: #06b6d4;
+  --color-primary-foreground: #0f172a;
+  /* « Accepter / Oui » */
+  --color-accept: #15803d;
+  --color-accept-foreground: #ffffff;
+  /* « Refuser / Non » and error messages */
+  --color-refuse: #b91c1c;
+  --color-refuse-foreground: #ffffff;
+  /* Keyboard focus ring (Ether is only 2.2:1 on Lin) */
+  --color-ring: #0f172a;
+  /* Dark navigation of the back-office (Bleu anthracite) and its hover colour (Bleu marine) */
+  --color-nav: #0f172a;
+  --color-nav-foreground: #f8f5ee;
+  --color-nav-hover: #1e293b;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+  }
+}

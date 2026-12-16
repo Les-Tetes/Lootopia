@@ -1,6 +1,9 @@
 name: test
 on:
     pull_request:
+      # PR vers main : appelé par pre-release.yml
+      branches-ignore: [main]
+    workflow_call:
 
 concurrency:
   group: test-${{ github.ref }}
@@ -9,13 +12,48 @@ concurrency:
 jobs:
   test :
     runs-on: ubuntu-latest
+    # Lecture seule : le job exécute des scripts d'installation (Prisma)
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    # Base PostgreSQL éphémère, recréée à chaque exécution (cahier § 8.9, § 11.5)
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+        env:
+          POSTGRES_USER: lootopia
+          POSTGRES_PASSWORD: lootopia
+          POSTGRES_DB: lootopia_test
+        ports:
+          - 127.0.0.1:5432:5432
+        # Attend que PostgreSQL accepte les connexions avant de lancer les étapes
+        options: >-
+          --health-cmd "pg_isready -U lootopia -d lootopia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Identifiants du conteneur éphémère ci-dessus : pas un secret
+      DATABASE_URL: postgresql://lootopia:lootopia@localhost:5432/lootopia_test
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-node@v4
       with:
         node-version-file: .nvmrc
         cache: npm
+    - name: Pin npm
+      # Same npm as local development: version read from package.json "packageManager"
+      run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
     - name: npm ci
       run: npm ci
+    # Client Prisma requis par le code de l'API et ses tests
+    - name: Prisma generate
+      run: npm run db:generate
+    # Vérifie que les migrations s'appliquent sur une base vierge
+    - name: Prisma migrate deploy
+      run: npm exec --workspace=@lootopia/api -- prisma migrate deploy
+    # Fails when schema.prisma was changed without a matching migration
+    - name: Prisma migration drift check
+      run: npm exec --workspace=@lootopia/api -- prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
     - name: launch test
       run: npm run test

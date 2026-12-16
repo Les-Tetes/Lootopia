@@ -1,24 +1,46 @@
+# Publie une version quand develop est fusionnée dans main (issue #9)
+# Exemple : v0.4.0 = tag git + GitHub Release, avec les notes générées depuis les commits.
+#
+# semantic-release calcule la version à partir des Conventional Commits depuis le dernier tag
+# vX.Y.Z, avec les mêmes règles que pre-release.yml : fix/perf -> patch, feat -> mineure,
+# `!` ou BREAKING CHANGE -> majeure. Sans commit de ces types, aucune release n'est créée
+# (une relance du workflow sur un commit déjà publié ne crée donc rien).
+# La PR develop -> main doit être fusionnée en « merge commit » : avec un squash, main ne
+# recevrait qu'un seul commit et la version ne serait plus celle annoncée par la pre-release.
+# Configuration de semantic-release : .releaserc.json
 name: Release
 
-# Se lance quand develop est fusionnée dans main
 on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-
+# Une release à la fois : deux fusions rapprochées sur main ne calculent pas la même version.
+# Pas d'annulation : chaque fusion doit aller jusqu'à sa release
 concurrency:
   group: release
   cancel-in-progress: false
 
+# Lecture seule par défaut ; seul le job release peut écrire
+permissions:
+  contents: read
+
 jobs:
+  # Vérifie que le projet se construit avant de publier (workflow réutilisé)
+  build:
+    uses: ./.github/workflows/build.yaml
+
   release:
     name: Release
+    # Pas de release si le build échoue
+    needs: build
     runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.version_release.outputs.tag }}
+    timeout-minutes: 10
+    permissions:
+      # Pousse le tag et crée la GitHub Release
+      contents: write
     steps:
+      # Tout l'historique et les tags : nécessaires pour trouver la dernière version
+      # et les commits depuis
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -26,74 +48,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
+          cache: npm
+
+      - name: Pin npm
+        # Same npm as local development: version read from package.json "packageManager"
+        run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+
       - name: Install dependencies
+        # --ignore-scripts : aucun script d'installation ne tourne avec le jeton en écriture
         run: npm ci --ignore-scripts
-      - name: Build
-        run: npm run build
 
-      - name: Create release
-        id: version_release
+      # Calcule la version, pousse le tag vX.Y.Z et crée la GitHub Release
+      - name: Release
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
-          echo "Dernière version : $LAST_TAG"
-
-          # Liste des commits depuis cette version (servira de changelog)
-          if [ "$LAST_TAG" = "v0.0.0" ]; then
-            COMMITS=$(git log --no-merges --format="- %s")
-          else
-            COMMITS=$(git log $LAST_TAG..HEAD --no-merges --format="- %s")
-          fi
-
-          # 3. Découpe la version : v0.3.2 => MAJOR=0, MINOR=3, PATCH=2
-          MAJOR=$(echo $LAST_TAG | cut -d. -f1 | tr -d v)
-          MINOR=$(echo $LAST_TAG | cut -d. -f2)
-          PATCH=$(echo $LAST_TAG | cut -d. -f3)
-
-          # 4. Nouvelle version : un "feat" => 0.4.0, sinon => 0.3.3
-          if echo "$COMMITS" | grep -q "^- feat"; then
-            MINOR=$((MINOR + 1))
-            PATCH=0
-          else
-            PATCH=$((PATCH + 1))
-          fi
-          NEW_TAG="v$MAJOR.$MINOR.$PATCH"
-          echo "Nouvelle version : $NEW_TAG"
-
-          # 5. Crée le tag git et la GitHub Release, avec les commits comme changelog
-          gh release create $NEW_TAG --target $GITHUB_SHA --title $NEW_TAG --notes "$COMMITS"
-
-          echo "tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-${{ steps.version_release.outputs.tag }}
-          path: |
-            apps/api/dist/
-            apps/web/dist/
-          if-no-files-found: error
-          retention-days: 7
-
-  publish:
-    name: Publish ${{ needs.release.outputs.tag }}
-    needs: release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download build artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: build-${{ needs.release.outputs.tag }}
-          path: build
-
-      - name: Attach build to release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          (cd build/api/dist && zip -r "$GITHUB_WORKSPACE/lootopia-api-$TAG.zip" .)
-          (cd build/web/dist && zip -r "$GITHUB_WORKSPACE/lootopia-web-$TAG.zip" .)
-          gh release upload "$TAG" lootopia-api-$TAG.zip lootopia-web-$TAG.zip --repo "$GITHUB_REPOSITORY"
-
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release
