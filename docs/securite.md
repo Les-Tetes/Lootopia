@@ -92,7 +92,7 @@ l'identifiant de corrélation relèvent de P001-071 (#86) : ils reprendront ce m
 | A05 – Injection | Validation des entrées par liste blanche (DTO / class-validator) | Fait (P001-003) |
 | | Requêtes paramétrées (Prisma) | Fait (P001-001, P001-002) |
 | | Échappement par React et CSP | React : fait ; CSP : ce ticket |
-| | Contrôle du type réel des fichiers reçus | Ticket futur : P001-007 (#22, PR #107 ouverte) |
+| | Contrôle du type réel des fichiers reçus | Fait : P001-007 (#22, PR #107) |
 | A06 – Insecure Design | Validations vérifiées par le serveur, non-divulgation du parcours (RG-15) | Ticket futur : P001-046 à P001-050 (#61 à #65) |
 | | Moindre privilège (§ 4.2) | Ticket futur : P001-014 (#29) |
 | | Nombre d'essais limité | Limite globale : ce ticket ; tentatives de connexion : P001-012 (#27) |
