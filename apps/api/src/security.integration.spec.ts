@@ -1,0 +1,194 @@
+// Integration test of the API hardening (cahier § 8.3): security headers, CORS, global rate limit
+// and startup validation, on a real server. No database needed.
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { Controller, Get, Logger, Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+
+import {
+  createTestEnvironment,
+  TEST_MAP_TILE_ORIGIN,
+  TEST_PWA_ORIGIN,
+} from './config/testing/test-environment';
+import { configureApp } from './configure-app';
+
+import type { Environment } from './config/environment';
+import type { INestApplication } from '@nestjs/common';
+
+const FOREIGN_ORIGIN = 'https://evil.example';
+
+@Controller('pings')
+class PingsController {
+  @Get()
+  public ping(): { pong: boolean } {
+    return { pong: true };
+  }
+}
+
+const startedApps: INestApplication[] = [];
+
+async function startApp(overrides: Partial<Environment> = {}): Promise<INestApplication> {
+  const environment = createTestEnvironment(overrides);
+  // Imported once @nestjs/common is loaded: @nestjs/throttler is a CommonJS package that requires
+  // the ES module @nestjs/common, which Jest refuses while it links the test's imports.
+  const { RateLimitModule } = await import('./http/rate-limit.module.js');
+  @Module({
+    imports: [RateLimitModule.forRoot(environment.rateLimit)],
+    controllers: [PingsController],
+  })
+  class PingsModule {}
+  const moduleReference = await Test.createTestingModule({ imports: [PingsModule] }).compile();
+  const app = moduleReference.createNestApplication();
+  app.useLogger(false);
+  configureApp(app, environment);
+  await app.listen(0, '127.0.0.1');
+  startedApps.push(app);
+  return app;
+}
+
+async function request(app: INestApplication, path: string, init?: RequestInit): Promise<Response> {
+  return await fetch(`${await app.getUrl()}${path}`, init);
+}
+
+afterEach(async () => {
+  await Promise.all(
+    startedApps.splice(0).map(async (app) => {
+      await app.close();
+    }),
+  );
+});
+
+describe('Security headers (integration)', () => {
+  it.each([
+    ['a route', '/api/v1/pings', 200],
+    ['an unknown route', '/api/v1/unknown', 404],
+  ])('sets every security header on %s', async (_case, path, status) => {
+    const app = await startApp();
+
+    const response = await request(app, path);
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('permissions-policy')).toBe('geolocation=(self)');
+    expect(response.headers.get('x-powered-by')).toBeNull();
+  });
+
+  it('sends a CSP that allows only the API itself and the map tile provider', async () => {
+    const app = await startApp();
+
+    const response = await request(app, '/api/v1/pings');
+
+    expect(response.headers.get('content-security-policy')).toBe(
+      [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "font-src 'self' data:",
+        "form-action 'self'",
+        "frame-ancestors 'self'",
+        `img-src 'self' data: ${TEST_MAP_TILE_ORIGIN}`,
+        "object-src 'none'",
+        "script-src 'self'",
+        "script-src-attr 'none'",
+        "style-src 'self' 'unsafe-inline'",
+        'upgrade-insecure-requests',
+        `connect-src 'self' ${TEST_MAP_TILE_ORIGIN}`,
+      ].join(';'),
+    );
+  });
+
+  it('puts the configured map tile provider in the CSP', async () => {
+    const app = await startApp({ mapTileOrigin: 'https://tiles.example' });
+
+    const response = await request(app, '/api/v1/pings');
+
+    expect(response.headers.get('content-security-policy')).toContain(
+      "img-src 'self' data: https://tiles.example;",
+    );
+  });
+});
+
+describe('CORS (integration)', () => {
+  it('allows the PWA origin', async () => {
+    const app = await startApp();
+
+    const response = await request(app, '/api/v1/pings', {
+      method: 'OPTIONS',
+      headers: { Origin: TEST_PWA_ORIGIN, 'Access-Control-Request-Method': 'POST' },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe(TEST_PWA_ORIGIN);
+  });
+
+  it('refuses a foreign origin, on a preflight and on a simple request', async () => {
+    const app = await startApp();
+
+    const preflight = await request(app, '/api/v1/pings', {
+      method: 'OPTIONS',
+      headers: { Origin: FOREIGN_ORIGIN, 'Access-Control-Request-Method': 'POST' },
+    });
+    const simple = await request(app, '/api/v1/pings', { headers: { Origin: FOREIGN_ORIGIN } });
+
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+    expect(simple.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('Global rate limit (integration)', () => {
+  it('answers 429 problem details beyond the limit', async () => {
+    const app = await startApp({ rateLimit: { limit: 2, windowMs: 60_000 } });
+
+    const first = await request(app, '/api/v1/pings');
+    const second = await request(app, '/api/v1/pings');
+    const third = await request(app, '/api/v1/pings');
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(third.status).toBe(429);
+    expect(third.headers.get('content-type')).toContain('application/problem+json');
+    expect(third.headers.get('retry-after')).toMatch(/^\d+$/u);
+    await expect(third.json()).resolves.toEqual({
+      type: 'about:blank',
+      title: 'Too Many Requests',
+      status: 429,
+      detail: 'Too many requests: try again later.',
+      instance: '/api/v1/pings',
+      code: 'TOO_MANY_REQUESTS',
+    });
+  });
+});
+
+describe('Startup (integration)', () => {
+  const savedEnvironment = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...savedEnvironment };
+    process.exitCode = undefined;
+    jest.restoreAllMocks();
+  });
+
+  it('refuses to start when a required variable is missing', async () => {
+    process.env = {
+      DATABASE_URL: 'postgresql://user@127.0.0.1:1/unused',
+      MAP_TILE_ORIGIN: TEST_MAP_TILE_ORIGIN,
+    };
+    const create = jest.spyOn(NestFactory, 'create');
+    const error = jest.spyOn(Logger, 'error').mockReturnValue();
+
+    await import('./main.js');
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('PWA_ORIGIN is missing'),
+      expect.any(String),
+      'Bootstrap',
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
+});
