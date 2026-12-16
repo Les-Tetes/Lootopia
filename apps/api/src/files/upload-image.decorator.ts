@@ -14,13 +14,23 @@ import type { Observable } from 'rxjs';
 // are limited like a JSON body (100 kB, see docs/api.md), so that they cannot fill the memory either.
 const UPLOAD_LIMITS = { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 20, fieldSize: 100 * 1024 };
 
+// True for the 413 of multer past the file size limit, read from the multer error kept as its cause:
+// a 413 thrown later by the route handler keeps its own meaning.
+export function isFileTooLarge(error: unknown): boolean {
+  if (!(error instanceof PayloadTooLargeException)) {
+    return false;
+  }
+  const cause: unknown = error.cause;
+  return typeof cause === 'object' && cause !== null && (cause as { code?: unknown }).code === 'LIMIT_FILE_SIZE';
+}
+
 // Multer stops reading past 5 MB and answers 413: the contract asks for a 400 that recalls
 // the accepted formats and size (cahier § 8.6).
 @Injectable()
 export class ImageTooLargeInterceptor implements NestInterceptor {
   public intercept(_context: ExecutionContext, next: CallHandler): Observable<unknown> {
     return next.handle().pipe(
-      catchError((error: unknown) => throwError(() => (error instanceof PayloadTooLargeException ? invalidImage() : error))),
+      catchError((error: unknown) => throwError(() => (isFileTooLarge(error) ? invalidImage() : error))),
     );
   }
 }

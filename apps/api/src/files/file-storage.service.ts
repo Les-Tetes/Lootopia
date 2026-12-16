@@ -1,7 +1,8 @@
 // Storage of the uploaded files on the server disk volume (cahier § 8.1), reusable by every module.
 // A file is named by a random UUID: no path is ever built from user input.
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdir, open, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -15,13 +16,22 @@ export const FILES_DIRECTORY = Symbol('FILES_DIRECTORY');
 export interface StoredFile {
   readonly content: Buffer;
   readonly contentType: string;
+  readonly type: ImageType;
 }
+
+// Personal photos: readable by the account of the API only.
+const DIRECTORY_MODE = 0o700;
+const FILE_MODE = 0o600;
+// A symbolic link put in the directory is not followed (the flag does not exist on Windows).
+const READ_FLAGS = constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW);
 
 const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u;
 
+// Missing file (ENOENT), or symbolic link refused by O_NOFOLLOW (ELOOP): answered as unknown.
 // Read from the error code: `instanceof Error` fails for an error created in another realm.
 function isMissingFile(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as NodeJS.ErrnoException).code === 'ENOENT';
+  const code = typeof error === 'object' && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+  return code === 'ENOENT' || code === 'ELOOP';
 }
 
 @Injectable()
@@ -41,10 +51,10 @@ export class FileStorageService {
     const image = await processImage(upload);
     const id = randomUUID();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory (FILES_DIRECTORY), no user input
-    await mkdir(this.directory, { recursive: true });
+    await mkdir(this.directory, { recursive: true, mode: DIRECTORY_MODE });
     // `wx`: never overwrites an existing file.
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + random UUID generated here, no user input
-    await writeFile(this.path(id, image.type), image.content, { flag: 'wx' });
+    await writeFile(this.path(id, image.type), image.content, { flag: 'wx', mode: FILE_MODE });
     return id;
   }
 
@@ -56,7 +66,12 @@ export class FileStorageService {
     for (const [type, contentType] of IMAGE_CONTENT_TYPES) {
       try {
         // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + id validated as a UUID above + fixed extension
-        return { content: await readFile(this.path(id, type)), contentType };
+        const handle = await open(this.path(id, type), READ_FLAGS);
+        try {
+          return { content: await handle.readFile(), contentType, type };
+        } finally {
+          await handle.close();
+        }
       } catch (error: unknown) {
         if (!isMissingFile(error)) {
           throw error;

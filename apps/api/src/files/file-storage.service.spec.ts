@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { afterEach, describe, expect, it } from '@jest/globals';
@@ -17,6 +17,8 @@ async function createPng(): Promise<Buffer> {
 const DIRECTORY = path.resolve('apps/api/uploads/file-storage-spec');
 const UPLOADS = path.join(DIRECTORY, 'uploads');
 const KNOWN_ID = '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00';
+// File modes and symbolic links without privileges exist on Linux (CI, server), not on Windows.
+const itOnPosix = process.platform === 'win32' ? it.skip : it;
 
 afterEach(async () => {
   await rm(DIRECTORY, { recursive: true, force: true });
@@ -34,6 +36,15 @@ describe('FileStorageService.storeImage', () => {
     const file = await storage.read(id);
     expect(file?.contentType).toBe('image/png');
     await expect(sharp(file?.content).metadata()).resolves.toMatchObject({ format: 'png', width: 4 });
+  });
+
+  itOnPosix('makes the directory of the files reachable by the account of the API only', async () => {
+    const storage = new FileStorageService(UPLOADS);
+
+    await storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' });
+
+    const directory = await stat(UPLOADS);
+    expect(directory.mode & 0o777).toBe(0o700);
   });
 
   it('gives a different id to each upload of the same image', async () => {
@@ -79,6 +90,15 @@ describe('FileStorageService.read', () => {
       await expect(storage.read(id)).resolves.toBeUndefined();
     },
   );
+
+  itOnPosix('does not follow a symbolic link put in the directory', async () => {
+    await mkdir(DIRECTORY, { recursive: true });
+    await writeFile(path.join(DIRECTORY, 'secret.txt'), 'private');
+    await symlink(path.join(DIRECTORY, 'secret.txt'), path.join(DIRECTORY, `${KNOWN_ID}.png`));
+    const storage = new FileStorageService(DIRECTORY);
+
+    await expect(storage.read(KNOWN_ID)).resolves.toBeUndefined();
+  });
 
   it('rethrows a disk error other than a missing file', async () => {
     // A directory in place of the file: reading it fails with EISDIR, not ENOENT.

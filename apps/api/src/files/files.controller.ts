@@ -25,6 +25,10 @@ export class FilesController {
   // reusing its copy, and it never guesses another type.
   @Header('Cache-Control', 'private, no-cache')
   @Header('X-Content-Type-Options', 'nosniff')
+  // Opened directly, the file is shown as an image and nothing else: no script, no resource, no
+  // embedding by another site, even if a stored type were ever wrong.
+  @Header('Content-Security-Policy', "default-src 'none'; sandbox")
+  @Header('Cross-Origin-Resource-Policy', 'same-site')
   @ApiProduces('image/jpeg', 'image/png', 'image/webp')
   @ApiOkResponse({ description: 'The image.' })
   @ApiNotFoundResponse({ description: 'Unknown file, or not visible to the caller.' })
@@ -41,6 +45,6 @@ export class FilesController {
     if (file === undefined) {
       throw fileNotFound();
     }
-    return new StreamableFile(file.content, { type: file.contentType });
+    return new StreamableFile(file.content, { type: file.contentType, disposition: `inline; filename="${fileId}.${file.type}"` });
   }
 }

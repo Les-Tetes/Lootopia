@@ -1,8 +1,10 @@
+import { once } from 'node:events';
+
 import { describe, expect, it } from '@jest/globals';
 import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 
-import { detectImageType, INVALID_IMAGE_DETAIL, MAX_IMAGE_BYTES, processImage } from './image';
+import { detectImageType, INVALID_IMAGE_DETAIL, limitConcurrency, MAX_IMAGE_BYTES, processImage } from './image';
 
 import type { ImageType } from './image';
 
@@ -51,6 +53,28 @@ describe('processImage: type check', () => {
     const png = await createImage('png');
 
     await expectInvalidImage(processImage({ buffer: png.subarray(0, 40), mimetype: 'image/png' }));
+  });
+
+  it('refuses a JPEG whose pixel data is corrupt behind valid headers', async () => {
+    // Varied pixels, so that the entropy-coded data is long enough to be corrupted in its middle.
+    const pixels = Buffer.from(Array.from({ length: 64 * 64 * 3 }, (_value, index) => (index * 7919) % 256));
+    const jpeg = await sharp(pixels, { raw: { width: 64, height: 64, channels: 3 } }).jpeg().toBuffer();
+    // A restart marker in the middle of the entropy-coded data: the decoder only warns about it.
+    const corrupt = Buffer.from(jpeg);
+    const position = Math.floor(corrupt.length * 0.6);
+    corrupt.writeUInt16BE(0xFF_D3, position);
+
+    await expectInvalidImage(processImage({ buffer: corrupt, mimetype: 'image/jpeg' }));
+  });
+
+  it.each(['', 'application/octet-stream'])('accepts an image whose declared type is generic (%j): the content decides', async (mimetype) => {
+    const image = await processImage({ buffer: await createImage('png'), mimetype });
+
+    expect(image.type).toBe('png');
+  });
+
+  it('refuses a text file whose declared type is generic', async () => {
+    await expectInvalidImage(processImage({ buffer: Buffer.from('not an image'), mimetype: 'application/octet-stream' }));
   });
 
   it('accepts the declared type whatever its case', async () => {
@@ -104,5 +128,80 @@ describe('processImage: metadata removal', () => {
     expect(metadata.exif).toBeUndefined();
     expect(metadata.format).toBe('jpeg');
     expect(image.content.includes('TestPhone')).toBe(false);
+  });
+});
+
+describe('processImage: metadata removal in every format', () => {
+  it.each(['jpeg', 'png', 'webp'] as const)('removes the EXIF, XMP and ICC data of a %s image', async (type) => {
+    const xmp =
+      '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+      '<rdf:Description>SecretXmp</rdf:Description></rdf:RDF></x:xmpmeta>';
+    const source = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#27ae60' } })
+      .withIccProfile('p3')
+      .withExif({ IFD0: { Make: 'TestPhone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '48/1 51/1 24/1' } })
+      .withXmp(xmp)
+      .toFormat(type)
+      .toBuffer();
+    const original = await sharp(source).metadata();
+    expect([original.exif, original.xmp, original.icc].every((data) => data !== undefined)).toBe(true);
+
+    const image = await processImage({ buffer: source, mimetype: `image/${type}` });
+
+    const metadata = await sharp(image.content).metadata();
+    expect({ exif: metadata.exif, xmp: metadata.xmp, icc: metadata.icc }).toEqual({ exif: undefined, xmp: undefined, icc: undefined });
+    expect(image.content.includes('TestPhone') || image.content.includes('SecretXmp')).toBe(false);
+  });
+});
+
+
+async function flushPromises(): Promise<void> {
+  await new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+}
+
+async function failingTask(): Promise<never> {
+  await flushPromises();
+  throw new Error('decode failed');
+}
+
+async function succeedingTask(): Promise<string> {
+  await flushPromises();
+  return 'next';
+}
+
+describe('limitConcurrency', () => {
+  it('runs at most the given number of tasks at once, the next ones in their order of arrival', async () => {
+    const run = limitConcurrency(2);
+    // Task n ends when the event `end-n` is emitted.
+    const ends = new EventTarget();
+    const started: number[] = [];
+    const results = [0, 1, 2, 3].map(async (index) =>
+      await run(async () => {
+        started.push(index);
+        await once(ends, `end-${String(index)}`);
+        return index;
+      }),
+    );
+
+    await flushPromises();
+    expect(started).toEqual([0, 1]);
+
+    ends.dispatchEvent(new Event('end-1'));
+    await flushPromises();
+    expect(started).toEqual([0, 1, 2]);
+
+    ends.dispatchEvent(new Event('end-0'));
+    ends.dispatchEvent(new Event('end-2'));
+    await flushPromises();
+    ends.dispatchEvent(new Event('end-3'));
+    await expect(Promise.all(results)).resolves.toEqual([0, 1, 2, 3]);
+  });
+
+  it('frees the slot of a task that fails', async () => {
+    const run = limitConcurrency(1);
+
+    await expect(run(failingTask)).rejects.toThrow('decode failed');
+    await expect(run(succeedingTask)).resolves.toBe('next');
   });
 });

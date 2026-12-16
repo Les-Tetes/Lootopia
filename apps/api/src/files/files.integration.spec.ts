@@ -92,6 +92,9 @@ describe('Files: upload then read (integration)', () => {
     expect(response.headers.get('content-type')).toBe('image/jpeg');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('cache-control')).toBe('private, no-cache');
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-site');
+    expect(response.headers.get('content-disposition')).toMatch(/^inline; filename="[\da-f-]{36}\.jpeg"$/u);
     const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
     expect(metadata.format).toBe('jpeg');
     expect(metadata.exif).toBeUndefined();
