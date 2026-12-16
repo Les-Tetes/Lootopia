@@ -58,6 +58,6 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isProduction: variables['NODE_ENV'] === 'production',
+    isProduction: variables['NODE_ENV']?.trim().toLowerCase() === 'production',
   };
 }

@@ -100,11 +100,16 @@ describe('API conventions: prefix, pagination and errors (integration)', () => {
   it('answers 404 problem details for an unknown route and for a route outside the prefix', async () => {
     const app = await startApp(true);
 
-    const unknown = await request(app, '/api/v1/unknown');
+    const unknown = await request(app, '/api/v1/unknown?email=jane@example.com');
     const unprefixed = await request(app, '/items');
 
     expect(unknown.status).toBe(404);
-    await expect(unknown.json()).resolves.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    await expect(unknown.json()).resolves.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+      detail: 'Cannot GET /api/v1/unknown',
+      instance: '/api/v1/unknown',
+    });
     expect(unprefixed.status).toBe(404);
   });
 

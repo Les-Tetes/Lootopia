@@ -24,7 +24,8 @@ Every error is answered as *Problem Details* (RFC 9457) with the type `applicati
 }
 ```
 
-- `title` is the HTTP status text, `instance` the request path (without the query string).
+- `title` is the HTTP status text, `instance` the request path, without the query string (which may
+  carry personal data; it is also removed from the `detail` of an unknown route).
 - `code` is a stable application code. By default it is derived from the status (`NOT_FOUND`,
   `CONFLICT`...); a module gives its own code in the exception body:
   `throw new ConflictException({ code: 'HUNT_LOCKED', detail: 'The hunt is locked.' })`.
@@ -42,13 +43,13 @@ works by allow list: a field that the DTO does not declare is refused with a 400
 
 ## Pagination
 
-Lists accept `page` (from 1, default 1) and `limit` (1 to 100, default 20) and answer:
+Lists accept `page` (1 to 1,000,000, default 1) and `limit` (1 to 100, default 20) and answer:
 
 ```json
 { "data": [], "meta": { "page": 1, "limit": 20, "total": 0 } }
 ```
 
-A `limit` above 100 answers 400. In a controller, take `@Query() query: PaginationQuery`, read the
+A `limit` above 100 (or a `page` beyond 1,000,000) answers 400. In a controller, take `@Query() query: PaginationQuery`, read the
 rows with `toSkipTake(query)` (`skip` and `take` for Prisma) and answer `paginate(rows, total, query)`
 (`apps/api/src/http/pagination.ts`).
 
@@ -56,5 +57,5 @@ rows with `toSkipTake(query)` (`skip` and `take` for Prisma) and answer `paginat
 
 The OpenAPI 3 description is generated from the controllers and the DTOs by `@nestjs/swagger`.
 
-- The Swagger interface is served on `/api/docs` except in production (`NODE_ENV=production`).
+- The Swagger interface is served on `/api/docs` except in production (`NODE_ENV=production`, case and spaces ignored).
 - `npm run build` writes the description to `apps/api/dist/openapi.json`.

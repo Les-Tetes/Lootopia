@@ -28,6 +28,10 @@ describe('validateEnvironment', () => {
     expect(validateEnvironment({ NODE_ENV: 'production', DATABASE_URL: VALID_URL }).isProduction).toBe(true);
   });
 
+  it('flags production whatever the case and the surrounding spaces of NODE_ENV', () => {
+    expect(validateEnvironment({ NODE_ENV: ' Production ', DATABASE_URL: VALID_URL }).isProduction).toBe(true);
+  });
+
   it('is not production when NODE_ENV is another value', () => {
     expect(validateEnvironment({ NODE_ENV: 'development', DATABASE_URL: VALID_URL }).isProduction).toBe(false);
   });

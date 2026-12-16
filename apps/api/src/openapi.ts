@@ -2,7 +2,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module';
@@ -16,8 +15,7 @@ const environment = {
 };
 
 async function writeOpenApiDocument(): Promise<void> {
-  // The Nest start-up logs would only clutter the build output.
-  Logger.overrideLogger(false);
+  // Nest keeps its start-up logs: on a module error it logs the cause, then stops the build.
   const app = await NestFactory.create(AppModule.forRoot(environment));
   try {
     configureApp(app, environment);

@@ -93,6 +93,12 @@ describe('toProblemDetails (status codes)', () => {
 });
 
 describe('toProblemDetails (contract)', () => {
+  it('joins a list of messages into the detail', () => {
+    const exception = new BadRequestException(['name must be a string', 'age must be an integer']);
+
+    expect(toProblemDetails(exception, '/x').detail).toBe('name must be a string; age must be an integer');
+  });
+
   it('ignores body keys outside the contract', () => {
     const exception = new ServiceUnavailableException({ code: 'DATABASE_UNAVAILABLE', internal: 'secret' });
 
@@ -107,25 +113,44 @@ describe('toProblemDetails (contract)', () => {
   });
 });
 
+const REQUEST_URL = '/api/v1/hunts?email=a@b.c';
+
+function createHttpAdapter(isStarted: boolean): Record<string, jest.Mock> {
+  return {
+    getRequestUrl: jest.fn((): string => REQUEST_URL),
+    isHeadersSent: jest.fn((): boolean => isStarted),
+    setHeader: jest.fn(),
+    reply: jest.fn(),
+    end: jest.fn(),
+  };
+}
+
+const host = {
+  switchToHttp: (): object => ({ getRequest: (): object => ({}), getResponse: (): object => ({}) }),
+} as unknown as ArgumentsHost;
+
 describe('ProblemDetailsFilter.catch', () => {
   it('replies with the problem as application/problem+json and the path without the query', () => {
-    const httpAdapter = {
-      getRequestUrl: jest.fn((): string => '/api/v1/hunts?email=a@b.c'),
-      setHeader: jest.fn(),
-      reply: jest.fn(),
-    };
-    const host = {
-      switchToHttp: (): object => ({ getRequest: (): object => ({}), getResponse: (): object => ({}) }),
-    } as unknown as ArgumentsHost;
+    const httpAdapter = createHttpAdapter(false);
+    const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);
+
+    filter.catch(new NotFoundException(`Cannot GET ${REQUEST_URL}`), host);
+
+    expect(httpAdapter['setHeader']).toHaveBeenCalledWith({}, 'Content-Type', PROBLEM_CONTENT_TYPE);
+    expect(httpAdapter['reply']).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ status: 404, instance: '/api/v1/hunts', detail: 'Cannot GET /api/v1/hunts' }),
+      404,
+    );
+  });
+
+  it('ends a response already started without writing a problem', () => {
+    const httpAdapter = createHttpAdapter(true);
     const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);
 
     filter.catch(new NotFoundException(), host);
 
-    expect(httpAdapter.setHeader).toHaveBeenCalledWith({}, 'Content-Type', PROBLEM_CONTENT_TYPE);
-    expect(httpAdapter.reply).toHaveBeenCalledWith(
-      {},
-      expect.objectContaining({ status: 404, instance: '/api/v1/hunts' }),
-      404,
-    );
+    expect(httpAdapter['end']).toHaveBeenCalledWith({});
+    expect(httpAdapter['reply']).not.toHaveBeenCalled();
   });
 });

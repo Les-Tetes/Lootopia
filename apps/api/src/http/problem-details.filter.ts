@@ -39,16 +39,22 @@ function toCode(title: string): string {
   return title.toUpperCase().replaceAll(/[^A-Z\d]+/gu, '_');
 }
 
+// Nest's own exceptions carry their text in `message` (a list for its built-in validation).
+function readText(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return value;
+  }
+  return Array.isArray(value) ? value.join('; ') : undefined;
+}
+
 function readOverrides(response: string | object): ProblemOverrides {
   if (typeof response === 'string') {
     return { detail: response };
   }
   const { code, detail, errors, message } = response as Record<string, unknown>;
-  // Nest's own exceptions carry their text in `message`.
-  const text = typeof message === 'string' ? message : undefined;
   return {
     code: typeof code === 'string' ? code : undefined,
-    detail: typeof detail === 'string' ? detail : text,
+    detail: readText(detail) ?? readText(message),
     errors: Array.isArray(errors) ? (errors as FieldError[]) : undefined,
   };
 }
@@ -80,13 +86,21 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const context = host.switchToHttp();
     const request: unknown = context.getRequest();
     const response: unknown = context.getResponse();
-    // The path only: the query string may carry personal data.
-    const instance = new URL(String(httpAdapter.getRequestUrl(request)), 'http://localhost').pathname;
-    const problem = toProblemDetails(exception, instance);
     if (!(exception instanceof HttpException)) {
       // The stack stays in the server logs; the client only gets the generic detail.
       this.logger.error(exception instanceof Error ? exception.stack : String(exception));
     }
+    // A response already started cannot carry a problem: end it, as Nest's own filter does.
+    if (httpAdapter.isHeadersSent(response) === true) {
+      httpAdapter.end(response);
+      return;
+    }
+    // The path only: the query string may carry personal data. Nest's "Cannot GET <url>" detail
+    // of an unknown route repeats the full URL, so it gets the path too.
+    const url = String(httpAdapter.getRequestUrl(request));
+    const instance = new URL(url, 'http://localhost').pathname;
+    const problem = toProblemDetails(exception, instance);
+    problem.detail = problem.detail.replaceAll(url, () => instance);
     httpAdapter.setHeader(response, 'Content-Type', PROBLEM_CONTENT_TYPE);
     httpAdapter.reply(response, problem, problem.status);
   }

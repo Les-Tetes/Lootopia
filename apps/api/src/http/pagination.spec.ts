@@ -36,6 +36,14 @@ describe('PaginationQuery', () => {
     await expect(parseQuery({ page: '0' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('accepts the last page allowed', async () => {
+    await expect(parseQuery({ page: '1000000' })).resolves.toEqual({ page: 1_000_000, limit: 20 });
+  });
+
+  it('refuses a page beyond the last page allowed', async () => {
+    await expect(parseQuery({ page: '1000001' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('refuses a page that is not an integer', async () => {
     await expect(parseQuery({ page: '1.5' })).rejects.toBeInstanceOf(BadRequestException);
   });
