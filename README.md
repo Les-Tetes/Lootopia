@@ -46,7 +46,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
   - `layouts/PlayerLayout.tsx`: player, mobile first, bottom navigation bar (`/`, and `/design-system` in development only);
   - `layouts/BackOfficeLayout.tsx`: organizer and administrator, side navigation on computers
     (`/organizer`, `/admin`).
-  Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
+    Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
 - `src/index.css`: design system tokens (`@theme`: colours, fonts). The colours come from the Figma
   mockup variables and fonts (Cinzel Decorative for h1-h3, Montserrat for the body, self-hosted); components use only the token names.
 - `src/components/ui/`: shadcn/ui-style components (`Button` with the `action`, `details`, `accept`,
@@ -55,7 +55,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 - `src/lib/api-client.ts`: the single API client (`api` in `src/lib/api.ts`, routes under `/api/v1`).
   It adds the `Authorization: Bearer` header when an access token is set (`lib/access-token.ts`, memory only)
   and turns every error response into an `ApiError` (`status`, `code`, `detail`, `errors`) read from
-  the *Problem Details* body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
+  the _Problem Details_ body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
   client refuses an absolute base URL and paths with `..`, `//` or `\`; encode every dynamic part with
   `pathSegment()` (for example `` `/hunts/${pathSegment(id)}` ``).
 - `src/features/reference-form/`: the reference form (TanStack Form + Zod + shadcn/ui fields) that the

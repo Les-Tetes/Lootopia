@@ -51,18 +51,18 @@ Messages de commit **et titres de Pull Request** au format Conventional Commits 
 <type>(contexte optionnel): <description courte à l'impératif>
 ```
 
-| Type       | Usage                                                                      |
-| ---------- | -------------------------------------------------------------------------- |
-| `feat`     | Ajout ou évolution d'une fonctionnalité                                    |
-| `fix`      | Correction d'un bug                                                        |
-| `docs`     | Ajout ou mise à jour de la documentation                                   |
-| `style`    | Mise en forme du code, sans changement de comportement                     |
+| Type       | Usage                                                                        |
+| ---------- | ---------------------------------------------------------------------------- |
+| `feat`     | Ajout ou évolution d'une fonctionnalité                                      |
+| `fix`      | Correction d'un bug                                                          |
+| `docs`     | Ajout ou mise à jour de la documentation                                     |
+| `style`    | Mise en forme du code, sans changement de comportement                       |
 | `refactor` | Modification du code qui n'est ni un correctif ni un ajout de fonctionnalité |
-| `perf`     | Amélioration des performances                                              |
-| `test`     | Ajout ou correction de tests                                               |
-| `build`    | Modification du processus de build                                         |
-| `ci`       | Modification de la configuration d'intégration continue                    |
-| `chore`    | Autres tâches de maintenance                                               |
+| `perf`     | Amélioration des performances                                                |
+| `test`     | Ajout ou correction de tests                                                 |
+| `build`    | Modification du processus de build                                           |
+| `ci`       | Modification de la configuration d'intégration continue                      |
+| `chore`    | Autres tâches de maintenance                                                 |
 
 Règles : type en minuscules, contexte en minuscules entre parenthèses (ex. `api`, `web`, `e2e`), `!` optionnel avant `:` pour un changement cassant, un espace après `:`, pas de point final.
 Exemple : `feat(api): ajoute l'inscription par e-mail`.

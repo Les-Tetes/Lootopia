@@ -40,9 +40,7 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
   // Trimmed so that stray spaces or a Windows line ending never reach the driver.
   const url = rawUrl?.trim() ?? '';
   if (url === '') {
-    throw new Error(
-      'Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).',
-    );
+    throw new Error('Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).');
   }
   if (!isPostgresUrl(url)) {
     throw new Error(

@@ -57,14 +57,21 @@ function onFieldChange(event: { fieldApi: AnyFieldApi }, onEdit?: () => void): v
 Reference assembly of TanStack Form, Zod and the shadcn/ui fields: input errors under each field,
 API errors (Problem Details `errors` and `detail`) under the fields and above the form.
 */
-export function ReferenceForm({ onSubmit, onEdit }: Readonly<ReferenceFormProperties>): JSX.Element {
+export function ReferenceForm({
+  onSubmit,
+  onEdit,
+}: Readonly<ReferenceFormProperties>): JSX.Element {
   const form = useForm({
     defaultValues: { email: '', nickname: '' } satisfies ReferenceFormValues,
     validators: {
       onSubmit: referenceFormSchema,
       onSubmitAsync: async ({ value }) => await submitToApi(onSubmit, value),
     },
-    listeners: { onChange: (event) => { onFieldChange(event, onEdit); } },
+    listeners: {
+      onChange: (event) => {
+        onFieldChange(event, onEdit);
+      },
+    },
   });
 
   return (

@@ -2,7 +2,6 @@ import { cn } from '@/lib/class-names';
 
 import type { ComponentProps, JSX } from 'react';
 
-
 export function Input({ className, ...properties }: ComponentProps<'input'>): JSX.Element {
   return (
     <input

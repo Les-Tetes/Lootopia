@@ -4,7 +4,6 @@ import { cn } from '@/lib/class-names';
 
 import { buttonVariants } from './button-variants';
 
-
 import type { VariantProps } from 'class-variance-authority';
 import type { ComponentProps, JSX } from 'react';
 
@@ -23,5 +22,9 @@ export function Button({
   ...properties
 }: Readonly<ButtonProperties>): JSX.Element {
   const classes = cn(buttonVariants({ variant }), className);
-  return asChild ? <Slot className={classes} {...properties} /> : <button type="button" className={classes} {...properties} />;
+  return asChild ? (
+    <Slot className={classes} {...properties} />
+  ) : (
+    <button type="button" className={classes} {...properties} />
+  );
 }

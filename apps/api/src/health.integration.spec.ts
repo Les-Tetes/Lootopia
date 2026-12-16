@@ -26,11 +26,15 @@ async function readDatabaseUrl(): Promise<string> {
     }
   }
   if (databaseUrl === undefined || databaseUrl === '') {
-    throw new Error('DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.');
+    throw new Error(
+      'DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.',
+    );
   }
   // These tests write to the database: never run them against a remote (shared) server.
   if (!LOCAL_HOSTS.has(new URL(databaseUrl).hostname)) {
-    throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
+    throw new Error(
+      'DATABASE_URL must point to a local database (localhost) to run the integration tests.',
+    );
   }
   return databaseUrl;
 }

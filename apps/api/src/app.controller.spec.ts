@@ -6,7 +6,9 @@ import { AppController } from './app.controller';
 import type { PrismaService } from './prisma/prisma.service';
 
 function createController(isReachable: boolean): AppController {
-  const prisma = { isDatabaseReachable: jest.fn<() => Promise<boolean>>().mockResolvedValue(isReachable) };
+  const prisma = {
+    isDatabaseReachable: jest.fn<() => Promise<boolean>>().mockResolvedValue(isReachable),
+  };
   return new AppController(prisma as unknown as PrismaService);
 }
 

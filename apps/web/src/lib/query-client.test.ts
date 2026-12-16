@@ -14,7 +14,12 @@ describe('shouldRetry', () => {
   });
 
   it('shouldRetry_invalidResponse_doesNotRetry', () => {
-    expect(shouldRetry(0, new ApiError({ status: 200, code: 'INVALID_RESPONSE', title: 'Réponse invalide' }))).toBe(false);
+    expect(
+      shouldRetry(
+        0,
+        new ApiError({ status: 200, code: 'INVALID_RESPONSE', title: 'Réponse invalide' }),
+      ),
+    ).toBe(false);
   });
 
   it('shouldRetry_clientError_doesNotRetry', () => {
@@ -41,6 +46,10 @@ describe('createQueryClient', () => {
   it('createQueryClient_default_setsMobileFriendlyQueryOptions', () => {
     const options = createQueryClient().getDefaultOptions().queries;
 
-    expect(options).toMatchObject({ refetchOnWindowFocus: false, staleTime: 30_000, retry: shouldRetry });
+    expect(options).toMatchObject({
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+      retry: shouldRetry,
+    });
   });
 });

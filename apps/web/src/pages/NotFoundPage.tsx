@@ -5,7 +5,6 @@ import { usePageTitle } from '@/lib/page-title';
 
 import type { JSX } from 'react';
 
-
 /**
 Shown for any unknown route.
 */

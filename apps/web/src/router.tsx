@@ -1,4 +1,9 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router';
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+} from '@tanstack/react-router';
 
 import { RootLayout } from '@/components/RootLayout';
 import { PageRouteError, RouteError, RoutePending } from '@/components/RouteError';
@@ -22,14 +27,21 @@ const playerLayoutRoute = createRoute({
   component: PlayerLayout,
   errorComponent: PageRouteError,
 });
-const homeRoute = createRoute({ getParentRoute: () => playerLayoutRoute, path: '/', component: HomePage });
+const homeRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/',
+  component: HomePage,
+});
 // Demo page and its form libraries: registered in development only, so the production build drops them.
 const designSystemRoutes = import.meta.env.DEV
   ? [
       createRoute({
         getParentRoute: () => playerLayoutRoute,
         path: '/design-system',
-        component: lazyRouteComponent(async () => await import('@/pages/DesignSystemPage'), 'DesignSystemPage'),
+        component: lazyRouteComponent(
+          async () => await import('@/pages/DesignSystemPage'),
+          'DesignSystemPage',
+        ),
       }),
     ]
   : [];
@@ -44,7 +56,10 @@ const backOfficeLayoutRoute = createRoute({
 const organizerRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,
   path: '/organizer',
-  component: lazyRouteComponent(async () => await import('@/pages/OrganizerHomePage'), 'OrganizerHomePage'),
+  component: lazyRouteComponent(
+    async () => await import('@/pages/OrganizerHomePage'),
+    'OrganizerHomePage',
+  ),
 });
 const adminRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,

@@ -4,7 +4,6 @@ import { navLinkOnDarkClass } from '@/components/nav-link-class';
 
 import type { JSX } from 'react';
 
-
 /**
 Organizer and administrator template, for computers: side navigation, on top on narrow screens.
 */
