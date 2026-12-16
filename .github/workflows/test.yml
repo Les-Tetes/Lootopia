@@ -1,4 +1,7 @@
-name: test
+# Jest unit tests against an ephemeral PostgreSQL, after checking that the Prisma migrations
+# apply to an empty database and match schema.prisma (no drift).
+# The job id stays `test`: it is the check name and pre-release.yml calls it.
+name: Unit tests and DB migrations
 on:
   pull_request:
     # PR vers main : appelé par pre-release.yml
