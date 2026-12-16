@@ -76,3 +76,30 @@ The OpenAPI 3 description is generated from the controllers and the DTOs by `@ne
   ignored). With any other value, or when `NODE_ENV` is unset, it is not served (fail closed). `.env.example` leaves
   it commented out, so that a copy used to deploy does not turn it on.
 - `npm run build` writes the description to `apps/api/dist/openapi.json`.
+
+## Fichiers
+
+Images uploaded by the users: avatar, hunt visual, hint image, badge, answer photo (cahier § 8.1, § 8.6). The code
+lives in `apps/api/src/files/`.
+
+- **Upload.** Each resource receives its image on its own route (for example `PUT /me/avatar`), in
+  `multipart/form-data`, in the field `file`. The route uses the `@UploadImage()` decorator and gives `@UploadedFile()`
+  to `FileStorageService.storeImage()`, which returns the id of the file.
+- **Accepted files.** JPEG, PNG or WebP, 5 MB at most. The type is read from the first bytes of the file (magic
+  bytes), not from its name; the type declared by the client (`Content-Type` of the part, which the browser derives
+  from the extension) must match it. Too big, another format, a declared type that lies or a corrupt image:
+  400 with the code `INVALID_IMAGE` and the detail
+  `The file must be a JPEG, PNG or WebP image of 5 MB at most.` A request without a file gets the same answer.
+- **Re-encoding.** The image is re-encoded with sharp in its own format: every metadata (EXIF, GPS position, camera)
+  is removed; the EXIF orientation is applied first so that the photo keeps its direction.
+- **Storage.** The file is saved in the directory `FILES_DIRECTORY` (default `./uploads`, see
+  `apps/api/.env.example`) under a random UUID (`crypto.randomUUID()`), for example
+  `0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00.jpeg`. No path is built from the request: an id that is not a UUID is refused.
+- **Reading.** `GET /api/v1/files/{id}` serves the file with its content type, `Cache-Control: private` and
+  `X-Content-Type-Options: nosniff`, after the access check: the caller needs the same rights as on the resource the
+  file is attached to. An unknown file, a malformed id and a file the caller may not see all answer the same 404.
+- **Access check.** Each resource type that holds files gives a `FileAccessPolicy` (`file-access-policy.ts`):
+  `canRead(fileId, request)` says whether the file is attached to a resource of this type that the caller may see.
+  The file is served when one policy grants it. The policies are passed to `FilesModule.forRoot(directory, policies)`
+  in `app.module.ts`. None exists yet (authentication and the resources come with later tickets): until then every
+  file answers 404.
