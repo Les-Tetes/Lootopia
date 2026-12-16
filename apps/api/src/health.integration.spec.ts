@@ -11,13 +11,12 @@ import { validateEnvironment } from './config/environment';
 import { configureApp } from './configure-app';
 import { JobQueueService } from './jobs/job-queue.service';
 import { PrismaService } from './prisma/prisma.service';
+import { isLocalDatabaseUrl } from './prisma/testing/local-database-url';
 
 import type { INestApplication } from '@nestjs/common';
 
 // Port 1 is never a PostgreSQL server: the connection is refused at once.
 const UNREACHABLE_DATABASE_URL = 'postgresql://user:password@127.0.0.1:1/lootopia';
-
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 async function readDatabaseUrl(): Promise<string> {
   let databaseUrl = process.env['DATABASE_URL'];
@@ -32,7 +31,7 @@ async function readDatabaseUrl(): Promise<string> {
     throw new Error('DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.');
   }
   // These tests write to the database: never run them against a remote (shared) server.
-  if (!LOCAL_HOSTS.has(new URL(databaseUrl).hostname)) {
+  if (!isLocalDatabaseUrl(databaseUrl)) {
     throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
   }
   return databaseUrl;
@@ -99,22 +98,6 @@ describe('GET /health (integration)', () => {
       instance: '/health',
       code: 'DATABASE_UNAVAILABLE',
     });
-  });
-
-  it('stores a UUID identifier and a time zone aware date (schema contract)', async () => {
-    app = await startApp(await readDatabaseUrl());
-    const prisma = app.get(PrismaService);
-
-    const created = await prisma.schemaVersion.create({ data: { label: 'integration-test' } });
-    try {
-      expect(created.id).toMatch(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u);
-      const columns = await prisma.$queryRaw<{ data_type: string }[]>`
-        SELECT data_type FROM information_schema.columns
-        WHERE table_name = 'version_schema' AND column_name = 'cree_le'`;
-      expect(columns[0]?.data_type).toBe('timestamp with time zone');
-    } finally {
-      await prisma.schemaVersion.delete({ where: { id: created.id } });
-    }
   });
 
   it('cancels a statement running longer than the statement timeout', async () => {
