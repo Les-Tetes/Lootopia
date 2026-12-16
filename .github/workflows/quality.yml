@@ -43,6 +43,10 @@ jobs:
           # Cache npm ; le lockfile est celui de la racine (workspaces)
           cache: npm
       # Installe les dépendances de tous les workspaces d'un coup
+      - name: Pin npm
+        # Same npm as local development: version read from package.json "packageManager"
+        run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+
       - name: Install dependencies
         # `npm ci` : installation stricte d'après package-lock.json
         run: npm ci --ignore-scripts
@@ -51,14 +55,14 @@ jobs:
         if: hashFiles('**/schema.prisma') != ''
         # DATABASE_URL factice : Prisma exige qu'elle existe, sans se connecter
         env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/lootopia?schema=public
-        run: npx prisma validate
+          DATABASE_URL: postgresql://user:password@localhost:5432/lootopia
+        run: npm run db:validate
       # Génère le client Prisma, si schema.prisma existe
       - name: Prisma generate
         if: hashFiles('**/schema.prisma') != ''
         env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/lootopia?schema=public
-        run: npx prisma generate
+          DATABASE_URL: postgresql://user:password@localhost:5432/lootopia
+        run: npm run db:generate
       # Analyse statique de tout le monorepo (api + web), 0 warning toléré
       - name: ESLint
         run: npm run lint
