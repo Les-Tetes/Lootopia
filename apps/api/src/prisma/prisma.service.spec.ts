@@ -9,6 +9,7 @@ function createService(): PrismaService {
     port: 3000,
     databaseUrl: 'postgresql://user:password@localhost:5432/test',
     isApiDocumentationServed: false,
+    filesDirectory: 'unused',
   });
 }
 

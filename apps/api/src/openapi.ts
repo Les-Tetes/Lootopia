@@ -7,11 +7,12 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { buildOpenApiDocument, configureApp } from './configure-app';
 
-// The database is never contacted: the URL only has to be valid.
+// The database and the files directory are never used: the values only have to be valid.
 const environment = {
   port: 0,
   databaseUrl: 'postgresql://openapi@localhost:5432/openapi',
   isApiDocumentationServed: false,
+  filesDirectory: 'unused',
 };
 
 async function writeOpenApiDocument(): Promise<void> {
