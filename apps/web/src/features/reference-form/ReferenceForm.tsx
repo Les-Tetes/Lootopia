@@ -48,9 +48,19 @@ function clearSubmitError({ fieldApi }: { fieldApi: AnyFieldApi }): void {
   fieldApi.setMeta((meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: undefined } }));
 }
 
-function onFieldChange(event: { fieldApi: AnyFieldApi }, onEdit?: () => void): void {
-  clearSubmitError(event);
-  onEdit?.();
+function onFieldChange(onEdit?: () => void): (event: { fieldApi: AnyFieldApi }) => void {
+  return (event) => {
+    clearSubmitError(event);
+    onEdit?.();
+  };
+}
+
+function SubmitButton({ isSubmitting }: Readonly<{ isSubmitting: boolean }>): JSX.Element {
+  return (
+    <Button type="submit" disabled={isSubmitting}>
+      {isSubmitting ? 'Envoi…' : 'Enregistrer'}
+    </Button>
+  );
 }
 
 /**
@@ -67,11 +77,7 @@ export function ReferenceForm({
       onSubmit: referenceFormSchema,
       onSubmitAsync: async ({ value }) => await submitToApi(onSubmit, value),
     },
-    listeners: {
-      onChange: (event) => {
-        onFieldChange(event, onEdit);
-      },
-    },
+    listeners: { onChange: onFieldChange(onEdit) },
   });
 
   return (
@@ -114,11 +120,7 @@ export function ReferenceForm({
         )}
       </form.Field>
       <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => (
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Envoi…' : 'Enregistrer'}
-          </Button>
-        )}
+        {(isSubmitting) => <SubmitButton isSubmitting={isSubmitting} />}
       </form.Subscribe>
     </form>
   );
