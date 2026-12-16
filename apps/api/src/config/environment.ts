@@ -8,11 +8,26 @@ export interface Environment {
   readonly databaseUrl: string;
   // Swagger interface served only when NODE_ENV is development or test (fail closed, cahier § 8.6).
   readonly isApiDocumentationServed: boolean;
+  // Only origin allowed by CORS: the PWA (cahier § 8.3, A01).
+  readonly pwaOrigin: string;
+  // Map tile provider, the only external origin allowed by the CSP (cahier § 8.3, § 8.8).
+  readonly mapTileOrigin: string;
+  // Global rate limit per client IP address: beyond it, the API answers 429 (cahier § 8.3).
+  readonly rateLimit: RateLimit;
+}
+
+export interface RateLimit {
+  readonly limit: number;
+  readonly windowMs: number;
 }
 
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
 const API_DOCS_ENVIRONMENTS = new Set(['development', 'test']);
+const ORIGIN_PROTOCOLS = new Set(['http:', 'https:']);
+const DEFAULT_RATE_LIMIT = 100;
+const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
+const MS_PER_SECOND = 1000;
 
 function resolvePort(rawPort: string | undefined): number {
   const port = Number(rawPort);
@@ -53,6 +68,37 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
   return url;
 }
 
+// Keeps only the origin (scheme, host and port): a path or a trailing slash would never match.
+function validateOrigin(name: string, rawUrl: string | undefined): string {
+  const url = rawUrl?.trim() ?? '';
+  if (url === '') {
+    throw new Error(`Invalid configuration: ${name} is missing (see apps/api/.env.example).`);
+  }
+  if (!URL.canParse(url) || !ORIGIN_PROTOCOLS.has(new URL(url).protocol)) {
+    throw new Error(
+      `Invalid configuration: ${name} must be an http or https URL such as https://example.com.`,
+    );
+  }
+  return new URL(url).origin;
+}
+
+// Optional: unset uses the default, but a wrong value stops the API instead of being ignored.
+function validatePositiveInteger(
+  name: string,
+  rawValue: string | undefined,
+  defaultValue: number,
+): number {
+  const value = rawValue?.trim() ?? '';
+  if (value === '') {
+    return defaultValue;
+  }
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw new Error(`Invalid configuration: ${name} must be a positive integer.`);
+  }
+  return number;
+}
+
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
@@ -60,5 +106,16 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
     isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(
       variables['NODE_ENV']?.trim().toLowerCase() ?? '',
     ),
+    pwaOrigin: validateOrigin('PWA_ORIGIN', variables['PWA_ORIGIN']),
+    mapTileOrigin: validateOrigin('MAP_TILE_ORIGIN', variables['MAP_TILE_ORIGIN']),
+    rateLimit: {
+      limit: validatePositiveInteger('RATE_LIMIT', variables['RATE_LIMIT'], DEFAULT_RATE_LIMIT),
+      windowMs:
+        validatePositiveInteger(
+          'RATE_LIMIT_WINDOW_SECONDS',
+          variables['RATE_LIMIT_WINDOW_SECONDS'],
+          DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+        ) * MS_PER_SECOND,
+    },
   };
 }

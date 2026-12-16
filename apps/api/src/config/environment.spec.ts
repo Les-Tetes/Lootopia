@@ -3,15 +3,24 @@ import { describe, expect, it } from '@jest/globals';
 import { validateEnvironment } from './environment';
 
 const VALID_URL = 'postgresql://user:password@localhost:5432/lootopia';
+// The other required variables, so that each test isolates the one it checks.
+const ORIGINS = {
+  PWA_ORIGIN: 'https://lootopia.example',
+  MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org',
+};
+const VALID_VARIABLES = { ...ORIGINS, DATABASE_URL: VALID_URL };
 
 describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {
-    const environment = validateEnvironment({ PORT: '4000', DATABASE_URL: VALID_URL });
+    const environment = validateEnvironment({ ...ORIGINS, PORT: '4000', DATABASE_URL: VALID_URL });
 
     expect(environment).toEqual({
       port: 4000,
       databaseUrl: VALID_URL,
       isApiDocumentationServed: false,
+      pwaOrigin: 'https://lootopia.example',
+      mapTileOrigin: 'https://tile.openstreetmap.org',
+      rateLimit: { limit: 100, windowMs: 60_000 },
     });
   });
 
@@ -23,49 +32,55 @@ describe('validateEnvironment', () => {
     ],
     ['a percent-encoded password', 'postgresql://user:p%40ss@localhost:5432/db'],
   ])('accepts %s', (_case, url) => {
-    expect(validateEnvironment({ DATABASE_URL: url }).databaseUrl).toBe(url);
+    expect(validateEnvironment({ ...ORIGINS, DATABASE_URL: url }).databaseUrl).toBe(url);
   });
 
   it('defaults the port to 3000 when PORT is missing or invalid', () => {
-    expect(validateEnvironment({ DATABASE_URL: VALID_URL }).port).toBe(3000);
-    expect(validateEnvironment({ PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(3000);
+    expect(validateEnvironment({ ...ORIGINS, DATABASE_URL: VALID_URL }).port).toBe(3000);
+    expect(validateEnvironment({ ...ORIGINS, PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(
+      3000,
+    );
   });
+});
 
+describe('validateEnvironment: database URL', () => {
   it('throws when DATABASE_URL is missing', () => {
-    expect(() => validateEnvironment({})).toThrow('DATABASE_URL is missing');
+    expect(() => validateEnvironment(ORIGINS)).toThrow('DATABASE_URL is missing');
   });
 
   it('throws when DATABASE_URL is blank', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: ' '.repeat(3) })).toThrow(
+    expect(() => validateEnvironment({ ...ORIGINS, DATABASE_URL: ' '.repeat(3) })).toThrow(
       'DATABASE_URL is missing',
     );
   });
 
   it('throws when DATABASE_URL is not a URL', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'not a url' })).toThrow(
+    expect(() => validateEnvironment({ ...ORIGINS, DATABASE_URL: 'not a url' })).toThrow(
       'DATABASE_URL must be a PostgreSQL URL',
     );
   });
 
   it('throws when DATABASE_URL is not a PostgreSQL URL', () => {
-    expect(() => validateEnvironment({ DATABASE_URL: 'mysql://user@localhost/lootopia' })).toThrow(
-      'DATABASE_URL must be a PostgreSQL URL',
-    );
+    expect(() =>
+      validateEnvironment({ ...ORIGINS, DATABASE_URL: 'mysql://user@localhost/lootopia' }),
+    ).toThrow('DATABASE_URL must be a PostgreSQL URL');
   });
 
   it('returns the URL without surrounding whitespace', () => {
-    expect(validateEnvironment({ DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(VALID_URL);
+    expect(validateEnvironment({ ...ORIGINS, DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(
+      VALID_URL,
+    );
   });
 
   it('never puts the URL, which holds the password, in the error message', () => {
     expect(() =>
-      validateEnvironment({ DATABASE_URL: 'mysql://user:s3cret@localhost/db' }),
+      validateEnvironment({ ...ORIGINS, DATABASE_URL: 'mysql://user:s3cret@localhost/db' }),
     ).not.toThrow(/s3cret/);
   });
 
   it('throws when the password has an invalid percent-encoding', () => {
     expect(() =>
-      validateEnvironment({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
+      validateEnvironment({ ...ORIGINS, DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
     ).toThrow('DATABASE_URL must be a PostgreSQL URL');
   });
 });
@@ -75,7 +90,7 @@ describe('validateEnvironment: API documentation', () => {
     'serves the API docs when NODE_ENV is %j',
     (nodeEnvironment) => {
       expect(
-        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
+        validateEnvironment({ ...ORIGINS, NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
           .isApiDocumentationServed,
       ).toBe(true);
     },
@@ -85,9 +100,76 @@ describe('validateEnvironment: API documentation', () => {
     'hides the API docs when NODE_ENV is %j (fail closed)',
     (nodeEnvironment) => {
       expect(
-        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
+        validateEnvironment({ ...ORIGINS, NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
           .isApiDocumentationServed,
       ).toBe(false);
     },
   );
+});
+
+describe('validateEnvironment: CORS and CSP origins', () => {
+  it('keeps only the origin of PWA_ORIGIN and MAP_TILE_ORIGIN', () => {
+    const environment = validateEnvironment({
+      ...VALID_VARIABLES,
+      PWA_ORIGIN: ' https://lootopia.example:8443/ ',
+      MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    });
+
+    expect(environment.pwaOrigin).toBe('https://lootopia.example:8443');
+    expect(environment.mapTileOrigin).toBe('https://tile.openstreetmap.org');
+  });
+
+  it.each(['PWA_ORIGIN', 'MAP_TILE_ORIGIN'])('throws when %s is missing', (name) => {
+    expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: undefined })).toThrow(
+      `${name} is missing`,
+    );
+  });
+
+  it.each(['PWA_ORIGIN', 'MAP_TILE_ORIGIN'])('throws when %s is blank', (name) => {
+    expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: '  ' })).toThrow(
+      `${name} is missing`,
+    );
+  });
+
+  it.each([
+    ['PWA_ORIGIN', 'not a url'],
+    ['PWA_ORIGIN', 'ftp://lootopia.example'],
+    ['MAP_TILE_ORIGIN', 'tile.openstreetmap.org'],
+    ['MAP_TILE_ORIGIN', 'javascript:alert(1)'],
+  ])('throws when %s is %j, not an http or https URL', (name, value) => {
+    expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: value })).toThrow(
+      `${name} must be an http or https URL`,
+    );
+  });
+});
+
+describe('validateEnvironment: rate limit', () => {
+  it('reads RATE_LIMIT and RATE_LIMIT_WINDOW_SECONDS, down to 1', () => {
+    const environment = validateEnvironment({
+      ...VALID_VARIABLES,
+      RATE_LIMIT: '1',
+      RATE_LIMIT_WINDOW_SECONDS: '1',
+    });
+
+    expect(environment.rateLimit).toEqual({ limit: 1, windowMs: 1000 });
+  });
+
+  it('uses 100 requests per 60 seconds when both are unset or blank', () => {
+    const environment = validateEnvironment({ ...VALID_VARIABLES, RATE_LIMIT: ' ' });
+
+    expect(environment.rateLimit).toEqual({ limit: 100, windowMs: 60_000 });
+  });
+
+  it.each([
+    ['RATE_LIMIT', '0'],
+    ['RATE_LIMIT', '-1'],
+    ['RATE_LIMIT', '1.5'],
+    ['RATE_LIMIT', 'abc'],
+    ['RATE_LIMIT_WINDOW_SECONDS', '0'],
+    ['RATE_LIMIT_WINDOW_SECONDS', '1.5'],
+  ])('throws when %s is %j, not a positive integer', (name, value) => {
+    expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: value })).toThrow(
+      `${name} must be a positive integer`,
+    );
+  });
 });

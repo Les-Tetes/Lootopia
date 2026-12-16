@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Logger } from '@nestjs/common';
 
+import { createTestEnvironment } from '../config/testing/test-environment';
+
 import { PrismaService } from './prisma.service';
 
 // No connection is opened: the client only connects on its first query, which is mocked here.
 function createService(): PrismaService {
-  return new PrismaService({
-    port: 3000,
-    databaseUrl: 'postgresql://user:password@localhost:5432/test',
-    isApiDocumentationServed: false,
-  });
+  return new PrismaService(
+    createTestEnvironment({ databaseUrl: 'postgresql://user:password@localhost:5432/test' }),
+  );
 }
 
 describe('PrismaService', () => {
