@@ -13,7 +13,14 @@ async function bootstrap(): Promise<void> {
   configureApp(app, environment);
   app.enableShutdownHooks();
 
-  await app.listen(environment.port);
+  try {
+    await app.listen(environment.port);
+  } catch (error: unknown) {
+    // Stops what already started (job queue workers, connection pools): otherwise the process would keep
+    // running jobs without an HTTP server.
+    await app.close();
+    throw error;
+  }
   Logger.log(`API listening on port ${String(environment.port)}`, 'Bootstrap');
 }
 
