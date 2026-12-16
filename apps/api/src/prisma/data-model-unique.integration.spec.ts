@@ -1,5 +1,7 @@
 // Integration test of the unique constraints and composite keys of the data model
 // (specification § 7.2 and § 7.3): each one rejects a duplicate.
+import { randomUUID } from 'node:crypto';
+
 import { describe, expect, it } from '@jest/globals';
 
 import {
@@ -17,15 +19,16 @@ const database = useTestDatabase();
 describe('unique constraints of the accounts', () => {
   it('reject a duplicate user e-mail', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      await createUser(tx, 'player@example.test');
+      const email = `player-${randomUUID()}@example.test`;
+      await createUser(tx, email);
 
-      await expect(createUser(tx, 'player@example.test')).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expect(createUser(tx, email)).rejects.toMatchObject(UNIQUE_VIOLATION);
     });
   });
 
   it('reject a duplicate session token hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx, 'player@example.test');
+      const userId = await createUser(tx);
       const session = { tokenHash: 'same-hash', userAgent: 'jest', expiresAt: new Date(), userId };
       await tx.session.create({ data: session });
 
@@ -35,7 +38,7 @@ describe('unique constraints of the accounts', () => {
 
   it('reject a duplicate token hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx, 'player@example.test');
+      const userId = await createUser(tx);
       const token = { type: 'REINITIALISATION_MDP', tokenHash: 'same-hash', expiresAt: new Date(), userId };
       await tx.token.create({ data: token });
 
@@ -45,7 +48,7 @@ describe('unique constraints of the accounts', () => {
 
   it('reject a duplicate data export link hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx, 'player@example.test');
+      const userId = await createUser(tx);
       await tx.dataExport.create({ data: { linkHash: 'same-hash', userId } });
 
       await expect(tx.dataExport.create({ data: { linkHash: 'same-hash', userId } })).rejects.toMatchObject(
@@ -56,7 +59,7 @@ describe('unique constraints of the accounts', () => {
 
   it('reject the same role given twice to a user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx, 'player@example.test');
+      const userId = await createUser(tx);
       await tx.userRole.create({ data: { userId, roleCode: 'JOUEUR' } });
 
       await expect(tx.userRole.create({ data: { userId, roleCode: 'JOUEUR' } })).rejects.toMatchObject(UNIQUE_VIOLATION);
@@ -67,7 +70,7 @@ describe('unique constraints of the accounts', () => {
 describe('unique constraints of the hunts and participations', () => {
   it('reject a duplicate hunt access code', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const organizerId = await createUser(tx, 'organizer@example.test');
+      const organizerId = await createUser(tx);
       await createHunt(tx, organizerId, 'CODE42');
 
       await expect(createHunt(tx, organizerId, 'CODE42')).rejects.toMatchObject(UNIQUE_VIOLATION);
@@ -96,7 +99,7 @@ describe('unique constraints of the hunts and participations', () => {
   it('reject the same arrival rank twice in a hunt', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
-      const otherPlayerId = await createUser(tx, 'other@example.test');
+      const otherPlayerId = await createUser(tx);
       await createParticipation(tx, playerId, huntId, 1);
 
       await expect(createParticipation(tx, otherPlayerId, huntId, 1)).rejects.toMatchObject(UNIQUE_VIOLATION);
@@ -128,7 +131,7 @@ describe('composite keys of the game progress', () => {
 
   it('reject a badge obtained twice by a user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx, 'player@example.test');
+      const userId = await createUser(tx);
       const badge = await tx.badge.create({
         data: { name: 'Explorer', description: 'First hunt', scope: 'GLOBALE', condition: 'FIRST_HUNT' },
       });

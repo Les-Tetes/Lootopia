@@ -1,6 +1,7 @@
 // Shared setup of the data model integration tests (issue P001-002).
 // Needs DATABASE_URL: from the environment (CI) or from apps/api/.env (`docker compose up -d`),
 // pointing to a local database where `prisma migrate deploy` has run.
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
 
@@ -76,7 +77,9 @@ export function useTestDatabase(): TestDatabase {
   return { client, inRolledBackTransaction };
 }
 
-export async function createUser(tx: Transaction, email: string): Promise<string> {
+// A unique e-mail by default: test files run in parallel, and the same e-mail would make
+// their transactions wait for each other on the unique index.
+export async function createUser(tx: Transaction, email = `user-${randomUUID()}@example.test`): Promise<string> {
   const user = await tx.user.create({ data: { email, nickname: email, termsAcceptedAt: new Date() } });
   return user.id;
 }
@@ -90,8 +93,8 @@ export async function createHunt(tx: Transaction, organizerId: string, accessCod
 
 // A player and a hunt organized by someone else.
 export async function createPlayerAndHunt(tx: Transaction): Promise<{ playerId: string; huntId: string }> {
-  const organizerId = await createUser(tx, 'organizer@example.test');
-  const playerId = await createUser(tx, 'player@example.test');
+  const organizerId = await createUser(tx);
+  const playerId = await createUser(tx);
   return { playerId, huntId: await createHunt(tx, organizerId) };
 }
 

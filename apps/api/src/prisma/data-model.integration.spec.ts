@@ -93,7 +93,7 @@ describe('data model: reference data inserted by the migrations', () => {
 describe('data model: defaults', () => {
   it('gives a UUID to a new user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx, 'player@example.test');
+      const userId = await createUser(tx);
 
       expect(userId).toMatch(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u);
     });
@@ -117,6 +117,30 @@ describe('data model: defaults', () => {
       const stepId = await createStep(tx, huntId);
 
       await expect(tx.step.findUniqueOrThrow({ where: { id: stepId } })).resolves.toMatchObject({ validationRadiusM: 5 });
+    });
+  });
+});
+
+describe('data model: physical deletion of a hunt', () => {
+  it('deletes its steps and its badges with it', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const { huntId } = await createPlayerAndHunt(tx);
+      await createStep(tx, huntId);
+      await tx.badge.create({ data: { name: 'Finisher', description: 'Hunt done', scope: 'CHASSE', condition: 'END', huntId } });
+
+      await tx.hunt.delete({ where: { id: huntId } });
+
+      await expect(tx.step.count({ where: { huntId } })).resolves.toBe(0);
+      await expect(tx.badge.count({ where: { huntId } })).resolves.toBe(0);
+    });
+  });
+
+  it('is refused while a report targets the hunt, so that the report keeps its target (RG-24)', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const { playerId, huntId } = await createPlayerAndHunt(tx);
+      await tx.report.create({ data: { reason: 'Other', authorId: playerId, huntId } });
+
+      await expect(tx.hunt.delete({ where: { id: huntId } })).rejects.toMatchObject({ code: 'P2003' });
     });
   });
 });

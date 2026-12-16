@@ -23,7 +23,7 @@ function report(
 describe('report target (RG-24)', () => {
   it('rejects a report without a target', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const authorId = await createUser(tx, 'player@example.test');
+      const authorId = await createUser(tx);
 
       await expect(tx.report.create({ data: report(authorId, {}) })).rejects.toThrow(/signalement_une_seule_cible/u);
     });
@@ -32,7 +32,7 @@ describe('report target (RG-24)', () => {
   it('rejects a report targeting both a hunt and a user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
-      const reportedUserId = await createUser(tx, 'other@example.test');
+      const reportedUserId = await createUser(tx);
 
       await expect(tx.report.create({ data: report(playerId, { huntId, reportedUserId }) })).rejects.toThrow(
         /signalement_une_seule_cible/u,
@@ -63,8 +63,8 @@ describe('one open report per author and target (RG-24)', () => {
 
   it('rejects a second open report of the same author on the same user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const authorId = await createUser(tx, 'player@example.test');
-      const reportedUserId = await createUser(tx, 'other@example.test');
+      const authorId = await createUser(tx);
+      const reportedUserId = await createUser(tx);
       await tx.report.create({ data: report(authorId, { reportedUserId }) });
 
       await expect(tx.report.create({ data: report(authorId, { reportedUserId }) })).rejects.toMatchObject(
