@@ -76,3 +76,71 @@ The OpenAPI 3 description is generated from the controllers and the DTOs by `@ne
   ignored). With any other value, or when `NODE_ENV` is unset, it is not served (fail closed). `.env.example` leaves
   it commented out, so that a copy used to deploy does not turn it on.
 - `npm run build` writes the description to `apps/api/dist/openapi.json`.
+
+## Background jobs
+
+A pg-boss queue runs inside the API process (cahier § 8.1, § 8.9). Its jobs are kept in PostgreSQL, in the
+`pgboss` schema, which pg-boss creates and migrates at startup: no Prisma migration is needed. The code lives in
+`apps/api/src/jobs/job-queue.service.ts`. The API refuses to start when the queue cannot start (database
+unreachable at startup). On shutdown, running jobs get 10 seconds to finish; an interrupted job is retried.
+
+- **Job on demand**: in the service of the feature, declare the queue and its worker in
+  `onApplicationBootstrap()` (the queue is started by then), then add jobs from anywhere:
+
+  ```ts
+  public async onApplicationBootstrap(): Promise<void> {
+    await this.jobQueue.addWorker<ExportRequest>('data-export', { retryLimit: 3 }, async (job) => {
+      await this.buildArchive(job.data.userId);
+    });
+  }
+
+  await this.jobQueue.send('data-export', { userId });
+  ```
+
+  The handler throws to have the job retried; after `retryLimit` retries the job stays `failed`. Put only
+  identifiers in the job data, not personal data: the jobs are kept 7 days in the database after completion.
+- **Scheduled job (cron)**: same place, one call. The cron expression is read in Paris time, and each occurrence
+  runs on one API instance only:
+
+  ```ts
+  await this.jobQueue.schedule('expired-sessions-purge', '0 3 * * *', async () => {
+    await this.purgeExpiredSessions();
+  });
+  ```
+
+  A queue name is unique: letters, digits, `-`, `_` or `.`. Log through the Nest `Logger`, never with an e-mail
+  address or other personal data in clear (`maskEmail()`, `describeError()` in `apps/api/src/logging/`).
+
+## E-mails
+
+`MailService.send(message)` (`apps/api/src/mail/`) puts the e-mail on the `mail` queue and returns at once. A worker
+sends it by SMTP with Nodemailer. A failed sending is retried 5 times, 1 minute apart then doubling (about half an
+hour of SMTP outage covered), then the job is left `failed`. Each SMTP call is bounded (connection and greeting
+10 s, inactivity 30 s). The logs show the address masked (`c***@example.org`) and the error by its class and code
+only.
+
+- **SMTP settings**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` / `SMTP_PASSWORD`, `MAIL_FROM`
+  (`apps/api/.env.example`). By default the e-mails go to the Mailpit of `compose.yaml`: read them on
+  http://localhost:8025. In production only these variables change; the credentials stay in the environment file
+  of the server, never in the repository.
+- **Adding an e-mail**: write a function that builds the message in French, with a plain text version **and** an
+  HTML version, and pass every value inserted in the HTML through `escapeHtml()` (a pseudo may contain `<`):
+
+  ```ts
+  export function passwordResetEmail(to: string, pseudo: string, link: string): MailMessage {
+    return {
+      to,
+      subject: 'Réinitialisation de votre mot de passe',
+      text: `Bonjour ${pseudo},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien : ${link}\n\nL’équipe Lootopia`,
+      html: htmlLayout(
+        'Réinitialisation de votre mot de passe',
+        `<p>Bonjour ${escapeHtml(pseudo)},</p><p><a href="${escapeHtml(link)}">Choisir un nouveau mot de passe</a></p>`,
+      ),
+    };
+  }
+
+  await this.mailService.send(passwordResetEmail(user.email, user.pseudo, link));
+  ```
+
+- **Tests**: `apps/api/src/mail/mail.integration.spec.ts` sends through the real queue to Mailpit (`MAILPIT_URL`,
+  default http://localhost:8025) and checks the retries on an SMTP failure; it needs `docker compose up -d`.
