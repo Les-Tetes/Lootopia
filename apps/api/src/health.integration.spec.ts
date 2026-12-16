@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
 import { AppModule } from './app.module';
+import { validateEnvironment } from './config/environment';
 import { configureApp } from './configure-app';
+import { JobQueueService } from './jobs/job-queue.service';
 import { PrismaService } from './prisma/prisma.service';
 
 import type { INestApplication } from '@nestjs/common';
@@ -37,10 +39,14 @@ async function readDatabaseUrl(): Promise<string> {
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
-  const environment = { port: 0, databaseUrl, isApiDocumentationServed: false };
+  const environment = { ...validateEnvironment({ DATABASE_URL: databaseUrl }), port: 0 };
+  // The job queue is tested in mail.integration.spec.ts; pg-boss could not start on the unreachable database.
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
-  }).compile();
+  })
+    .overrideProvider(JobQueueService)
+    .useValue({ addWorker: async () => { await Promise.resolve(); } })
+    .compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
   configureApp(app, environment);

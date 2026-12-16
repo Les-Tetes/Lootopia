@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 
 import { AppController } from './app.controller';
 import { ENVIRONMENT } from './config/environment';
+import { DEFAULT_JOB_QUEUE_SCHEMA, JOB_QUEUE_SCHEMA, JobQueueService } from './jobs/job-queue.service';
+import { DEFAULT_MAIL_RETRY_POLICY, MAIL_RETRY_POLICY, MailService } from './mail/mail.service';
 import { PrismaService } from './prisma/prisma.service';
 
 import type { Environment } from './config/environment';
@@ -14,7 +16,14 @@ export class AppModule {
     return {
       module: this,
       controllers: [AppController],
-      providers: [{ provide: ENVIRONMENT, useValue: environment }, PrismaService],
+      providers: [
+        { provide: ENVIRONMENT, useValue: environment },
+        PrismaService,
+        { provide: JOB_QUEUE_SCHEMA, useValue: DEFAULT_JOB_QUEUE_SCHEMA },
+        JobQueueService,
+        { provide: MAIL_RETRY_POLICY, useValue: DEFAULT_MAIL_RETRY_POLICY },
+        MailService,
+      ],
     };
   }
 }
