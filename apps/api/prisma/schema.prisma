@@ -186,7 +186,7 @@ model OrganizerRequest {
   requesterId String                 @map("id_demandeur") @db.Uuid
   adminId     String?                @map("id_admin") @db.Uuid
   requester   User                   @relation("OrganizerRequestRequester", fields: [requesterId], references: [id])
-  admin       User?                  @relation("OrganizerRequestAdmin", fields: [adminId], references: [id])
+  admin       User?                  @relation("OrganizerRequestAdmin", fields: [adminId], references: [id], onDelete: Restrict)
 
   @@index([requesterId])
   @@index([adminId])
@@ -211,7 +211,9 @@ model OrganizerNote {
   @@map("note_orga")
 }
 
-// Append-only history, kept as proof (§ 8.7): a trigger in the migration SQL rejects any UPDATE.
+// Append-only history, kept as proof (§ 8.7): triggers in the migration SQL reject any UPDATE or
+// TRUNCATE and set consentedAt to the insertion time (a back-dated consent cannot be inserted).
+// DELETE is reserved for the purge.
 model Consent {
   id          String   @id @default(uuid()) @map("id_consentement") @db.Uuid
   type        String
@@ -224,6 +226,7 @@ model Consent {
   @@map("consentement")
 }
 
+// At anonymization (RG-03), the user's tokens are deleted: targetValue may hold a new e-mail address.
 model Token {
   id          String    @id @default(uuid()) @map("id_jeton") @db.Uuid
   type        String
@@ -238,6 +241,7 @@ model Token {
   @@map("jeton")
 }
 
+// One export IN_PROGRESS per user at most (CU6.2): partial unique index in the migration SQL.
 model DataExport {
   id            String           @id @default(uuid()) @map("id_export") @db.Uuid
   status        DataExportStatus @default(IN_PROGRESS) @map("statut")
@@ -271,6 +275,8 @@ model Notification {
   @@map("notification")
 }
 
+// Append-only history (RG-13): triggers in the migration SQL reject any UPDATE or TRUNCATE.
+// DELETE is reserved for the 12-month purge (§ 8.7).
 model AuditLog {
   id         String   @id @default(uuid()) @map("id_action") @db.Uuid
   actionType String   @map("type_action")
@@ -294,7 +300,7 @@ model Setting {
   value     String   @map("valeur")
   updatedAt DateTime @default(now()) @updatedAt @map("date_modification") @db.Timestamptz(3)
   adminId   String?  @map("id_admin") @db.Uuid
-  admin     User?    @relation(fields: [adminId], references: [id])
+  admin     User?    @relation(fields: [adminId], references: [id], onDelete: Restrict)
 
   @@index([adminId])
   @@map("parametre")
@@ -302,6 +308,8 @@ model Setting {
 
 // Technical table, not linked to a user (RG-18): the key is a keyed hash, HMAC-SHA256 with a server
 // secret, of (e-mail typed, IP address): a plain hash could be reversed by enumerating IP addresses.
+// The second RG-18 limit (attempts per IP address, all e-mails) uses the same table with the key
+// HMAC-SHA256('ip:' + IP address).
 model LoginThrottle {
   key            String    @id @map("cle")
   failures       Int       @default(0) @map("echecs")
@@ -385,7 +393,7 @@ model Report {
   author         User         @relation("ReportAuthor", fields: [authorId], references: [id])
   hunt           Hunt?        @relation(fields: [huntId], references: [id], onDelete: Cascade)
   reportedUser   User?        @relation("ReportReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
-  admin          User?        @relation("ReportAdmin", fields: [adminId], references: [id])
+  admin          User?        @relation("ReportAdmin", fields: [adminId], references: [id], onDelete: Restrict)
 
   @@index([authorId])
   @@index([huntId])
@@ -510,7 +518,7 @@ model Attempt {
   optionId        String?       @map("id_option") @db.Uuid
   participation   Participation @relation(fields: [participationId], references: [id])
   step            Step          @relation(fields: [stepId], references: [id])
-  option          ChoiceOption? @relation(fields: [optionId], references: [id])
+  option          ChoiceOption? @relation(fields: [optionId], references: [id], onDelete: Restrict)
 
   // Attempts of a participation on a step (CU3.5: essais_max).
   @@index([participationId, stepId])

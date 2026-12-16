@@ -54,20 +54,38 @@ describe('data model: schema created by the migrations', () => {
 
     expect(columns).toEqual([]);
   });
+});
 
+describe('data model: secret columns', () => {
+  // Every text column whose name looks like a secret is listed and reviewed here: a new one
+  // (a plaintext token, a reset code, a TOTP secret...) makes this test fail until it is reviewed.
   it('stores passwords, tokens and download links only as hashes', async () => {
-    const columns = await database.client().$queryRaw<{ table_name: string; column_name: string }[]>`
-      SELECT table_name, column_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND column_name ~ '^(mdp|jeton|lien)'
-      ORDER BY table_name, column_name`;
+    const columns = await database.client().$queryRaw<{ column: string }[]>`
+      SELECT table_name || '.' || column_name AS column FROM information_schema.columns
+      WHERE table_schema = 'public' AND data_type IN ('text', 'character varying')
+        AND column_name ~ '(mdp|jeton|lien|cle|code|secret|token|password|url|valeur)'
+      ORDER BY 1`;
 
-    expect(columns).toEqual([
-      { table_name: 'demande_export', column_name: 'lien_expire_le' },
-      { table_name: 'demande_export', column_name: 'lien_hash' },
-      { table_name: 'jeton', column_name: 'jeton_hash' },
-      { table_name: 'notification', column_name: 'lien_cible' },
-      { table_name: 'session', column_name: 'jeton_hash' },
-      { table_name: 'utilisateur', column_name: 'mdp_hash' },
+    expect(columns.map(({ column }) => column)).toEqual([
+      'badge.visuel_url', // public image
+      'blocage_connexion.cle', // HMAC-SHA256 with a server secret
+      'chasse.code_acces', // shared access code of a private hunt, not a credential
+      'chasse.visuel_url', // public image
+      'demande_export.fichier_url', // internal storage path, never served
+      'demande_export.lien_hash',
+      'etape.code_attendu', // answer of a step, known to the organizer
+      'etape.code_qr', // content of the QR code placed on site
+      'jeton.jeton_hash',
+      'jeton.valeur_cible', // new e-mail of a pending change, deleted at anonymization
+      'notification.lien_cible', // in-app link, not a secret
+      'parametre.code_parametre',
+      'parametre.valeur',
+      'posseder.code_role',
+      'role.code_role',
+      'session.jeton_hash',
+      'tentative.photo_url', // photo sent as an answer, not a secret
+      'utilisateur.avatar_url',
+      'utilisateur.mdp_hash',
     ]);
   });
 });

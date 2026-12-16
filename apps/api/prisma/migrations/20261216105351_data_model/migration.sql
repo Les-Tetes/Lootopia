@@ -492,7 +492,7 @@ ALTER TABLE "session" ADD CONSTRAINT "session_id_utilisateur_fkey" FOREIGN KEY (
 ALTER TABLE "demande_orga" ADD CONSTRAINT "demande_orga_id_demandeur_fkey" FOREIGN KEY ("id_demandeur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "demande_orga" ADD CONSTRAINT "demande_orga_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "demande_orga" ADD CONSTRAINT "demande_orga_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "note_orga" ADD CONSTRAINT "note_orga_id_auteur_fkey" FOREIGN KEY ("id_auteur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -516,7 +516,7 @@ ALTER TABLE "notification" ADD CONSTRAINT "notification_id_utilisateur_fkey" FOR
 ALTER TABLE "journal_audit" ADD CONSTRAINT "journal_audit_id_acteur_fkey" FOREIGN KEY ("id_acteur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "parametre" ADD CONSTRAINT "parametre_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "parametre" ADD CONSTRAINT "parametre_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "chasse" ADD CONSTRAINT "chasse_id_organisateur_fkey" FOREIGN KEY ("id_organisateur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -537,7 +537,7 @@ ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_chasse_fkey" FOREIGN KE
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_utilisateur_signale_fkey" FOREIGN KEY ("id_utilisateur_signale") REFERENCES "utilisateur"("id_utilisateur") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "signalement" ADD CONSTRAINT "signalement_id_admin_fkey" FOREIGN KEY ("id_admin") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "etape" ADD CONSTRAINT "etape_id_chasse_fkey" FOREIGN KEY ("id_chasse") REFERENCES "chasse"("id_chasse") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -567,7 +567,7 @@ ALTER TABLE "tentative" ADD CONSTRAINT "tentative_id_participation_fkey" FOREIGN
 ALTER TABLE "tentative" ADD CONSTRAINT "tentative_id_etape_fkey" FOREIGN KEY ("id_etape") REFERENCES "etape"("id_etape") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "tentative" ADD CONSTRAINT "tentative_id_option_fkey" FOREIGN KEY ("id_option") REFERENCES "option_qcm"("id_option") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "tentative" ADD CONSTRAINT "tentative_id_option_fkey" FOREIGN KEY ("id_option") REFERENCES "option_qcm"("id_option") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "reveler" ADD CONSTRAINT "reveler_id_participation_fkey" FOREIGN KEY ("id_participation") REFERENCES "participation"("id_participation") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -610,16 +610,33 @@ ALTER TABLE "participation" ADD CONSTRAINT "participation_consentement_gps_date"
 ALTER TABLE "valider" ADD CONSTRAINT "valider_coordonnees_completes"
     CHECK (("latitude" IS NULL) = ("longitude" IS NULL));
 
--- Consents are an append-only history kept as proof (§ 8.7): a row is never rewritten (a withdrawal
--- is a new row), only deleted by the purge. Every UPDATE is rejected, the ON UPDATE CASCADE of the user
--- key included: a later data migration on this table must disable the trigger explicitly around it.
-CREATE FUNCTION "reject_consent_update"() RETURNS trigger LANGUAGE plpgsql AS $$
+-- Consents (§ 8.7) and the audit log (RG-13) are append-only histories kept as proof: a row is never
+-- rewritten (a consent withdrawal is a new row), only deleted by the purge. Every UPDATE and TRUNCATE
+-- is rejected, the ON UPDATE CASCADE of the user key included: a later data migration on these tables
+-- must disable the triggers explicitly around it. The function reads no table: search_path is irrelevant.
+CREATE FUNCTION "reject_history_change"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    RAISE EXCEPTION 'consentement is append-only: insert a new row instead of updating one';
+    RAISE EXCEPTION '% is append-only: % rejected, insert a new row instead', TG_TABLE_NAME, TG_OP;
 END;
 $$;
 CREATE TRIGGER "consent_append_only" BEFORE UPDATE ON "consentement"
-    FOR EACH ROW EXECUTE FUNCTION "reject_consent_update"();
+    FOR EACH ROW EXECUTE FUNCTION "reject_history_change"();
+CREATE TRIGGER "consent_no_truncate" BEFORE TRUNCATE ON "consentement"
+    FOR EACH STATEMENT EXECUTE FUNCTION "reject_history_change"();
+CREATE TRIGGER "audit_log_append_only" BEFORE UPDATE ON "journal_audit"
+    FOR EACH ROW EXECUTE FUNCTION "reject_history_change"();
+CREATE TRIGGER "audit_log_no_truncate" BEFORE TRUNCATE ON "journal_audit"
+    FOR EACH STATEMENT EXECUTE FUNCTION "reject_history_change"();
+
+-- A consent is dated by the database at insertion: the application cannot back-date one.
+CREATE FUNCTION "set_consent_date"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW."date_consentement" := CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER "consent_dated_now" BEFORE INSERT ON "consentement"
+    FOR EACH ROW EXECUTE FUNCTION "set_consent_date"();
 
 -- A report targets a hunt or a user account: exactly one of the two.
 ALTER TABLE "signalement" ADD CONSTRAINT "signalement_une_seule_cible"
@@ -654,6 +671,10 @@ CREATE UNIQUE INDEX "signalement_ouvert_auteur_chasse_key" ON "signalement"("id_
     WHERE "statut" = 'OUVERT' AND "id_chasse" IS NOT NULL;
 CREATE UNIQUE INDEX "signalement_ouvert_auteur_utilisateur_key" ON "signalement"("id_auteur", "id_utilisateur_signale")
     WHERE "statut" = 'OUVERT' AND "id_utilisateur_signale" IS NOT NULL;
+
+-- One export in progress per user (CU6.2: a new request is refused while one is running).
+CREATE UNIQUE INDEX "demande_export_en_cours_utilisateur_key" ON "demande_export"("id_utilisateur")
+    WHERE "statut" = 'EN_COURS';
 
 -- Reference data: the three roles and the crown reward ceiling of a hunt (RG-25).
 INSERT INTO "role" ("code_role", "libelle") VALUES
