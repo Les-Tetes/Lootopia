@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Generated Prisma client
+apps/api/src/generated/
+
+# Lockfile
+package-lock.json
+
+# Agent tooling and worktrees
+.claude/
+
+# Figures and binaries
+docs/figures/

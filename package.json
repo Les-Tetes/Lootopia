@@ -23,6 +23,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:e2e": "playwright test",
     "duplication": "jscpd"
@@ -51,6 +53,7 @@
     "jest": "30.5.2",
     "jiti": "2.7.0",
     "jscpd": "5.4.3",
+    "prettier": "3.10.3",
     "semantic-release": "25.0.9",
     "ts-jest": "29.4.15",
     "ts-node": "10.9.2",
