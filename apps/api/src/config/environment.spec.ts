@@ -8,7 +8,11 @@ describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {
     const environment = validateEnvironment({ PORT: '4000', DATABASE_URL: VALID_URL });
 
-    expect(environment).toEqual({ port: 4000, databaseUrl: VALID_URL });
+    expect(environment).toEqual({
+      port: 4000,
+      databaseUrl: VALID_URL,
+      isApiDocumentationServed: false,
+    });
   });
 
   it.each([
@@ -64,4 +68,26 @@ describe('validateEnvironment', () => {
       validateEnvironment({ DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
     ).toThrow('DATABASE_URL must be a PostgreSQL URL');
   });
+});
+
+describe('validateEnvironment: API documentation', () => {
+  it.each(['development', 'test', ' Development ', 'TEST'])(
+    'serves the API docs when NODE_ENV is %j',
+    (nodeEnvironment) => {
+      expect(
+        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
+          .isApiDocumentationServed,
+      ).toBe(true);
+    },
+  );
+
+  it.each([undefined, '', 'production', 'staging', 'dev'])(
+    'hides the API docs when NODE_ENV is %j (fail closed)',
+    (nodeEnvironment) => {
+      expect(
+        validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
+          .isApiDocumentationServed,
+      ).toBe(false);
+    },
+  );
 });

@@ -15,11 +15,13 @@ docker compose up -d                      # PostgreSQL (port 5432) and Mailpit (
 cp apps/api/.env.example apps/api/.env    # local settings, never committed
 npm run db:migrate                        # apply the Prisma migrations to the local database
 npm run db:generate                       # generate the Prisma Client (after each schema change)
-npm run dev:api   # http://localhost:3000/api/health
+npm run dev:api   # http://localhost:3000/health
 npm run dev:web   # http://localhost:5173
 ```
 
-The API refuses to start when `DATABASE_URL` is missing or invalid. `/api/health` answers 200 when the
+Uncomment `NODE_ENV=development` in `apps/api/.env` to get the Swagger interface on
+http://localhost:3000/api/docs (never in production, see [docs/api.md](docs/api.md)).
+The API refuses to start when `DATABASE_URL` is missing or invalid. `/health` answers 200 when the
 database is reachable, 503 otherwise. Stop the services with `docker compose down` (add `-v` to delete
 the database volume).
 

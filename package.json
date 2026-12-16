@@ -65,6 +65,7 @@
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
     "@parcel/watcher": false,
+    "@scarf/scarf": false,
     "fsevents": false
   }
 }
