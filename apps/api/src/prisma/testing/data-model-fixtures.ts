@@ -10,14 +10,14 @@ import { PrismaPg } from '@prisma/adapter-pg';
 
 import { PrismaClient } from '../../generated/prisma/client';
 
+import { isLocalDatabaseUrl } from './local-database-url';
+
 import type { Prisma } from '../../generated/prisma/client';
 
 export type Transaction = Prisma.TransactionClient;
 
 // Prisma error code of a unique constraint (or unique index) rejecting a row.
 export const UNIQUE_VIOLATION = { code: 'P2002' };
-
-const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 async function readUrlFromEnvironmentFile(): Promise<string | undefined> {
   try {
@@ -33,7 +33,7 @@ async function createTestPrismaClient(): Promise<PrismaClient> {
     throw new Error('DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.');
   }
   // These tests write to the database: never against a remote (shared) server.
-  if (!LOCAL_HOSTNAMES.has(new URL(url).hostname)) {
+  if (!isLocalDatabaseUrl(url)) {
     throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
   }
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
