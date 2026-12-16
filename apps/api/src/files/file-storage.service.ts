@@ -2,7 +2,7 @@
 // A file is named by a random UUID: no path is ever built from user input.
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -52,9 +52,21 @@ export class FileStorageService {
     const id = randomUUID();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory (FILES_DIRECTORY), no user input
     await mkdir(this.directory, { recursive: true, mode: DIRECTORY_MODE });
-    // `wx`: never overwrites an existing file.
+    const file = this.path(id, image.type);
+    // `wx`: never overwrites an existing file (nor removes it below, since it is not opened).
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory + random UUID generated here, no user input
-    await writeFile(this.path(id, image.type), image.content, { flag: 'wx', mode: FILE_MODE });
+    const handle = await open(file, 'wx', FILE_MODE);
+    try {
+      try {
+        await handle.writeFile(image.content);
+      } finally {
+        await handle.close();
+      }
+    } catch (error: unknown) {
+      // A failed write (disk full...) must not leave a partial file that nothing would read or remove.
+      await rm(file, { force: true });
+      throw error;
+    }
     return id;
   }
 

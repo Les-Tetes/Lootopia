@@ -1,7 +1,7 @@
-import { mkdir, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 
@@ -21,8 +21,18 @@ const KNOWN_ID = '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00';
 const itOnPosix = process.platform === 'win32' ? it.skip : it;
 
 afterEach(async () => {
+  jest.restoreAllMocks();
   await rm(DIRECTORY, { recursive: true, force: true });
 });
+
+// The prototype shared by every FileHandle, read from a handle of a temporary file.
+async function fileHandlePrototype(): Promise<{ writeFile: (data: Buffer) => Promise<void> }> {
+  await mkdir(DIRECTORY, { recursive: true });
+  const handle = await open(path.join(DIRECTORY, 'prototype.tmp'), 'w');
+  await handle.close();
+  await rm(path.join(DIRECTORY, 'prototype.tmp'));
+  return Object.getPrototypeOf(handle) as { writeFile: (data: Buffer) => Promise<void> };
+}
 
 describe('FileStorageService.storeImage', () => {
   it('saves the re-encoded image under a random UUID and reads it back with its type', async () => {
@@ -70,6 +80,17 @@ describe('FileStorageService.storeImage', () => {
       BadRequestException,
     );
     await expect(readdir(UPLOADS)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('FileStorageService.storeImage on a disk error', () => {
+  it('removes the partial file and rethrows when the write fails', async () => {
+    const diskFull = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+    jest.spyOn(await fileHandlePrototype(), 'writeFile').mockRejectedValueOnce(diskFull);
+    const storage = new FileStorageService(UPLOADS);
+
+    await expect(storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' })).rejects.toBe(diskFull);
+    await expect(readdir(UPLOADS)).resolves.toEqual([]);
   });
 });
 
