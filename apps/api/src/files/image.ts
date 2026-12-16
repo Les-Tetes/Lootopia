@@ -144,12 +144,13 @@ async function decodedBytes(buffer: Buffer): Promise<number> {
 }
 
 // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
-// failOn 'warning' (sharp's advice for untrusted input): corrupt pixel data is refused too.
+// failOn 'error': a broken or cut-off file is refused, but a JPEG that only makes the decoder warn (as some
+// phones produce) is accepted; the re-encoding writes it anew.
 async function reencode(buffer: Buffer, type: ImageType): Promise<Buffer> {
   if ((await decodedBytes(buffer)) > MAX_DECODED_BYTES) {
     throw invalidImage();
   }
-  return await sharp(buffer, { failOn: 'warning', limitInputPixels: MAX_IMAGE_PIXELS })
+  return await sharp(buffer, { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS })
     .timeout({ seconds: DECODE_TIMEOUT_SECONDS })
     .rotate()
     .toFormat(type)

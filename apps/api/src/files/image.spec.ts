@@ -37,6 +37,12 @@ async function createJpegWithGps(): Promise<Buffer> {
     .toBuffer();
 }
 
+// Varied pixels, so that the entropy-coded data of the JPEG is long enough to be altered in its middle.
+async function createVariedJpeg(): Promise<Buffer> {
+  const pixels = Buffer.from(Array.from({ length: 64 * 64 * 3 }, (_value, index) => (index * 7919) % 256));
+  return await sharp(pixels, { raw: { width: 64, height: 64, channels: 3 } }).jpeg().toBuffer();
+}
+
 async function expectInvalidImage(promise: Promise<unknown>): Promise<void> {
   await expect(promise).rejects.toBeInstanceOf(BadRequestException);
   await expect(promise).rejects.toMatchObject({ response: { code: 'INVALID_IMAGE', detail: INVALID_IMAGE_DETAIL } });
@@ -72,16 +78,22 @@ describe('processImage: type check', () => {
     await expectInvalidImage(processImage({ buffer: png.subarray(0, 40), mimetype: 'image/png' }));
   });
 
-  it('refuses a JPEG whose pixel data is corrupt behind valid headers', async () => {
-    // Varied pixels, so that the entropy-coded data is long enough to be corrupted in its middle.
-    const pixels = Buffer.from(Array.from({ length: 64 * 64 * 3 }, (_value, index) => (index * 7919) % 256));
-    const jpeg = await sharp(pixels, { raw: { width: 64, height: 64, channels: 3 } }).jpeg().toBuffer();
-    // A restart marker in the middle of the entropy-coded data: the decoder only warns about it.
-    const corrupt = Buffer.from(jpeg);
-    const position = Math.floor(corrupt.length * 0.6);
-    corrupt.writeUInt16BE(0xFF_D3, position);
+  it('refuses a JPEG whose pixel data is cut off behind valid headers', async () => {
+    const jpeg = await createVariedJpeg();
+    const cutOff = jpeg.subarray(0, Math.floor(jpeg.length * 0.6));
 
-    await expectInvalidImage(processImage({ buffer: corrupt, mimetype: 'image/jpeg' }));
+    await expectInvalidImage(processImage({ buffer: cutOff, mimetype: 'image/jpeg' }));
+  });
+
+  it('accepts a JPEG that only makes the decoder warn, as some phones produce', async () => {
+    // A stray restart marker in the middle of the entropy-coded data: libjpeg warns and goes on decoding.
+    const quirky = await createVariedJpeg();
+    quirky.writeUInt16BE(0xFF_D3, Math.floor(quirky.length * 0.6));
+
+    const image = await processImage({ buffer: quirky, mimetype: 'image/jpeg' });
+
+    expect(image.type).toBe('jpeg');
+    expect(detectImageType(image.content)).toBe('jpeg');
   });
 
   it.each(['text/plain', 'application/octet-stream'])('accepts an image whose declared type is generic (%j): the content decides', async (mimetype) => {

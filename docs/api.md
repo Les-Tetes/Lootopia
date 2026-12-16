@@ -91,7 +91,7 @@ lives in `apps/api/src/files/`.
   browser derives from the extension; `image/jpg` is read as `image/jpeg`) must match it, unless it is
   `application/octet-stream` (a Blob without a type) or `text/plain` (what the multipart parser gives a part sent
   without a type): the content then decides. Too big, another format, a
-  declared type that lies, a corrupt image (corrupt pixel data included) or a decode longer than 10 seconds:
+  declared type that lies, a broken or cut-off image (a JPEG that only makes the decoder warn is accepted) or a decode longer than 10 seconds:
   400 with the code `INVALID_IMAGE` and the detail
   `The file must be a JPEG, PNG or WebP image of 5 MB at most.` A request without a file gets the same answer. Other
   errors of the multipart parser (file sent under another field, more than one file, more than 20 text fields or a
