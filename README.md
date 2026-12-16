@@ -84,6 +84,8 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 - On Pull Requests to `main`, `pre-release.yml` runs `quality`, `test`, `build` and `e2e`
   (reused through `workflow_call`), then the pre-release version when the PR comes from `develop`.
   `pr-title` runs on its own.
+- On a push to `main` (the `develop` to `main` PR once merged), `release.yml` builds the project, then
+  publishes the release (see [Releases](#releases)).
 
 ## Pre-release versions
 
@@ -91,6 +93,17 @@ The Pull Request from `develop` to `main` gets a pre-release version (`.github/w
 shown in the job summary of the `pre-release` check, for example `0.4.0-pr.12.3`
 (next version `0.4.0`, PR #12, 3 commits).
 
-Once the other checks are green, semantic-release computes the next version in dry-run mode from the
-Conventional Commits since the last `vX.Y.Z` tag: `fix`/`perf` bump the patch, `feat` the minor and
-`!` the major version. Nothing is tagged or published. A PR with none of these commits gets no new version.
+Once the other checks are green, semantic-release computes the next version in dry-run mode on the
+merge commit of the PR (`main` with `develop` merged in), from the Conventional Commits since the last
+`vX.Y.Z` tag: `fix`/`perf` bump the patch, `feat` the minor and `!` the major version. Nothing is
+tagged or published. A PR with none of these commits gets no new version.
+
+## Releases
+
+When the `develop` to `main` PR is merged, `.github/workflows/release.yml` runs semantic-release
+(configuration in `.releaserc.json`) with the same rules as the pre-release, then pushes the `vX.Y.Z`
+tag and creates the GitHub Release, with notes grouped by commit type. With no `feat`, `fix`, `perf`
+or breaking commit since the last tag, no release is created.
+
+Merge the `develop` to `main` PR with a **merge commit**, not a squash: `main` then gets every
+Conventional Commit of `develop`, and the published version is the one the pre-release announced.
