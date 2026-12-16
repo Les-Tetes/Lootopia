@@ -3,13 +3,14 @@ import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/environment';
+import { configureApp } from './configure-app';
 
 async function bootstrap(): Promise<void> {
   // Throws before anything starts when the configuration is missing or invalid.
   const environment = validateEnvironment(process.env);
 
   const app = await NestFactory.create(AppModule.forRoot(environment));
-  app.setGlobalPrefix('api');
+  configureApp(app, environment);
   app.enableShutdownHooks();
 
   await app.listen(environment.port);

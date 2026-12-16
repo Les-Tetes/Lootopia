@@ -8,7 +8,7 @@ describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {
     const environment = validateEnvironment({ PORT: '4000', DATABASE_URL: VALID_URL });
 
-    expect(environment).toEqual({ port: 4000, databaseUrl: VALID_URL });
+    expect(environment).toEqual({ port: 4000, databaseUrl: VALID_URL, isApiDocumentationServed: false });
   });
 
   it.each([
@@ -22,6 +22,14 @@ describe('validateEnvironment', () => {
   it('defaults the port to 3000 when PORT is missing or invalid', () => {
     expect(validateEnvironment({ DATABASE_URL: VALID_URL }).port).toBe(3000);
     expect(validateEnvironment({ PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(3000);
+  });
+
+  it.each(['development', 'test', ' Development ', 'TEST'])('serves the API docs when NODE_ENV is %j', (nodeEnvironment) => {
+    expect(validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed).toBe(true);
+  });
+
+  it.each([undefined, '', 'production', 'staging', 'dev'])('hides the API docs when NODE_ENV is %j (fail closed)', (nodeEnvironment) => {
+    expect(validateEnvironment({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed).toBe(false);
   });
 
   it('throws when DATABASE_URL is missing', () => {
