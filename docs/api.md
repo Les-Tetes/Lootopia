@@ -119,24 +119,26 @@ lives in `apps/api/src/files/`.
   `canRead(fileId, request)` says whether the file is attached to a resource of this type that the caller may see.
   The file is served when one policy grants it. The policies are passed to `FilesModule.forRoot(directory, policies)`
   in `app.module.ts`. None exists yet (the resources come with later tickets): until then every
-  file answers 404. The route is public for the authentication guard, since an `<img>` sends no `Authorization` header;
-  when a valid token is sent anyway, the policies find the caller in `request.user` (see Authentification).
+  file answers 404. Like every protected route, it first needs a session (see Authentification); the policies find the
+  caller in `request.user`. An `<img src>` cannot send the `Authorization` header: the PWA shows these images with the
+  `ProtectedImage` component (`apps/web/src/components/ProtectedImage.tsx`), which fetches the file with the access
+  token (`api.requestBlob`) and displays it from an object URL, released when the image leaves the page.
 
 ## Authentification
 
 Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). The code lives in `apps/api/src/auth/`.
 
 - **Deny by default.** A global guard (`AuthGuard`) protects every route. A public route says so with `@Public()`:
-  `POST /auth/register`, `POST /auth/login`, `GET /health` and `GET /files/{id}`. On every other route the guard checks
-  the access token (`Authorization: Bearer <token>`, scheme in any case), then reads the session by its id: it must not be revoked nor expired, it must
+  `POST /auth/register`, `POST /auth/login` and `GET /health`. On every other route the guard checks the access token
+  (`Authorization: Bearer <token>`, scheme in any case), then reads the session by its id: it must not be revoked nor expired, it must
   belong to the user of the token, and the account must be active (not banned, not suspended until a later date).
   Otherwise: 401 with the code `UNAUTHENTICATED`. A revoked session is therefore refused at the next request. The
-  controllers read the caller in `request.user`: `{ id, roles, sessionId }`. On a public route, the guard never refuses
-  the request, but sets `request.user` when a valid token is sent.
+  controllers read the caller in `request.user`: `{ id, roles, sessionId }`.
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
   `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id). The
-  refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`, `Secure`,
-  `SameSite=Strict`, `Path=/api/v1/auth`); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
+  refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`,
+  `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` with `NODE_ENV=production` only, so that a phone can use the
+  development server over plain http on a LAN address); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
   keeps the access token in memory only. Renewing and closing a session come with tickets P001-011 and P001-013.
 - **Passwords.** Hashed with Argon2id (`@node-rs/argon2`: 19 MiB, 2 passes, 1 thread). Policy (RG-01): 12 characters at
   least (code points), an uppercase letter, a digit and a special character (any character that is not a letter or a
@@ -144,7 +146,7 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
 
 | Route | Body | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /auth/register` | `email`, `nickname` (3 to 30 letters, digits, spaces, `.`, `-`, `_`), `password`, `acceptTerms: true`, `confirmMinimumAge: true` | 201 | 400 `VALIDATION_FAILED` (also for any other field, such as `role`); 409 `REGISTRATION_REFUSED`; 409 `NICKNAME_TAKEN` |
+| `POST /auth/register` | `email`, `nickname` (3 to 30 letters, digits, `.`, `-`, `_`, no space), `password`, `acceptTerms: true`, `confirmMinimumAge: true` | 201 | 400 `VALIDATION_FAILED` (also for any other field, such as `role`); 409 `REGISTRATION_REFUSED`; 409 `NICKNAME_TAKEN` |
 | `POST /auth/login` | `email`, `password` | 200 | 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_SUSPENDED` (`reason`, `suspensionEndsAt`) or `ACCOUNT_BANNED` (`reason`) |
 
 Both answer `{ accessToken, expiresIn: 900, user: { id, nickname, roles } }` and set the refresh cookie. The account is
