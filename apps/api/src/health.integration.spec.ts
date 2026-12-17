@@ -3,15 +3,24 @@
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
 
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
-import { AppModule } from './app.module';
+import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
 import { PrismaService } from './prisma/prisma.service';
 import { isLocalDatabaseUrl } from './prisma/testing/local-database-url';
 
 import type { INestApplication } from '@nestjs/common';
+
+// Imported once @nestjs/common is loaded: @nestjs/throttler (in AppModule) is a CommonJS package that
+// requires the ES module @nestjs/common, which Jest refuses while it links the test's imports. Loading
+// it may take a while on a cold cache: beforeAll waits for it with a longer timeout than a test.
+const appModule = import('./app.module.js');
+
+beforeAll(async () => {
+  await appModule;
+}, 30_000);
 
 // Port 1 is never a PostgreSQL server: the connection is refused at once.
 const UNREACHABLE_DATABASE_URL = 'postgresql://user:password@127.0.0.1:1/lootopia';
@@ -40,12 +49,8 @@ async function readDatabaseUrl(): Promise<string> {
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
-  const environment = {
-    port: 0,
-    databaseUrl,
-    isApiDocumentationServed: false,
-    filesDirectory: 'unused',
-  };
+  const environment = createTestEnvironment({ databaseUrl });
+  const { AppModule } = await appModule;
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
   }).compile();

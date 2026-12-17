@@ -42,6 +42,13 @@ an HTML page:
 - Invalid JSON and a badly encoded path answer 400 with a fixed `detail`: the parser message, which quotes the
   request, is not sent back.
 
+## Rate limit and security headers
+
+All routes, `/health` included, share one rate limit counter per client IP address (60 requests per 60 seconds by
+default, `RATE_LIMIT` and `RATE_LIMIT_WINDOW_SECONDS`). Beyond it the API answers `429` problem details with the code
+`TOO_MANY_REQUESTS` and a `Retry-After` header (seconds). Security headers, CORS and the OWASP review are described in
+[securite.md](securite.md).
+
 ## Validation
 
 Inputs (body, query, parameters) are declared in DTO classes with class-validator. The validation
