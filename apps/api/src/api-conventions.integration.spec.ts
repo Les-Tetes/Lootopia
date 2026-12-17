@@ -210,6 +210,34 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
     expect(unprefixed.status).toBe(404);
   });
 
+  it.each([
+    ['GET', '/nope'],
+    ['GET', '/api/v1/nope'],
+    ['POST', '/nope'],
+    ['POST', '/api/v1/nope'],
+    ['DELETE', '/api/v1/items'],
+    ['PUT', '/health'],
+    ['GET', '/health/nope'],
+    ['GET', '/api/docs/nope'],
+    ['GET', '/%'],
+    ['GET', '/api/v1/%'],
+  ])('answers problem+json, never an HTML page, for %s %s', async (method, path) => {
+    const app = await startApp(true);
+
+    const response = await request(app, path, { method });
+    const body = await response.text();
+
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+    expect(body).not.toContain('<');
+    expect(JSON.parse(body)).toMatchObject({
+      type: 'about:blank',
+      status: response.status,
+      code: expect.any(String),
+      instance: expect.any(String),
+    });
+    expect([400, 404]).toContain(response.status);
+  });
+
   it('answers a generic 500 without stack trace for an unexpected error', async () => {
     const app = await startApp(false);
 

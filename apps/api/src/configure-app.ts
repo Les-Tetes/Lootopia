@@ -18,9 +18,20 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
+// Nest mounts its "route not found" handler on the global prefix only (and on the excluded routes):
+// elsewhere, an unknown route would get Express's HTML page. Asking for the handler at the root
+// sends every unknown route, prefixed or not, through the global filter (problem+json).
+function answerUnknownRoutesEverywhere(app: INestApplication): void {
+  const adapter = app.getHttpAdapter();
+  const mountNotFoundHandler = adapter.setNotFoundHandler?.bind(adapter);
+  adapter.setNotFoundHandler = (handler: () => void): unknown =>
+    mountNotFoundHandler?.(handler, '');
+}
+
 export function configureApp(app: INestApplication, environment: Environment): void {
   // The health route stays outside the version prefix, at /health, for the supervision (cahier § 8.6, § 8.9).
   app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'health', method: RequestMethod.GET }] });
+  answerUnknownRoutesEverywhere(app);
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new ProblemDetailsFilter(app.get(HttpAdapterHost)));
   // Fail closed: without NODE_ENV=development or test (unset included), /api/docs is not served.
