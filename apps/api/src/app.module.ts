@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AppController } from './app.controller';
+import { AuthModule } from './auth/auth.module';
 import { ENVIRONMENT } from './config/environment';
 import { FilesModule } from './files/files.module';
 import { PrismaService } from './prisma/prisma.service';
@@ -14,9 +15,15 @@ export class AppModule {
   public static forRoot(environment: Environment): DynamicModule {
     return {
       module: this,
-      imports: [FilesModule.forRoot(environment.filesDirectory)],
+      // Global: the feature modules (AuthModule...) get the environment and PrismaService.
+      global: true,
+      imports: [
+        FilesModule.forRoot(environment.filesDirectory),
+        AuthModule.forRoot(environment.jwtSecret),
+      ],
       controllers: [AppController],
       providers: [{ provide: ENVIRONMENT, useValue: environment }, PrismaService],
+      exports: [ENVIRONMENT, PrismaService],
     };
   }
 }

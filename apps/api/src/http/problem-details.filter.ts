@@ -21,15 +21,32 @@ export interface ProblemDetails {
   instance: string;
   code: string;
   errors?: FieldError[];
+  // RFC 9457 extension members, for example the reason of a sanction (see readExtensions).
+  [extension: string]: unknown;
 }
+
+export type ProblemExtensionValue = string | number | boolean | null;
 
 // What a feature module may put in an HttpException body, for example
 // `new ConflictException({ code: 'HUNT_LOCKED', detail: 'The hunt is locked.' })`.
+// `extensions` adds members to the problem, for example `{ reason: '...' }`.
 interface ProblemOverrides {
   code?: string | undefined;
   detail?: string | undefined;
   errors?: FieldError[] | undefined;
+  extensions?: Record<string, ProblemExtensionValue> | undefined;
 }
+
+// Extension members never replace a standard member of the problem.
+const RESERVED_MEMBERS = new Set([
+  'type',
+  'title',
+  'status',
+  'detail',
+  'instance',
+  'code',
+  'errors',
+]);
 
 const UNEXPECTED_ERROR_DETAIL = 'An unexpected error occurred.';
 // The messages of these parse errors quote the request (body or path): they never reach the client.
@@ -65,17 +82,36 @@ function readFieldErrors(value: unknown): FieldError[] | undefined {
     : undefined;
 }
 
+function isExtensionValue(value: unknown): value is ProblemExtensionValue {
+  return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+}
+
+// Only flat values (text, number, boolean, null) under a name that is not a standard member.
+function readExtensions(value: unknown): Record<string, ProblemExtensionValue> | undefined {
+  const isObject = typeof value === 'object' && value !== null && !Array.isArray(value);
+  return isObject
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, ProblemExtensionValue] =>
+            !RESERVED_MEMBERS.has(entry[0]) && isExtensionValue(entry[1]),
+        ),
+      )
+    : undefined;
+}
+
 // A 5xx shows only a `detail` given on purpose: its `message` may wrap an internal error
 // (for example `new InternalServerErrorException(error.message)`).
 function readOverrides(response: string | object, isServerError: boolean): ProblemOverrides {
   if (typeof response === 'string') {
     return isServerError ? {} : { detail: response };
   }
-  const { code, detail, errors, message } = response as Record<string, unknown>;
+  const { code, detail, errors, extensions, message } = response as Record<string, unknown>;
   return {
     code: typeof code === 'string' ? code : undefined,
     detail: isServerError ? readText(detail) : (readText(detail) ?? readText(message)),
     errors: readFieldErrors(errors),
+    // A 5xx keeps none: like its message, they may come from an internal error.
+    extensions: isServerError ? undefined : readExtensions(extensions),
   };
 }
 
@@ -114,6 +150,7 @@ export function toProblemDetails(exception: unknown, instance: string): ProblemD
   const overrides = exception instanceof HttpException ? readHttpOverrides(exception, status) : {};
   const title = STATUS_TITLES.get(String(status)) ?? 'Error';
   return {
+    ...overrides.extensions,
     type: 'about:blank',
     title,
     status,
