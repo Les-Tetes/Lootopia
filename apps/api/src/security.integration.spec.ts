@@ -100,7 +100,7 @@ describe('Security headers (integration)', () => {
         "font-src 'self' data:",
         "form-action 'self'",
         "frame-ancestors 'self'",
-        `img-src 'self' data: ${TEST_MAP_TILE_ORIGIN}`,
+        `img-src 'self' data: blob: ${TEST_MAP_TILE_ORIGIN}`,
         "object-src 'none'",
         "script-src 'self'",
         "script-src-attr 'none'",
@@ -158,7 +158,7 @@ describe('Security headers: Swagger UI, 429 and preflight (integration)', () => 
     const response = await request(app, '/api/v1/pings');
 
     expect(response.headers.get('content-security-policy')).toContain(
-      "img-src 'self' data: https://tiles.example;",
+      "img-src 'self' data: blob: https://tiles.example;",
     );
   });
 });
