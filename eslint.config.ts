@@ -145,8 +145,9 @@ export default defineConfig(
   },
   // Test files must contain tests. eslint-plugin-sonarjs >= 4.2.3 no longer enables this rule in
   // its recommended config (it would flag every file), so it is scoped to test files here.
+  // Same patterns as the `testMatch` of jest.config.ts (api, web) and playwright.config.ts.
   {
-    files: ['**/*.{spec,test}.{ts,tsx}', '**/*.e2e.ts'],
+    files: ['apps/api/**/*.spec.ts', 'apps/web/**/*.test.{ts,tsx}', 'apps/web/e2e/**/*.e2e.ts'],
     rules: { 'sonarjs/no-empty-test-file': 'error' },
   },
   // Last: turns off the ESLint rules that clash with Prettier (formatting belongs to Prettier).
