@@ -27,7 +27,8 @@ an HTML page:
 ```
 
 - `title` is the HTTP status text, `instance` the request path, without the query string (which may
-  carry personal data; it is also removed from the `detail` of an unknown route).
+  carry personal data). An unknown route answers the fixed `detail` "The requested route does not
+  exist.", which never repeats the request.
 - `code` is a stable application code. By default it is derived from the status (`NOT_FOUND`,
   `CONFLICT`...); a module gives its own code in the exception body:
   `throw new ConflictException({ code: 'HUNT_LOCKED', detail: 'The hunt is locked.' })`.

@@ -1,5 +1,5 @@
 // HTTP conventions of the API (cahier § 8.6), applied by main.ts and by the integration tests.
-import { Logger, RequestMethod } from '@nestjs/common';
+import { Logger, NotFoundException, RequestMethod } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
@@ -26,14 +26,20 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
-// Nest mounts its "route not found" handler on the global prefix and on the excluded routes only:
-// any other unknown route would get Express's HTML page. Asking for the handler at the root
-// sends every unknown route, prefixed or not, through the global filter (problem+json).
+export const ROUTE_NOT_FOUND_DETAIL = 'The requested route does not exist.';
+
+// Nest's HttpServer contract: at init(), after every route, the core calls setNotFoundHandler once,
+// then setErrorHandler, which receives the errors passed to next(). Nest's own handler covers only
+// the global prefix and the excluded routes (any other unknown route got Express's HTML page) and
+// its detail, "Cannot GET <url>", repeats the request. Ours, at the root, sends every unknown route
+// to the global filter: 404 problem+json with a fixed detail. Not a catch-all controller: the
+// global guards (authentication) would answer 401 before the 404.
 function answerUnknownRoutesEverywhere(app: INestApplication): void {
   const adapter = app.getHttpAdapter();
-  const mountNotFoundHandler = adapter.setNotFoundHandler?.bind(adapter);
-  adapter.setNotFoundHandler = (handler: () => void): unknown =>
-    mountNotFoundHandler?.(handler, '');
+  adapter.setNotFoundHandler = (): unknown =>
+    adapter.use((_request: unknown, _response: unknown, next: (error: unknown) => void) => {
+      next(new NotFoundException(ROUTE_NOT_FOUND_DETAIL));
+    });
 }
 
 export function configureApp(app: INestApplication, environment: Environment): void {

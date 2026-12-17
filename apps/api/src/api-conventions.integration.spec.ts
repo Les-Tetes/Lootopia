@@ -1,5 +1,7 @@
 // Integration test of the HTTP conventions (cahier § 8.6) on a real server.
 // No database needed: the test controller never queries it.
+import { connect } from 'node:net';
+
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import {
   Body,
@@ -17,7 +19,7 @@ import { Type } from 'class-transformer';
 import { IsString, ValidateNested } from 'class-validator';
 
 import { createTestEnvironment } from './config/testing/test-environment';
-import { configureApp } from './configure-app';
+import { configureApp, ROUTE_NOT_FOUND_DETAIL } from './configure-app';
 import { paginate, PaginationQuery } from './http/pagination';
 
 import type { Paginated } from './http/pagination';
@@ -86,6 +88,24 @@ async function startApp(isApiDocumentationServed: boolean): Promise<INestApplica
 
 async function request(app: INestApplication, path: string, init?: RequestInit): Promise<Response> {
   return await fetch(`${await app.getUrl()}${path}`, init);
+}
+
+// fetch percent-encodes the path: a raw socket sends it as an attacker would.
+async function sendRaw(app: INestApplication, requestLine: string): Promise<string> {
+  const { port } = new URL(await app.getUrl());
+  return await new Promise((resolve, reject) => {
+    const socket = connect(Number(port), '127.0.0.1');
+    let answer = '';
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      answer += chunk;
+    });
+    socket.on('end', () => {
+      resolve(answer);
+    });
+    socket.on('error', reject);
+    socket.end(`${requestLine}\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`);
+  });
 }
 
 const startedApps: INestApplication[] = [];
@@ -200,7 +220,7 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
     await expect(unknown.json()).resolves.toMatchObject({
       status: 404,
       code: 'NOT_FOUND',
-      detail: 'Cannot GET /api/v1/unknown',
+      detail: ROUTE_NOT_FOUND_DETAIL,
       instance: '/api/v1/unknown',
     });
     expect(unprefixed.status).toBe(404);
@@ -228,6 +248,7 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
       type: 'about:blank',
       status,
       code,
+      detail: ROUTE_NOT_FOUND_DETAIL,
       instance: path,
     });
     expect(response.status).toBe(status);
@@ -247,6 +268,62 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
       instance: '/api/v1/items/broken',
       code: 'INTERNAL_SERVER_ERROR',
     });
+  });
+});
+
+describe('API conventions: hostile requests on unknown routes (integration)', () => {
+  it('never repeats a raw HTML path in the detail of a 404', async () => {
+    const app = await startApp(true);
+
+    const answer = await sendRaw(app, 'GET /<script>alert(1)</script> HTTP/1.1');
+
+    expect(answer).toMatch(/^HTTP\/1\.1 404 /u);
+    expect(answer).toMatch(/content-type: application\/problem\+json/iu);
+    expect(answer).toMatch(/x-content-type-options: nosniff/iu);
+    expect(answer).toContain(`"detail":"${ROUTE_NOT_FOUND_DETAIL}"`);
+  });
+
+  it('answers 404 without a body to HEAD on an unknown route', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/nope', { method: 'HEAD' });
+
+    expect(response.status).toBe(404);
+    await expect(response.text()).resolves.toBe('');
+  });
+
+  // The CORS layer (#109) answers every OPTIONS itself, before any route: never Express's page.
+  it('answers OPTIONS on an unknown route with an empty 204 from the CORS layer', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/nope', { method: 'OPTIONS' });
+
+    expect(response.status).toBe(204);
+    await expect(response.text()).resolves.toBe('');
+  });
+
+  it('answers 400 with a fixed detail for a badly encoded route parameter', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/api/v1/items/%FF');
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      detail: 'The request path is not valid.',
+    });
+  });
+
+  it('keeps the security headers and refuses a foreign origin on an unknown route', async () => {
+    const app = await startApp(true);
+
+    const response = await request(app, '/nope', {
+      headers: { Origin: 'https://foreign.example' },
+    });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-security-policy')).not.toBeNull();
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
   });
 });
 
