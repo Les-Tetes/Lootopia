@@ -23,6 +23,7 @@ describe('validateEnvironment', () => {
       isApiDocumentationServed: false,
       filesDirectory: path.resolve('uploads'),
       jwtSecret: JWT_SECRET,
+      isProduction: false,
     });
   });
 
@@ -117,6 +118,26 @@ describe('validateEnvironment: API documentation', () => {
       expect(
         validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isApiDocumentationServed,
       ).toBe(false);
+    },
+  );
+});
+
+describe('validateEnvironment: production', () => {
+  it.each(['production', ' Production '])(
+    'is production when NODE_ENV is %j',
+    (nodeEnvironment) => {
+      expect(validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isProduction).toBe(
+        true,
+      );
+    },
+  );
+
+  it.each([undefined, 'development', 'test', 'staging'])(
+    'is not production when NODE_ENV is %j',
+    (nodeEnvironment) => {
+      expect(validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isProduction).toBe(
+        false,
+      );
     },
   );
 });

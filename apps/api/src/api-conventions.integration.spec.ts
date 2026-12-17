@@ -83,6 +83,7 @@ async function startApp(isApiDocumentationServed: boolean): Promise<INestApplica
     isApiDocumentationServed,
     filesDirectory: 'unused',
     jwtSecret: 'test-secret-of-at-least-32-chars!',
+    isProduction: false,
   });
   await app.listen(0, '127.0.0.1');
   startedApps.push(app);

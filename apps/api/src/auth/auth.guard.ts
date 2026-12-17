@@ -83,18 +83,15 @@ export class AuthGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    if (isPublic === true && readBearerToken(request) === undefined) {
+    if (isPublic === true) {
       return true;
     }
-    // A public route still learns who calls when a valid token is sent (file access policies), but
-    // never refuses the request.
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const user = await this.authenticate(request);
-    if (user !== undefined) {
-      request.user = user;
-    } else if (isPublic !== true) {
+    if (user === undefined) {
       throw unauthenticated();
     }
+    request.user = user;
     return true;
   }
 }

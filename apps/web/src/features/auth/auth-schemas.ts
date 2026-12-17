@@ -15,8 +15,8 @@ export const registerSchema = z.object({
     .min(3, 'Le pseudo doit contenir au moins 3 caractères.')
     .max(30, 'Le pseudo doit contenir au plus 30 caractères.')
     .regex(
-      /^[\p{L}\p{N} ._-]+$/u,
-      'Le pseudo ne peut contenir que des lettres, des chiffres, des espaces, des points, des tirets et des tirets bas.',
+      /^[\p{L}\p{N}._-]+$/u,
+      'Le pseudo ne peut contenir que des lettres, des chiffres, des points, des tirets et des tirets bas, sans espace.',
     ),
   password: z
     .string()

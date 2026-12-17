@@ -23,7 +23,8 @@ describe('POST /auth/register (CU1.1)', () => {
     expect(cookie).toMatch(/^refresh_token=[\w-]{43};/u);
     expect(cookie).toContain('Path=/api/v1/auth');
     expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('Secure');
+    // Secure in production only (NODE_ENV=production); the test app runs as development.
+    expect(cookie).not.toContain('Secure');
     expect(cookie).toContain('SameSite=Strict');
     const user = await auth.prisma().user.findFirstOrThrow({
       where: { email: body['email'] as string },
@@ -127,5 +128,18 @@ describe('POST /auth/register: e-mail or nickname used (CU1.1)', () => {
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toMatchObject({ code: 'NICKNAME_TAKEN' });
+  });
+
+  it('register_nicknameWithSpace_returns400', async () => {
+    const response = await auth.post(
+      '/auth/register',
+      auth.registration({ nickname: 'Jean Dupont' }),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      errors: [{ field: 'nickname' }],
+    });
   });
 });

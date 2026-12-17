@@ -13,7 +13,6 @@ import { AppModule } from '../../app.module';
 import { configureApp } from '../../configure-app';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isLocalDatabaseUrl } from '../../prisma/testing/local-database-url';
-import { Public } from '../public.decorator';
 
 import type { AuthenticatedUser } from '../auth.guard';
 import type { INestApplication } from '@nestjs/common';
@@ -28,13 +27,6 @@ class TestProtectedController {
   @Get()
   public whoAmI(@Req() request: { user: AuthenticatedUser }): AuthenticatedUser {
     return request.user;
-  }
-
-  // Stands for a public route that adapts to the caller (GET /files/{id}).
-  @Public()
-  @Get('public')
-  public whoIsThere(@Req() request: { user?: AuthenticatedUser }): { userId: string | null } {
-    return { userId: request.user?.id ?? null };
   }
 }
 
@@ -59,6 +51,7 @@ async function startApp(): Promise<INestApplication> {
     isApiDocumentationServed: false,
     filesDirectory: 'unused',
     jwtSecret: 'test-secret-of-at-least-32-chars!',
+    isProduction: false,
   };
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment), TestProtectedModule],

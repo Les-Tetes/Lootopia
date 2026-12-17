@@ -11,6 +11,7 @@ function createService(): PrismaService {
     isApiDocumentationServed: false,
     filesDirectory: 'unused',
     jwtSecret: 'test-secret-of-at-least-32-chars!',
+    isProduction: false,
   });
 }
 

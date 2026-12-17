@@ -1,5 +1,6 @@
-// Cookie of the refresh token (RG-17, cahier § 8.3): httpOnly, Secure, SameSite=Strict, sent back
-// only to /api/v1/auth (refresh and logout, later tickets).
+// Cookie of the refresh token (RG-17, cahier § 8.3): httpOnly, SameSite=Strict, sent back only to
+// /api/v1/auth (refresh and logout, later tickets). Secure in production only: in development the
+// PWA may be opened over plain http on a LAN address (phone), where a Secure cookie is dropped.
 import type { OpenedSession } from './auth.service';
 
 export const REFRESH_COOKIE_NAME = 'refresh_token';
@@ -13,10 +14,11 @@ export interface CookieResponse {
 export function setRefreshCookie(
   response: CookieResponse,
   refreshToken: OpenedSession['refreshToken'],
+  isSecure: boolean,
 ): void {
   response.cookie(REFRESH_COOKIE_NAME, refreshToken.value, {
     httpOnly: true,
-    secure: true,
+    secure: isSecure,
     sameSite: 'strict',
     path: REFRESH_COOKIE_PATH,
     expires: refreshToken.expiresAt,

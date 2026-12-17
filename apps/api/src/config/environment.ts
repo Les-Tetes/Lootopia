@@ -13,6 +13,8 @@ export interface Environment {
   readonly filesDirectory: string;
   // Secret that signs the access tokens (JWT, HS256, cahier § 8.3): at least 32 characters.
   readonly jwtSecret: string;
+  // NODE_ENV=production: the refresh cookie is then Secure (sent over https only).
+  readonly isProduction: boolean;
 }
 
 const DEFAULT_PORT = 3000;
@@ -78,13 +80,13 @@ function validateJwtSecret(rawSecret: string | undefined): string {
 }
 
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
+  const nodeEnvironment = variables['NODE_ENV']?.trim().toLowerCase() ?? '';
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(
-      variables['NODE_ENV']?.trim().toLowerCase() ?? '',
-    ),
+    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(nodeEnvironment),
     filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
     jwtSecret: validateJwtSecret(variables['JWT_SECRET']),
+    isProduction: nodeEnvironment === 'production',
   };
 }

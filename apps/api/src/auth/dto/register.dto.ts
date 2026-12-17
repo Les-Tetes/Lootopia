@@ -26,14 +26,14 @@ export class RegisterDto {
     example: 'Explorer_42',
     minLength: MIN_NICKNAME_LENGTH,
     maxLength: MAX_NICKNAME_LENGTH,
-    description: 'Letters, digits, spaces, dots, hyphens and underscores.',
+    description: 'Letters, digits, dots, hyphens and underscores, no space.',
   })
   @Transform(trim)
   @IsString()
   @MinLength(MIN_NICKNAME_LENGTH)
   @MaxLength(MAX_NICKNAME_LENGTH)
-  @Matches(/^[\p{L}\p{N} ._-]+$/u, {
-    message: 'nickname may only contain letters, digits, spaces, dots, hyphens and underscores',
+  @Matches(/^[\p{L}\p{N}._-]+$/u, {
+    message: 'nickname may only contain letters, digits, dots, hyphens and underscores',
   })
   public nickname: string;
 

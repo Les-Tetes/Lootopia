@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, HttpStatus, Inject, Post, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -10,6 +10,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { ENVIRONMENT } from '../config/environment';
+
 import { AuthService } from './auth.service';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
@@ -17,25 +19,29 @@ import { RegisterDto } from './dto/register.dto';
 import { Public } from './public.decorator';
 import { setRefreshCookie } from './refresh-cookie';
 
+import type { Environment } from '../config/environment';
 import type { OpenedSession } from './auth.service';
 import type { CookieResponse } from './refresh-cookie';
 
 const COOKIE_NOTE =
-  'Sets the refresh token in the httpOnly cookie `refresh_token` (path /api/v1/auth, 30 days).';
+  'Sets the refresh token in the httpOnly cookie `refresh_token` (path /api/v1/auth, 30 days, Secure in production).';
 
 type AuthResponseBody = Omit<OpenedSession, 'refreshToken'>;
-
-// The refresh token goes in the cookie only, never in the body.
-function sendSession(response: CookieResponse, session: OpenedSession): AuthResponseBody {
-  setRefreshCookie(response, session.refreshToken);
-  return { accessToken: session.accessToken, expiresIn: session.expiresIn, user: session.user };
-}
 
 @ApiTags('auth')
 @Public()
 @Controller('auth')
 export class AuthController {
-  public constructor(private readonly auth: AuthService) {}
+  public constructor(
+    private readonly auth: AuthService,
+    @Inject(ENVIRONMENT) private readonly environment: Environment,
+  ) {}
+
+  // The refresh token goes in the cookie only, never in the body.
+  private sendSession(response: CookieResponse, session: OpenedSession): AuthResponseBody {
+    setRefreshCookie(response, session.refreshToken, this.environment.isProduction);
+    return { accessToken: session.accessToken, expiresIn: session.expiresIn, user: session.user };
+  }
 
   @Post('register')
   @ApiOperation({
@@ -56,7 +62,7 @@ export class AuthController {
     @Headers('user-agent') userAgent: string | undefined,
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<AuthResponseBody> {
-    return sendSession(response, await this.auth.register(body, userAgent));
+    return this.sendSession(response, await this.auth.register(body, userAgent));
   }
 
   @Post('login')
@@ -75,6 +81,6 @@ export class AuthController {
     @Headers('user-agent') userAgent: string | undefined,
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<AuthResponseBody> {
-    return sendSession(response, await this.auth.login(body, userAgent));
+    return this.sendSession(response, await this.auth.login(body, userAgent));
   }
 }
