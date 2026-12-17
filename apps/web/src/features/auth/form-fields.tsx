@@ -54,9 +54,14 @@ export function SubmitButton({
   pendingLabel,
 }: Readonly<{ isSubmitting: boolean; label: string; pendingLabel: string }>): JSX.Element {
   return (
-    <Button type="submit" disabled={isSubmitting}>
-      {isSubmitting ? pendingLabel : label}
-    </Button>
+    <>
+      <Button type="submit" disabled={isSubmitting}>
+        {isSubmitting ? pendingLabel : label}
+      </Button>
+      <span role="status" className="sr-only">
+        {isSubmitting ? pendingLabel : ''}
+      </span>
+    </>
   );
 }
 

@@ -92,7 +92,17 @@ test('un joueur connecté qui revient sur le formulaire est renvoyé au catalogu
   await expect(page).toHaveURL('/hunts');
 
   await page.getByRole('link', { name: 'Accueil' }).click();
-  await page.getByRole('link', { name: 'Créer un compte' }).click();
+  await expect(page.getByRole('link', { name: 'Créer un compte' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Accéder à mon espace' }).click();
 
   await expect(page).toHaveURL('/hunts');
+});
+
+test('un envoi refusé place le focus sur le premier champ en erreur', async ({ page }) => {
+  await page.goto('/login');
+
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  await expect(page.getByLabel('Adresse e-mail')).toBeFocused();
+  await expect(page.getByText('Saisissez votre adresse e-mail.')).toBeVisible();
 });

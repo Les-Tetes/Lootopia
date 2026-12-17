@@ -9,7 +9,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { ApiError } from '@/lib/api-error';
@@ -97,6 +97,16 @@ describe('RegisterForm: input', () => {
       ),
     ).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('submit_emptyFields_focusesFirstInvalidField', async () => {
+    await renderForm();
+
+    await submit();
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Adresse e-mail'));
+    });
   });
 
   it('submit_termsAndAgeUnchecked_showsBothErrors', async () => {

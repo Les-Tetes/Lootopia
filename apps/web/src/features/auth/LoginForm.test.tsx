@@ -9,7 +9,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { ApiError } from '@/lib/api-error';
@@ -68,6 +68,30 @@ describe('LoginForm', () => {
     expect(await screen.findByText('Saisissez votre adresse e-mail.')).toBeTruthy();
     expect(screen.getByText('Saisissez votre mot de passe.')).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('submit_emptyFields_focusesFirstInvalidField', async () => {
+    await renderForm();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Adresse e-mail'));
+    });
+  });
+
+  it('submit_invalidCredentials_focusesTheFormAlert', async () => {
+    onSubmit.mockRejectedValue(
+      new ApiError({ status: 401, code: 'INVALID_CREDENTIALS', title: 'Unauthorized' }),
+    );
+    await renderForm();
+
+    await fillAndSubmit();
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(alert);
+    });
   });
 
   it('submit_invalidCredentials_announcesIdentifiantsInvalides', async () => {

@@ -17,15 +17,17 @@ export interface ProtectedImageProperties {
 /**
 Shows an image served by `GET /files/{id}`, a route that needs a session: an `<img src>` cannot send
 the `Authorization` header, so the image is fetched with the access token and shown from an object URL,
-released when the image changes or leaves the page. Nothing is shown while it loads or when it is
-refused (404 for a file the user may not see).
+released when the image changes or leaves the page. refused (404 for a file the user may not see).
+While it loads, a placeholder of the same class keeps the room (no layout jump); when it fails, a short
+message replaces it.
 */
 export function ProtectedImage({
   fileId,
   alt,
   className,
-}: Readonly<ProtectedImageProperties>): JSX.Element | null {
+}: Readonly<ProtectedImageProperties>): JSX.Element {
   const [source, setSource] = useState<string | null>(null);
+  const [hasFailed, setHasFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -36,8 +38,8 @@ export function ProtectedImage({
         objectUrl = URL.createObjectURL(blob);
         setSource(objectUrl);
       } catch {
-        // Refused, missing or cancelled: no image.
-        setSource(null);
+        // Refused or missing (a cancelled load is a change of file, not a failure).
+        setHasFailed(!controller.signal.aborted);
       }
     };
     void load();
@@ -47,8 +49,19 @@ export function ProtectedImage({
         URL.revokeObjectURL(objectUrl);
       }
       setSource(null);
+      setHasFailed(false);
     };
   }, [fileId]);
 
-  return source === null ? null : <img src={source} alt={alt} className={className} />;
+  if (source !== null) {
+    return <img src={source} alt={alt} className={className} />;
+  }
+  if (hasFailed) {
+    return (
+      <p role="img" aria-label={`${alt} : image indisponible`} className={className}>
+        Image indisponible
+      </p>
+    );
+  }
+  return <div aria-busy="true" className={`animate-pulse bg-muted ${className ?? ''}`} />;
 }

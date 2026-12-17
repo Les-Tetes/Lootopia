@@ -41,16 +41,31 @@ describe('ProtectedImage', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:image-1');
   });
 
-  it('render_refusedFile_showsNothing', async () => {
+  it('render_whileLoading_showsABusyPlaceholderWithoutImage', () => {
+    requestBlob.mockReturnValue(
+      new Promise<Blob>(() => {
+        // never settles
+      }),
+    );
+
+    const { container } = render(<ProtectedImage fileId="file-1" alt="Visuel" className="h-40" />);
+
+    const placeholder = container.querySelector('[aria-busy="true"]');
+    expect(placeholder?.className).toContain('h-40');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('render_refusedFile_showsUnavailableMessage', async () => {
     requestBlob.mockRejectedValue(
       new ApiError({ status: 404, code: 'NOT_FOUND', title: 'Not Found' }),
     );
 
     render(<ProtectedImage fileId="file-1" alt="Visuel" />);
 
+    const message = await screen.findByRole('img', { name: 'Visuel : image indisponible' });
+    expect(message.textContent).toBe('Image indisponible');
     await waitFor(() => {
       expect(requestBlob).toHaveBeenCalled();
     });
-    expect(screen.queryByRole('img')).toBeNull();
   });
 });

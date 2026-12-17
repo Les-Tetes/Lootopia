@@ -6,6 +6,7 @@ import { FormAlert } from '@/components/ui/form-alert';
 import { toAuthSubmitErrors } from './auth-errors';
 import { registerSchema } from './auth-schemas';
 import { clearSubmitError } from './clear-submit-error';
+import { focusFirstError } from './focus-first-error';
 import { CheckboxInput, SubmitButton, SwitchFormLink, TextInput } from './form-fields';
 import { PasswordCriteriaList } from './PasswordCriteriaList';
 
@@ -87,7 +88,10 @@ export function RegisterForm({ onSubmit }: Readonly<RegisterFormProperties>): JS
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        const formElement = event.currentTarget;
+        void form.handleSubmit().then(() => {
+          focusFirstError(formElement);
+        });
       }}
     >
       <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
