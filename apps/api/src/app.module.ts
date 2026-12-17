@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { ENVIRONMENT } from './config/environment';
 import { FilesModule } from './files/files.module';
+import { RateLimitModule } from './http/rate-limit.module';
 import { PrismaService } from './prisma/prisma.service';
 
 import type { Environment } from './config/environment';
@@ -18,6 +19,7 @@ export class AppModule {
       // Global: the feature modules (AuthModule...) get the environment and PrismaService.
       global: true,
       imports: [
+        RateLimitModule.forRoot(environment.rateLimit),
         FilesModule.forRoot(environment.filesDirectory),
         AuthModule.forRoot(environment.jwtSecret),
       ],

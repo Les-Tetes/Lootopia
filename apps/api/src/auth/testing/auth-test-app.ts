@@ -9,13 +9,18 @@ import { afterAll, beforeAll } from '@jest/globals';
 import { Controller, Get, Module, Req } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { AppModule } from '../../app.module';
+import { createTestEnvironment } from '../../config/testing/test-environment';
 import { configureApp } from '../../configure-app';
 import { PrismaService } from '../../prisma/prisma.service';
 import { isLocalDatabaseUrl } from '../../prisma/testing/local-database-url';
 
+import type { Environment } from '../../config/environment';
 import type { AuthenticatedUser } from '../auth.guard';
 import type { INestApplication } from '@nestjs/common';
+
+// Imported once @nestjs/common is loaded, as in health.integration.spec.ts: @nestjs/throttler (in AppModule)
+// is a CommonJS package that requires the ES module @nestjs/common, which Jest refuses while it links imports.
+const appModule = import('../../app.module.js');
 
 // Generated per run: compliant with RG-01 (uppercase, digit, special character, 12+ characters).
 export const PASSWORD = `Aa1!${randomUUID()}`;
@@ -44,15 +49,12 @@ async function readDatabaseUrl(): Promise<string> {
   return url;
 }
 
-async function startApp(isRefreshCookieSecure: boolean): Promise<INestApplication> {
-  const environment = {
-    port: 0,
+async function startApp(overrides: Partial<Environment>): Promise<INestApplication> {
+  const { AppModule } = await appModule;
+  const environment = createTestEnvironment({
     databaseUrl: await readDatabaseUrl(),
-    isApiDocumentationServed: false,
-    filesDirectory: 'unused',
-    jwtSecret: 'test-secret-of-at-least-32-chars!',
-    isRefreshCookieSecure,
-  };
+    ...overrides,
+  });
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment), TestProtectedModule],
   }).compile();
@@ -94,16 +96,16 @@ async function deleteAccounts(prisma: PrismaService, emails: string[]): Promise<
 }
 
 // Starts the API before the tests of the calling file, deletes their accounts and stops it after.
-// The refresh cookie is not Secure unless asked, as in development.
-export function useAuthTestApp({ isRefreshCookieSecure = false } = {}): AuthTestApp {
+// The test environment (refresh cookie not Secure, as in development; high rate limit) unless overridden.
+export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTestApp {
   const state: { app?: INestApplication; baseUrl: string; emails: string[] } = {
     baseUrl: '',
     emails: [],
   };
   beforeAll(async () => {
-    state.app = await startApp(isRefreshCookieSecure);
+    state.app = await startApp(environment);
     state.baseUrl = await state.app.getUrl();
-  });
+  }, 30_000);
   afterAll(async () => {
     if (state.app === undefined) {
       return;

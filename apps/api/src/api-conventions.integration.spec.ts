@@ -16,6 +16,7 @@ import { Test } from '@nestjs/testing';
 import { Type } from 'class-transformer';
 import { IsString, ValidateNested } from 'class-validator';
 
+import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
 import { paginate, PaginationQuery } from './http/pagination';
 
@@ -77,14 +78,7 @@ async function startApp(isApiDocumentationServed: boolean): Promise<INestApplica
   const moduleReference = await Test.createTestingModule({ imports: [ItemsModule] }).compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
-  configureApp(app, {
-    port: 0,
-    databaseUrl: 'postgresql://user@127.0.0.1:1/unused',
-    isApiDocumentationServed,
-    filesDirectory: 'unused',
-    jwtSecret: 'test-secret-of-at-least-32-chars!',
-    isRefreshCookieSecure: false,
-  });
+  configureApp(app, createTestEnvironment({ isApiDocumentationServed }));
   await app.listen(0, '127.0.0.1');
   startedApps.push(app);
   return app;

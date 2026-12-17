@@ -8,6 +8,7 @@ import { Controller, Module, Post, UploadedFile } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import sharp from 'sharp';
 
+import { createTestEnvironment } from '../config/testing/test-environment';
 import { configureApp } from '../configure-app';
 
 import { FileStorageService } from './file-storage.service';
@@ -72,14 +73,7 @@ async function startApp(policies: readonly FileAccessPolicy[]): Promise<string> 
   const app = moduleReference.createNestApplication();
   startedApps.push(app);
   app.useLogger(false);
-  configureApp(app, {
-    port: 0,
-    databaseUrl: 'postgresql://user@127.0.0.1:1/unused',
-    isApiDocumentationServed: false,
-    filesDirectory: DIRECTORY,
-    jwtSecret: 'test-secret-of-at-least-32-chars!',
-    isRefreshCookieSecure: false,
-  });
+  configureApp(app, createTestEnvironment({ filesDirectory: DIRECTORY }));
   await app.listen(0, '127.0.0.1');
   return `${await app.getUrl()}/api/v1`;
 }

@@ -40,6 +40,13 @@ Every error is answered as *Problem Details* (RFC 9457) with the type `applicati
 - Invalid JSON and a badly encoded path answer 400 with a fixed `detail`: the parser message, which quotes the
   request, is not sent back.
 
+## Rate limit and security headers
+
+All routes, `/health` included, share one rate limit counter per client IP address (60 requests per 60 seconds by
+default, `RATE_LIMIT` and `RATE_LIMIT_WINDOW_SECONDS`). Beyond it the API answers `429` problem details with the code
+`TOO_MANY_REQUESTS` and a `Retry-After` header (seconds). Security headers, CORS and the OWASP review are described in
+[securite.md](securite.md).
+
 ## Validation
 
 Inputs (body, query, parameters) are declared in DTO classes with class-validator. The validation
@@ -158,10 +165,12 @@ accepted; the login updates `derniere_connexion_le`.
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
-  without being hashed. A flood of sign-ups thus cannot make logins fail, but a flood of logins can: until the per-IP
-  rate limit (P001-063, #78) and the failed-login limit (RG-18, P001-012, #27) are in place, about a hundred
-  concurrent login requests from one client keep the login queue full and other users get 503. These two tickets are
-  required before any public opening. The PWA shows « Réessayez dans quelques secondes » for `AUTH_BUSY`.
+  without being hashed. A flood of sign-ups thus cannot make logins fail. Sign-up and login are under the global
+  rate limit (see [Rate limit and security headers](#rate-limit-and-security-headers)): beyond it a client gets 429
+  before any password is hashed, so one IP address cannot keep the login queue full (it may send 60 requests a minute
+  by default, fewer than the 2 + 100 places). A flood spread over many addresses can still fill it for a while; the
+  failed-login limit per e-mail and IP address (RG-18, P001-012, #27) is still to come and is required before any
+  public opening. The PWA shows « Réessayez dans quelques secondes » for `AUTH_BUSY`.
 - **Disclosure at sign-up.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does
   not say why and invites to log in. Apart from a rare race between two simultaneous sign-ups, this is its only cause,
   and a successful sign-up tells that the address was free: sign-up does reveal whether an address has an account
