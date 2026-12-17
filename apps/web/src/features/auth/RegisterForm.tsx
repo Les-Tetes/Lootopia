@@ -139,7 +139,9 @@ function DataNotice(): JSX.Element {
       Votre adresse e-mail, votre pseudo et votre mot de passe (conservé sous forme hachée) servent
       à gérer votre compte et votre accès au jeu, en application des conditions générales
       d’utilisation. Ils sont conservés tant que le compte existe, puis anonymisés à sa suppression
-      ou après 24 mois sans connexion.
+      ou après 24 mois sans connexion. Les données de session (dont le navigateur utilisé) servent à
+      sécuriser votre accès, au titre de notre intérêt légitime, et sont purgées 7 jours après leur
+      expiration ou leur révocation.
     </p>
   );
 }

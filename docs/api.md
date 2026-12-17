@@ -159,9 +159,10 @@ accepted; the login updates `derniere_connexion_le`.
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
   without being hashed. A flood of sign-ups thus cannot make logins fail.
 - **Disclosure at sign-up.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does
-  not say why and invites to log in. This code has no other cause, and a successful sign-up tells that the address was
-  free: sign-up does reveal whether an address has an account (accepted for the prototype, which has no e-mail
-  confirmation; the rate limit of sign-up comes with the API hardening ticket P001-063). The nickname is checked
+  not say why and invites to log in. Apart from a rare race between two simultaneous sign-ups, this is its only cause,
+  and a successful sign-up tells that the address was free: sign-up does reveal whether an address has an account
+  (accepted for the prototype, which has no e-mail confirmation; no sign-up-specific limit is planned, the global API
+  rate limit of the API hardening ticket P001-063 also applies to sign-up). The nickname is checked
   first, so a taken nickname says nothing about the address, and the password is hashed before the checks, so both
   cases take a close time (Argon2 dominates). At login, an
   unknown address, an anonymized account and a wrong password give the same 401, after the same Argon2 work (a dummy

@@ -66,6 +66,8 @@ describe('RegisterForm: input', () => {
     const notice = screen.getByText(/servent à gérer votre compte/);
     expect(notice.textContent).toContain('conditions générales d’utilisation');
     expect(notice.textContent).toContain('après 24 mois sans connexion');
+    expect(notice.textContent).toContain('sécuriser votre accès');
+    expect(notice.textContent).toContain('purgées 7 jours après');
   });
 
   it('submit_validValues_callsOnSubmit', async () => {

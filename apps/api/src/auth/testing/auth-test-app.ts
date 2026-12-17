@@ -44,14 +44,14 @@ async function readDatabaseUrl(): Promise<string> {
   return url;
 }
 
-async function startApp(): Promise<INestApplication> {
+async function startApp(isRefreshCookieSecure: boolean): Promise<INestApplication> {
   const environment = {
     port: 0,
     databaseUrl: await readDatabaseUrl(),
     isApiDocumentationServed: false,
     filesDirectory: 'unused',
     jwtSecret: 'test-secret-of-at-least-32-chars!',
-    isRefreshCookieSecure: false,
+    isRefreshCookieSecure,
   };
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment), TestProtectedModule],
@@ -94,13 +94,14 @@ async function deleteAccounts(prisma: PrismaService, emails: string[]): Promise<
 }
 
 // Starts the API before the tests of the calling file, deletes their accounts and stops it after.
-export function useAuthTestApp(): AuthTestApp {
+// The refresh cookie is not Secure unless asked, as in development.
+export function useAuthTestApp({ isRefreshCookieSecure = false } = {}): AuthTestApp {
   const state: { app?: INestApplication; baseUrl: string; emails: string[] } = {
     baseUrl: '',
     emails: [],
   };
   beforeAll(async () => {
-    state.app = await startApp();
+    state.app = await startApp(isRefreshCookieSecure);
     state.baseUrl = await state.app.getUrl();
   });
   afterAll(async () => {

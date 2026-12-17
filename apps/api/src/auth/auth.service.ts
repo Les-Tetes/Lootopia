@@ -100,7 +100,6 @@ export class AuthService {
       SELECT
         EXISTS (SELECT 1 FROM utilisateur WHERE lower(email) = lower(${email})) AS "email",
         EXISTS (SELECT 1 FROM utilisateur WHERE lower(pseudo) = lower(${nickname})) AS "nickname"`;
-    // The nickname first: with a taken nickname, the answer says nothing about the e-mail address.
     if (taken?.nickname === true) {
       throw nicknameTaken();
     }
