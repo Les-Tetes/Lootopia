@@ -10,7 +10,9 @@ outside the version prefix for the supervision: `GET /health`.
 
 ## Errors
 
-Every error is answered as *Problem Details* (RFC 9457) with the type `application/problem+json`:
+Every error is answered as *Problem Details* (RFC 9457) with the type `application/problem+json`,
+under `/api/v1` and outside it: an unknown route (for example `GET /nope`) answers a 404 problem, never
+an HTML page:
 
 ```json
 {
