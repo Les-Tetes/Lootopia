@@ -18,8 +18,8 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
-// Nest mounts its "route not found" handler on the global prefix only (and on the excluded routes):
-// elsewhere, an unknown route would get Express's HTML page. Asking for the handler at the root
+// Nest mounts its "route not found" handler on the global prefix and on the excluded routes only:
+// any other unknown route would get Express's HTML page. Asking for the handler at the root
 // sends every unknown route, prefixed or not, through the global filter (problem+json).
 function answerUnknownRoutesEverywhere(app: INestApplication): void {
   const adapter = app.getHttpAdapter();

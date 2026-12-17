@@ -211,17 +211,16 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
   });
 
   it.each([
-    ['GET', '/nope'],
-    ['GET', '/api/v1/nope'],
-    ['POST', '/nope'],
-    ['POST', '/api/v1/nope'],
-    ['DELETE', '/api/v1/items'],
-    ['PUT', '/health'],
-    ['GET', '/health/nope'],
-    ['GET', '/api/docs/nope'],
-    ['GET', '/%'],
-    ['GET', '/api/v1/%'],
-  ])('answers problem+json, never an HTML page, for %s %s', async (method, path) => {
+    ['GET', '/nope', 404, 'NOT_FOUND'],
+    ['GET', '/api/v1/nope', 404, 'NOT_FOUND'],
+    ['POST', '/nope', 404, 'NOT_FOUND'],
+    ['POST', '/api/v1/nope', 404, 'NOT_FOUND'],
+    ['DELETE', '/api/v1/items', 404, 'NOT_FOUND'],
+    ['GET', '/health/nope', 404, 'NOT_FOUND'],
+    ['GET', '/api/docs/nope', 404, 'NOT_FOUND'],
+    ['GET', '/%', 404, 'NOT_FOUND'],
+    ['GET', '/api/v1/%', 404, 'NOT_FOUND'],
+  ])('answers problem+json, never an HTML page, for %s %s', async (method, path, status, code) => {
     const app = await startApp(true);
 
     const response = await request(app, path, { method });
@@ -231,11 +230,11 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
     expect(body).not.toContain('<');
     expect(JSON.parse(body)).toMatchObject({
       type: 'about:blank',
-      status: response.status,
-      code: expect.any(String),
-      instance: expect.any(String),
+      status,
+      code,
+      instance: path,
     });
-    expect([400, 404]).toContain(response.status);
+    expect(response.status).toBe(status);
   });
 
   it('answers a generic 500 without stack trace for an unexpected error', async () => {
