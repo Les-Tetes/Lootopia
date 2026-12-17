@@ -143,6 +143,12 @@ export default defineConfig(
       'import-x/no-named-as-default-member': 'off',
     },
   },
+  // Test files must contain tests. eslint-plugin-sonarjs >= 4.2.3 no longer enables this rule in
+  // its recommended config (it would flag every file), so it is scoped to test files here.
+  {
+    files: ['**/*.{spec,test}.{ts,tsx}', '**/*.e2e.ts'],
+    rules: { 'sonarjs/no-empty-test-file': 'error' },
+  },
   // Last: turns off the ESLint rules that clash with Prettier (formatting belongs to Prettier).
   eslintConfigPrettier,
   // eslint-config-prettier also turns off `curly`; its "all" option is compatible with Prettier,
