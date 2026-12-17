@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
 
+import { Public } from '../auth/public.decorator';
+
 import { canReadFile, FILE_ACCESS_POLICIES } from './file-access-policy';
 import { FileStorageService } from './file-storage.service';
 
@@ -30,6 +32,9 @@ export class FilesController {
   ) {}
 
   // Served after the access check, with the rights of the resource the file is attached to (cahier § 8.6).
+  // Public for the guard: an <img> sends no Authorization header. The policies decide, and see the
+  // caller in request.user when a valid token is sent.
+  @Public()
   @Get(':id')
   // The file may be personal: no shared cache keeps it, the browser checks the rights again before
   // reusing its copy, and it never guesses another type.

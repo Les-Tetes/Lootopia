@@ -96,11 +96,12 @@ export class AuthService {
       SELECT
         EXISTS (SELECT 1 FROM utilisateur WHERE lower(email) = lower(${email})) AS "email",
         EXISTS (SELECT 1 FROM utilisateur WHERE lower(pseudo) = lower(${nickname})) AS "nickname"`;
-    if (taken?.email === true) {
-      throw registrationRefused();
-    }
+    // The nickname first: with a taken nickname, the answer says nothing about the e-mail address.
     if (taken?.nickname === true) {
       throw nicknameTaken();
+    }
+    if (taken?.email === true) {
+      throw registrationRefused();
     }
   }
 
@@ -157,6 +158,8 @@ export class AuthService {
       // Two sign-ups at the same time: the unique indexes on lower(email) and lower(pseudo) decide.
       if (isUniqueViolation(error)) {
         await this.assertAvailable(input.email, input.nickname);
+        // The competing sign-up was rolled back meanwhile: refused all the same, never a 500.
+        throw registrationRefused();
       }
       throw error;
     }

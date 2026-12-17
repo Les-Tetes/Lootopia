@@ -119,18 +119,20 @@ lives in `apps/api/src/files/`.
   `canRead(fileId, request)` says whether the file is attached to a resource of this type that the caller may see.
   The file is served when one policy grants it. The policies are passed to `FilesModule.forRoot(directory, policies)`
   in `app.module.ts`. None exists yet (the resources come with later tickets): until then every
-  file answers 404. Like every protected route, `GET /files/{id}` first needs a session (see Authentification).
+  file answers 404. The route is public for the authentication guard, since an `<img>` sends no `Authorization` header;
+  when a valid token is sent anyway, the policies find the caller in `request.user` (see Authentification).
 
 ## Authentification
 
 Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). The code lives in `apps/api/src/auth/`.
 
 - **Deny by default.** A global guard (`AuthGuard`) protects every route. A public route says so with `@Public()`:
-  `POST /auth/register`, `POST /auth/login` and `GET /health`. On every other route the guard checks the access token
-  (`Authorization: Bearer <token>`), then reads the session by its id: it must not be revoked nor expired, it must
+  `POST /auth/register`, `POST /auth/login`, `GET /health` and `GET /files/{id}`. On every other route the guard checks
+  the access token (`Authorization: Bearer <token>`, scheme in any case), then reads the session by its id: it must not be revoked nor expired, it must
   belong to the user of the token, and the account must be active (not banned, not suspended until a later date).
   Otherwise: 401 with the code `UNAUTHENTICATED`. A revoked session is therefore refused at the next request. The
-  controllers read the caller in `request.user`: `{ id, roles, sessionId }`.
+  controllers read the caller in `request.user`: `{ id, roles, sessionId }`. On a public route, the guard never refuses
+  the request, but sets `request.user` when a valid token is sent.
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
   `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id). The
   refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`, `Secure`,
@@ -150,7 +152,9 @@ created with the Player role only (`JOUEUR`); `cgu_acceptees_le` records when th
 accepted; the login updates `derniere_connexion_le`.
 
 - **No disclosure.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does not say why
-  and invites to log in; the password is hashed before the check, so both cases take the same time. At login, an
+  and invites to log in. The nickname is checked first, so a taken nickname says nothing about the address, and the
+  password is hashed before the checks, so both cases take a close time (Argon2 dominates). A successful sign-up still
+  tells that the address was free: accepted while sign-up opens the session at once. At login, an
   unknown address, an anonymized account and a wrong password give the same 401, after the same Argon2 work (a dummy
   hash is checked when no account matches). The status of the account (suspended, banned) is only revealed after the
   right password. E-mail and nickname are compared without case.

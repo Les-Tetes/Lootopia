@@ -115,4 +115,17 @@ describe('POST /auth/register: e-mail or nickname used (CU1.1)', () => {
       errors: [{ field: 'nickname', message: 'This nickname is already used.' }],
     });
   });
+
+  it('register_usedEmailAndTakenNickname_answersOnTheNicknameOnly', async () => {
+    const first = auth.registration();
+    await auth.post('/auth/register', first);
+
+    const response = await auth.post(
+      '/auth/register',
+      auth.registration({ email: first['email'], nickname: first['nickname'] }),
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({ code: 'NICKNAME_TAKEN' });
+  });
 });
