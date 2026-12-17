@@ -78,7 +78,7 @@ async function startApp(policies: readonly FileAccessPolicy[]): Promise<string> 
     isApiDocumentationServed: false,
     filesDirectory: DIRECTORY,
     jwtSecret: 'test-secret-of-at-least-32-chars!',
-    isProduction: false,
+    isRefreshCookieSecure: false,
   });
   await app.listen(0, '127.0.0.1');
   return `${await app.getUrl()}/api/v1`;

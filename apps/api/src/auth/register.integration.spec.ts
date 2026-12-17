@@ -23,7 +23,7 @@ describe('POST /auth/register (CU1.1)', () => {
     expect(cookie).toMatch(/^refresh_token=[\w-]{43};/u);
     expect(cookie).toContain('Path=/api/v1/auth');
     expect(cookie).toContain('HttpOnly');
-    // Secure in production only (NODE_ENV=production); the test app runs as development.
+    // Not Secure in development or test only (fail closed); the test app runs as development.
     expect(cookie).not.toContain('Secure');
     expect(cookie).toContain('SameSite=Strict');
     const user = await auth.prisma().user.findFirstOrThrow({

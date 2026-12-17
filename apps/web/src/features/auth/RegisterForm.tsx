@@ -114,6 +114,7 @@ export function RegisterForm({ onSubmit }: Readonly<RegisterFormProperties>): JS
       <form.Field name="confirmMinimumAge">
         {(field) => <CheckboxInput field={field} label="Je déclare avoir au moins 15 ans" />}
       </form.Field>
+      <DataNotice />
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(isSubmitting) => (
           <SubmitButton
@@ -125,5 +126,20 @@ export function RegisterForm({ onSubmit }: Readonly<RegisterFormProperties>): JS
       </form.Subscribe>
       <SwitchFormLink question="Déjà un compte ?" to="/login" label="Se connecter" />
     </form>
+  );
+}
+
+/**
+Information given when the data is collected (GDPR art. 13), taken from cahier § 8.7. The CGU and the
+privacy policy have no page yet: their links come with them.
+*/
+function DataNotice(): JSX.Element {
+  return (
+    <p className="text-sm text-muted-foreground">
+      Votre adresse e-mail, votre pseudo et votre mot de passe (conservé sous forme hachée) servent
+      à gérer votre compte et votre accès au jeu, en application des conditions générales
+      d’utilisation. Ils sont conservés tant que le compte existe, puis anonymisés à sa suppression
+      ou après 24 mois sans connexion.
+    </p>
   );
 }

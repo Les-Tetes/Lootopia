@@ -137,9 +137,11 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
   `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id). The
   refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`,
-  `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` with `NODE_ENV=production` only, so that a phone can use the
-  development server over plain http on a LAN address); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
-  keeps the access token in memory only. Renewing and closing a session come with tickets P001-011 and P001-013.
+  `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` unless `NODE_ENV` is `development` or `test`, so that a phone
+  can use the development server over plain http on a LAN address; unset or any other value keeps it `Secure`); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
+  keeps the access token in memory only. Renewing and closing a session come with tickets P001-011 and P001-013;
+  expired and revoked sessions (with their User-Agent) are purged 7 days later by the scheduled purge of P001-062
+  (cahier § 8.7).
 - **Passwords.** Hashed with Argon2id (`@node-rs/argon2`: 19 MiB, 2 passes, 1 thread). Policy (RG-01): 12 characters at
   least (code points), an uppercase letter, a digit and a special character (any character that is not a letter or a
   digit), 128 at most. A refused password answers 400 `VALIDATION_FAILED` whose message lists the missing criteria.
@@ -156,10 +158,12 @@ accepted; the login updates `derniere_connexion_le`.
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
   without being hashed. A flood of sign-ups thus cannot make logins fail.
-- **No disclosure.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does not say why
-  and invites to log in. The nickname is checked first, so a taken nickname says nothing about the address, and the
-  password is hashed before the checks, so both cases take a close time (Argon2 dominates). A successful sign-up still
-  tells that the address was free: accepted while sign-up opens the session at once. At login, an
+- **Disclosure at sign-up.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does
+  not say why and invites to log in. This code has no other cause, and a successful sign-up tells that the address was
+  free: sign-up does reveal whether an address has an account (accepted for the prototype, which has no e-mail
+  confirmation; the rate limit of sign-up comes with the API hardening ticket P001-063). The nickname is checked
+  first, so a taken nickname says nothing about the address, and the password is hashed before the checks, so both
+  cases take a close time (Argon2 dominates). At login, an
   unknown address, an anonymized account and a wrong password give the same 401, after the same Argon2 work (a dummy
   hash is checked when no account matches). The status of the account (suspended, banned) is only revealed after the
   right password. E-mail and nickname are compared without case.

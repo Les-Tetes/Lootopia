@@ -15,7 +15,7 @@ const environment = {
   filesDirectory: 'unused',
   // Never signs a token here: only the length is checked.
   jwtSecret: 'unused-openapi-generation-placeholder',
-  isProduction: false,
+  isRefreshCookieSecure: false,
 };
 
 async function writeOpenApiDocument(): Promise<void> {

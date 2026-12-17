@@ -13,13 +13,14 @@ export interface Environment {
   readonly filesDirectory: string;
   // Secret that signs the access tokens (JWT, HS256, cahier § 8.3): at least 32 characters.
   readonly jwtSecret: string;
-  // NODE_ENV=production: the refresh cookie is then Secure (sent over https only).
-  readonly isProduction: boolean;
+  // Refresh cookie Secure (sent over https only) unless NODE_ENV is development or test (fail closed,
+  // cahier § 8.3): production, staging and an unset NODE_ENV all get it.
+  readonly isRefreshCookieSecure: boolean;
 }
 
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
-const API_DOCS_ENVIRONMENTS = new Set(['development', 'test']);
+const DEVELOPMENT_ENVIRONMENTS = new Set(['development', 'test']);
 const DEFAULT_FILES_DIRECTORY = 'uploads';
 const MIN_JWT_SECRET_LENGTH = 32;
 
@@ -84,9 +85,9 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(nodeEnvironment),
+    isApiDocumentationServed: DEVELOPMENT_ENVIRONMENTS.has(nodeEnvironment),
     filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
     jwtSecret: validateJwtSecret(variables['JWT_SECRET']),
-    isProduction: nodeEnvironment === 'production',
+    isRefreshCookieSecure: !DEVELOPMENT_ENVIRONMENTS.has(nodeEnvironment),
   };
 }

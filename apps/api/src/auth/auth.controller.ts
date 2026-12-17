@@ -55,7 +55,7 @@ export class AuthController {
 
   // The refresh token goes in the cookie only, never in the body.
   private sendSession(response: CookieResponse, session: OpenedSession): AuthResponseBody {
-    setRefreshCookie(response, session.refreshToken, this.environment.isProduction);
+    setRefreshCookie(response, session.refreshToken, this.environment.isRefreshCookieSecure);
     return { accessToken: session.accessToken, expiresIn: session.expiresIn, user: session.user };
   }
 

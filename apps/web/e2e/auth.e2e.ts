@@ -46,6 +46,7 @@ test('un visiteur crée son compte puis arrive sur le catalogue', async ({ page 
   await page.getByLabel('Mot de passe').fill('Chasse-au-tresor-2026');
   await page.getByLabel('J’accepte les conditions générales d’utilisation').check();
   await page.getByLabel('Je déclare avoir au moins 15 ans').check();
+  await expect(page.getByText(/servent à gérer votre compte/)).toBeVisible();
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
 
   await expect(page).toHaveURL('/hunts');

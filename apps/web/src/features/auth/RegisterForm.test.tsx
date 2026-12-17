@@ -60,6 +60,14 @@ beforeEach(() => {
 });
 
 describe('RegisterForm: input', () => {
+  it('render_showsDataNoticeWithPurposeAndRetention', async () => {
+    await renderForm();
+
+    const notice = screen.getByText(/servent à gérer votre compte/);
+    expect(notice.textContent).toContain('conditions générales d’utilisation');
+    expect(notice.textContent).toContain('après 24 mois sans connexion');
+  });
+
   it('submit_validValues_callsOnSubmit', async () => {
     await renderForm();
     await fill('Abcdefghij1!');

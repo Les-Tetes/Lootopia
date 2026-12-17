@@ -94,7 +94,7 @@ export class AuthService {
       : { ...row, accountStatus: toAccountStatus(row.accountStatus) };
   }
 
-  // E-mail first: when both are used, the answer does not tell that the address has an account.
+  // Nickname first: when both are used, the answer does not tell that the address has an account.
   private async assertAvailable(email: string, nickname: string): Promise<void> {
     const [taken] = await this.prisma.$queryRaw<{ email: boolean; nickname: boolean }[]>`
       SELECT

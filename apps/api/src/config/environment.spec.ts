@@ -23,7 +23,7 @@ describe('validateEnvironment', () => {
       isApiDocumentationServed: false,
       filesDirectory: path.resolve('uploads'),
       jwtSecret: JWT_SECRET,
-      isProduction: false,
+      isRefreshCookieSecure: true,
     });
   });
 
@@ -122,22 +122,22 @@ describe('validateEnvironment: API documentation', () => {
   );
 });
 
-describe('validateEnvironment: production', () => {
-  it.each(['production', ' Production '])(
-    'is production when NODE_ENV is %j',
+describe('validateEnvironment: refresh cookie', () => {
+  it.each([undefined, '', 'production', ' Production ', 'staging', 'dev'])(
+    'makes the refresh cookie Secure when NODE_ENV is %j (fail closed)',
     (nodeEnvironment) => {
-      expect(validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isProduction).toBe(
-        true,
-      );
+      expect(
+        validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isRefreshCookieSecure,
+      ).toBe(true);
     },
   );
 
-  it.each([undefined, 'development', 'test', 'staging'])(
-    'is not production when NODE_ENV is %j',
+  it.each(['development', 'test', ' Development '])(
+    'does not make the refresh cookie Secure when NODE_ENV is %j',
     (nodeEnvironment) => {
-      expect(validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isProduction).toBe(
-        false,
-      );
+      expect(
+        validate({ NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL }).isRefreshCookieSecure,
+      ).toBe(false);
     },
   );
 });
