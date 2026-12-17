@@ -28,6 +28,12 @@ async function logIn(email: string, password: string): Promise<Response> {
 }
 
 describe('POST /auth/login (CU1.2)', () => {
+  it('login_emailWithNulCharacter_returns401NotServerError', async () => {
+    const response = await logIn('a\0b@example.com', PASSWORD);
+
+    expect(response.status).toBe(401);
+  });
+
   it('login_validCredentials_returns200OpensSessionAndUpdatesLastLogin', async () => {
     const { email, id } = await auth.registeredPlayer();
     const before = await auth.prisma().user.findUniqueOrThrow({ where: { id } });

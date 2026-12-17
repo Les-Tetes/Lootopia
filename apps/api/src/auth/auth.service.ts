@@ -79,6 +79,10 @@ export class AuthService {
 
   // lower(email) = lower($1) uses the unique index on lower(email) (see schema.prisma).
   private async findLoginCandidate(email: string): Promise<LoginCandidate | undefined> {
+    // PostgreSQL text cannot hold U+0000: such an e-mail matches no account (401, never a 500).
+    if (email.includes('\0')) {
+      return undefined;
+    }
     const rows = await this.prisma.$queryRaw<LoginCandidate[]>`
       SELECT id_utilisateur AS "id", mdp_hash AS "passwordHash", pseudo AS "nickname",
              statut_compte::text AS "accountStatus", fin_suspension AS "suspensionEndsAt",
