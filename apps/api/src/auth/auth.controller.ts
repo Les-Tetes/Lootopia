@@ -1,4 +1,14 @@
-import { Body, Controller, Headers, HttpCode, HttpStatus, Inject, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Res,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -6,12 +16,14 @@ import {
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { ENVIRONMENT } from '../config/environment';
 
+import { AuthBusyInterceptor } from './auth-busy.interceptor';
 import { AuthService } from './auth.service';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
@@ -29,6 +41,10 @@ const COOKIE_NOTE =
 type AuthResponseBody = Omit<OpenedSession, 'refreshToken'>;
 
 @ApiTags('auth')
+@ApiServiceUnavailableResponse({
+  description: 'AUTH_BUSY: too many passwords are being checked, with Retry-After.',
+})
+@UseInterceptors(AuthBusyInterceptor)
 @Public()
 @Controller('auth')
 export class AuthController {

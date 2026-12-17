@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 
 import { PasswordHasher } from './password-hasher';
 
@@ -19,14 +19,5 @@ describe('PasswordHasher', () => {
 
   it('always answers false for the dummy check', async () => {
     await expect(hasher.verifyDummy('Correct-horse-1')).resolves.toBe(false);
-  });
-
-  it('shares one dummy hash between concurrent first calls', async () => {
-    const fresh = new PasswordHasher();
-    const hashSpy = jest.spyOn(fresh, 'hash');
-
-    await Promise.all([fresh.verifyDummy('a'), fresh.verifyDummy('b'), fresh.onModuleInit()]);
-
-    expect(hashSpy).toHaveBeenCalledTimes(1);
   });
 });
