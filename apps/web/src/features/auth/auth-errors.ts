@@ -7,6 +7,7 @@ export const INVALID_CREDENTIALS_MESSAGE = 'Identifiants invalides.';
 export const REGISTRATION_REFUSED_MESSAGE =
   'Impossible de créer un compte avec cette adresse e-mail. Si vous avez déjà un compte, connectez-vous.';
 export const NICKNAME_TAKEN_MESSAGE = 'Ce pseudo est déjà utilisé.';
+export const AUTH_BUSY_MESSAGE = 'Trop de connexions en cours. Réessayez dans quelques secondes.';
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
 
@@ -44,6 +45,9 @@ export function toAuthSubmitErrors(
       }
       case 'REGISTRATION_REFUSED': {
         return { form: REGISTRATION_REFUSED_MESSAGE, fields: {} };
+      }
+      case 'AUTH_BUSY': {
+        return { form: AUTH_BUSY_MESSAGE, fields: {} };
       }
       case 'NICKNAME_TAKEN': {
         return { fields: { nickname: NICKNAME_TAKEN_MESSAGE } };

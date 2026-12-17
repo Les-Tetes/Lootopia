@@ -24,6 +24,10 @@ function LoadedImage({ fileId, alt, className }: Readonly<ProtectedImageProperti
     const load = async (): Promise<void> => {
       try {
         const blob = await api.requestBlob(`/files/${pathSegment(fileId)}`, controller.signal);
+        // Left or changed file while the download ended: an object URL made now would never be released.
+        if (controller.signal.aborted) {
+          return;
+        }
         objectUrl = URL.createObjectURL(blob);
         setSource(objectUrl);
       } catch {

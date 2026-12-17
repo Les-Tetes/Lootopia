@@ -4,7 +4,10 @@ import { describe, expect, it } from '@jest/globals';
 import { JwtService } from '@nestjs/jwt';
 
 import {
+  ACCESS_TOKEN_AUDIENCE,
+  ACCESS_TOKEN_ISSUER,
   AccessTokenService,
+  accessTokenJwtOptions,
   createRefreshToken,
   hashRefreshToken,
   REFRESH_TOKEN_LIFETIME_MS,
@@ -18,14 +21,7 @@ function encode(part: object): string {
 }
 
 function service(options: ConstructorParameters<typeof JwtService>[0] = {}): AccessTokenService {
-  return new AccessTokenService(
-    new JwtService({
-      secret: SECRET,
-      signOptions: { algorithm: 'HS256', expiresIn: 900 },
-      verifyOptions: { algorithms: ['HS256'] },
-      ...options,
-    }),
-  );
+  return new AccessTokenService(new JwtService({ ...accessTokenJwtOptions(SECRET), ...options }));
 }
 
 describe('createRefreshToken (RG-17)', () => {
@@ -63,7 +59,9 @@ describe('AccessTokenService', () => {
   });
 
   it('verify_expiredToken_returnsUndefined', async () => {
-    const expired = service({ signOptions: { algorithm: 'HS256', expiresIn: -1 } });
+    const expired = service({
+      signOptions: { ...accessTokenJwtOptions(SECRET).signOptions, expiresIn: -1 },
+    });
 
     await expect(service().verify(await expired.sign(CLAIMS))).resolves.toBeUndefined();
   });
@@ -77,6 +75,32 @@ describe('AccessTokenService', () => {
 
   it('verify_unsignedNoneToken_returnsUndefined', async () => {
     const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode(CLAIMS)}.`;
+
+    await expect(service().verify(token)).resolves.toBeUndefined();
+  });
+
+  it('sign_claims_addsLootopiaIssuerAndAudience', async () => {
+    const token = await service().sign(CLAIMS);
+
+    expect(new JwtService().decode(token)).toMatchObject({
+      iss: ACCESS_TOKEN_ISSUER,
+      aud: ACCESS_TOKEN_AUDIENCE,
+    });
+  });
+
+  it('verify_sameSecretWithoutIssuerOrAudience_returnsUndefined', async () => {
+    const jwt = new JwtService({ secret: SECRET });
+    const token = await jwt.signAsync({ ...CLAIMS });
+
+    await expect(service().verify(token)).resolves.toBeUndefined();
+  });
+
+  it('verify_otherAudience_returnsUndefined', async () => {
+    const jwt = new JwtService({ secret: SECRET });
+    const token = await jwt.signAsync(
+      { ...CLAIMS },
+      { issuer: ACCESS_TOKEN_ISSUER, audience: 'other' },
+    );
 
     await expect(service().verify(token)).resolves.toBeUndefined();
   });

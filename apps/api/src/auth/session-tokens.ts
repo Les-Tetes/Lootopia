@@ -5,10 +5,26 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
+import type { JwtModuleOptions } from '@nestjs/jwt';
+
 export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
 export const REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 // 256 random bits: the plain SHA-256 hash is enough, the value cannot be guessed (unlike a password).
 const REFRESH_TOKEN_BYTES = 32;
+// Issuer and audience of the access tokens: another JWT signed with the same secret (a later
+// e-mail or reset link) is not accepted as an access token.
+export const ACCESS_TOKEN_ISSUER = 'lootopia-api';
+export const ACCESS_TOKEN_AUDIENCE = 'lootopia-pwa';
+
+// The algorithm is fixed on both sides: a token signed otherwise (or `none`) is refused.
+export function accessTokenJwtOptions(secret: string): JwtModuleOptions {
+  const claims = { issuer: ACCESS_TOKEN_ISSUER, audience: ACCESS_TOKEN_AUDIENCE };
+  return {
+    secret,
+    signOptions: { algorithm: 'HS256', expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS, ...claims },
+    verifyOptions: { algorithms: ['HS256'], ...claims },
+  };
+}
 
 // Claims of the access token: user id (sub), role codes and session id (sid).
 export interface AccessTokenClaims {

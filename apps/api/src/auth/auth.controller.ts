@@ -36,7 +36,7 @@ import type { OpenedSession } from './auth.service';
 import type { CookieResponse } from './refresh-cookie';
 
 const COOKIE_NOTE =
-  'Sets the refresh token in the httpOnly cookie `refresh_token` (path /api/v1/auth, 30 days, Secure in production).';
+  'Sets the refresh token in the httpOnly cookie `refresh_token` (path /api/v1/auth, 30 days, Secure unless NODE_ENV is development or test).';
 
 type AuthResponseBody = Omit<OpenedSession, 'refreshToken'>;
 
@@ -45,7 +45,6 @@ type AuthResponseBody = Omit<OpenedSession, 'refreshToken'>;
   description: 'AUTH_BUSY: too many passwords are being checked, with Retry-After.',
 })
 @UseInterceptors(AuthBusyInterceptor)
-@Public()
 @Controller('auth')
 export class AuthController {
   public constructor(
@@ -59,6 +58,8 @@ export class AuthController {
     return { accessToken: session.accessToken, expiresIn: session.expiresIn, user: session.user };
   }
 
+  // @Public() on each handler, not on the class: a later route of this controller stays protected.
+  @Public()
   @Post('register')
   @ApiOperation({
     summary: 'Create a player account and open its session (CU1.1).',
@@ -81,6 +82,7 @@ export class AuthController {
     return this.sendSession(response, await this.auth.register(body, userAgent));
   }
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in and open a session (CU1.2).', description: COOKIE_NOTE })

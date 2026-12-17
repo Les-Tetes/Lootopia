@@ -94,3 +94,16 @@ describe('ProtectedImage', () => {
     expect(requestBlob).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('ProtectedImage released early', () => {
+  it('unmount_whileTheDownloadEnds_createsNoObjectUrl', async () => {
+    // The download is already resolved: its continuation runs only after the synchronous unmount.
+    const { unmount } = render(<ProtectedImage fileId="file-1" alt="Visuel" />);
+
+    unmount();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { ApiError } from '@/lib/api-error';
 
 import {
+  AUTH_BUSY_MESSAGE,
   INVALID_CREDENTIALS_MESSAGE,
   NICKNAME_TAKEN_MESSAGE,
   REGISTRATION_REFUSED_MESSAGE,
@@ -48,6 +49,12 @@ describe('toAuthSubmitErrors', () => {
     expect(toAuthSubmitErrors(apiError('NICKNAME_TAKEN'), ['nickname'])).toEqual({
       fields: { nickname: NICKNAME_TAKEN_MESSAGE },
     });
+  });
+
+  it('toAuthSubmitErrors_authBusy_asksToRetryShortly', () => {
+    const error = new ApiError({ status: 503, code: 'AUTH_BUSY', title: 'Service Unavailable' });
+
+    expect(toAuthSubmitErrors(error, [])).toEqual({ form: AUTH_BUSY_MESSAGE, fields: {} });
   });
 
   it('toAuthSubmitErrors_otherError_usesSharedMapping', () => {

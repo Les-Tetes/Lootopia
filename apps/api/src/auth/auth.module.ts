@@ -6,7 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { PasswordHasher } from './password-hasher';
-import { ACCESS_TOKEN_LIFETIME_SECONDS, AccessTokenService } from './session-tokens';
+import { AccessTokenService, accessTokenJwtOptions } from './session-tokens';
 
 import type { DynamicModule } from '@nestjs/common';
 
@@ -17,14 +17,7 @@ export class AuthModule {
   public static forRoot(jwtSecret: string): DynamicModule {
     return {
       module: this,
-      imports: [
-        JwtModule.register({
-          secret: jwtSecret,
-          // The algorithm is fixed on both sides: a token signed otherwise (or `none`) is refused.
-          signOptions: { algorithm: 'HS256', expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS },
-          verifyOptions: { algorithms: ['HS256'] },
-        }),
-      ],
+      imports: [JwtModule.register(accessTokenJwtOptions(jwtSecret))],
       controllers: [AuthController],
       providers: [
         AuthService,

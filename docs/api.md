@@ -135,7 +135,8 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
   Otherwise: 401 with the code `UNAUTHENTICATED`. A revoked session is therefore refused at the next request. The
   controllers read the caller in `request.user`: `{ id, roles, sessionId }`.
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
-  `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id). The
+  `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id), issuer `lootopia-api` and audience `lootopia-pwa`
+  (another JWT signed with the same secret is refused). The
   refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`,
   `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` unless `NODE_ENV` is `development` or `test`, so that a phone
   can use the development server over plain http on a LAN address; unset or any other value keeps it `Secure`); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
@@ -157,7 +158,10 @@ accepted; the login updates `derniere_connexion_le`.
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
-  without being hashed. A flood of sign-ups thus cannot make logins fail.
+  without being hashed. A flood of sign-ups thus cannot make logins fail, but a flood of logins can: until the per-IP
+  rate limit (P001-063, #78) and the failed-login limit (RG-18, P001-012, #27) are in place, about a hundred
+  concurrent login requests from one client keep the login queue full and other users get 503. These two tickets are
+  required before any public opening. The PWA shows « Réessayez dans quelques secondes » for `AUTH_BUSY`.
 - **Disclosure at sign-up.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does
   not say why and invites to log in. Apart from a rare race between two simultaneous sign-ups, this is its only cause,
   and a successful sign-up tells that the address was free: sign-up does reveal whether an address has an account
