@@ -68,4 +68,29 @@ describe('ProtectedImage', () => {
       expect(requestBlob).toHaveBeenCalled();
     });
   });
+
+  it('rerender_sameFile_fetchesOnce', async () => {
+    const { rerender } = render(<ProtectedImage fileId="file-1" alt="Visuel" />);
+    await screen.findByRole('img');
+
+    rerender(<ProtectedImage fileId="file-1" alt="Visuel" className="h-40" />);
+
+    expect(requestBlob).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('rerender_otherFile_releasesTheOldUrlAndFetchesTheNewOne', async () => {
+    createObjectURL.mockReturnValueOnce('blob:image-1').mockReturnValueOnce('blob:image-2');
+    const { rerender } = render(<ProtectedImage fileId="file-1" alt="Visuel" />);
+    await screen.findByRole('img');
+
+    rerender(<ProtectedImage fileId="file-2" alt="Visuel" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('img').getAttribute('src')).toBe('blob:image-2');
+    });
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:image-1');
+    expect(requestBlob).toHaveBeenCalledTimes(2);
+  });
 });

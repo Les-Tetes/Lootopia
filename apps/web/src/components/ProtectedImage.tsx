@@ -14,18 +14,7 @@ export interface ProtectedImageProperties {
   className?: string;
 }
 
-/**
-Shows an image served by `GET /files/{id}`, a route that needs a session: an `<img src>` cannot send
-the `Authorization` header, so the image is fetched with the access token and shown from an object URL,
-released when the image changes or leaves the page. refused (404 for a file the user may not see).
-While it loads, a placeholder of the same class keeps the room (no layout jump); when it fails, a short
-message replaces it.
-*/
-export function ProtectedImage({
-  fileId,
-  alt,
-  className,
-}: Readonly<ProtectedImageProperties>): JSX.Element {
+function LoadedImage({ fileId, alt, className }: Readonly<ProtectedImageProperties>): JSX.Element {
   const [source, setSource] = useState<string | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
 
@@ -48,8 +37,6 @@ export function ProtectedImage({
       if (objectUrl !== null) {
         URL.revokeObjectURL(objectUrl);
       }
-      setSource(null);
-      setHasFailed(false);
     };
   }, [fileId]);
 
@@ -64,4 +51,18 @@ export function ProtectedImage({
     );
   }
   return <div aria-busy="true" className={`animate-pulse bg-muted ${className ?? ''}`} />;
+}
+
+/**
+Shows an image served by `GET /files/{id}`, a route that needs a session: an `<img src>` cannot send
+the `Authorization` header, so the image is fetched with the access token and shown from an object URL,
+released when the image changes or leaves the page. A refused file (404 for a file the user may not see)
+shows the failure message.
+While it loads, a placeholder of the same class keeps the room (no layout jump); when it fails, a short
+message replaces it.
+*/
+// Keyed on the file: another file is a new component, with its own state and no flash of the old
+// (revoked) image.
+export function ProtectedImage(properties: Readonly<ProtectedImageProperties>): JSX.Element {
+  return <LoadedImage key={properties.fileId} {...properties} />;
 }

@@ -33,6 +33,9 @@ export interface ApiClient {
 A stalled connection ends in a `NETWORK_ERROR` instead of a loading state that never stops.
 */
 export const REQUEST_TIMEOUT_MS = 15_000;
+// An image of up to 5 MiB on a slow mobile link needs longer than a JSON answer (5 MiB in 15 s asks
+// for 2.8 Mbit/s): the download of a file gets 60 s (about 0.7 Mbit/s).
+export const BLOB_TIMEOUT_MS = 60_000;
 
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR';
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
@@ -148,7 +151,10 @@ Single entry point for API calls: adds the `Authorization` header and reads Prob
 Aborts when the caller cancels or after the timeout. Written with `AbortController` and `setTimeout`:
 `AbortSignal.any` and `AbortSignal.timeout` are missing from older mobile browsers.
 */
-function withTimeout(callerSignal: AbortSignal | undefined): {
+function withTimeout(
+  callerSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): {
   signal: AbortSignal;
   clear: () => void;
 } {
@@ -156,7 +162,7 @@ function withTimeout(callerSignal: AbortSignal | undefined): {
   const abort = (): void => {
     controller.abort();
   };
-  const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(abort, timeoutMs);
   if (callerSignal?.aborted === true) {
     abort();
   }
@@ -200,8 +206,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     init: RequestInit,
     signal: AbortSignal | undefined,
     read: (response: Response) => Promise<T>,
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
-    const timeout = withTimeout(signal);
+    const timeout = withTimeout(signal, timeoutMs);
     try {
       let response: Response;
       try {
@@ -242,7 +249,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
     assertSafePath(path);
     const headers = buildHeaders(options.getAccessToken(), `image/*, ${JSON_ACCEPT}`);
-    return await send(path, { method: 'GET', headers }, signal, readBlob);
+    return await send(path, { method: 'GET', headers }, signal, readBlob, BLOB_TIMEOUT_MS);
   }
 
   return { request, requestBlob };
