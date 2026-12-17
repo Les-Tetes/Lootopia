@@ -3,10 +3,12 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  redirect,
 } from '@tanstack/react-router';
 
 import { RootLayout } from '@/components/RootLayout';
 import { PageRouteError, RouteError, RoutePending } from '@/components/RouteError';
+import { getSessionUser, homePathFor } from '@/features/auth/auth-session';
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
 import { HomePage } from '@/pages/HomePage';
@@ -31,6 +33,32 @@ const homeRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/',
   component: HomePage,
+});
+// CU1.1: a signed-in user has no access to the sign-up or login forms.
+function redirectSignedInUser(): void {
+  const user = getSessionUser();
+  if (user !== null) {
+    // `throw: true`: TanStack Router throws the redirect itself.
+    redirect({ to: homePathFor(user.roles), throw: true });
+  }
+}
+// The forms (TanStack Form, Zod) stay out of the entry chunk.
+const registerRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/register',
+  beforeLoad: redirectSignedInUser,
+  component: lazyRouteComponent(async () => await import('@/pages/RegisterPage'), 'RegisterPage'),
+});
+const loginRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/login',
+  beforeLoad: redirectSignedInUser,
+  component: lazyRouteComponent(async () => await import('@/pages/LoginPage'), 'LoginPage'),
+});
+const catalogueRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/hunts',
+  component: lazyRouteComponent(async () => await import('@/pages/CataloguePage'), 'CataloguePage'),
 });
 // Demo page and its form libraries: registered in development only, so the production build drops them.
 const designSystemRoutes = import.meta.env.DEV
@@ -68,7 +96,13 @@ const adminRoute = createRoute({
 });
 
 export const routeTree = rootRoute.addChildren([
-  playerLayoutRoute.addChildren([homeRoute, ...designSystemRoutes]),
+  playerLayoutRoute.addChildren([
+    homeRoute,
+    registerRoute,
+    loginRoute,
+    catalogueRoute,
+    ...designSystemRoutes,
+  ]),
   backOfficeLayoutRoute.addChildren([organizerRoute, adminRoute]),
 ]);
 

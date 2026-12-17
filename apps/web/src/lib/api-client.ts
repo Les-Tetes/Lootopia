@@ -121,6 +121,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     title: problem.title ?? fallback.title,
     detail: problem.detail,
     errors: toFieldErrors(problem.errors),
+    extensions: problem.extensions,
   });
 }
 

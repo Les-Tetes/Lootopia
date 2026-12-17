@@ -19,6 +19,10 @@ export interface TextFieldProperties {
   onBlur: () => void;
   type?: 'text' | 'email' | 'password';
   autoComplete?: string;
+  /**
+  Id of an element that describes the field (for example the password criteria), read after the error.
+  */
+  describedBy?: string;
 }
 
 /**
@@ -33,10 +37,14 @@ export function TextField({
   onBlur,
   type = 'text',
   autoComplete,
+  describedBy,
 }: Readonly<TextFieldProperties>): JSX.Element {
   const inputId = useId();
   const errorId = `${inputId}-error`;
   const error = errors.map((item) => errorMessage(item)).find((message) => message !== undefined);
+  const descriptionIds = [error === undefined ? undefined : errorId, describedBy]
+    .filter((id) => id !== undefined)
+    .join(' ');
 
   return (
     <div className="flex flex-col gap-1">
@@ -48,7 +56,7 @@ export function TextField({
         value={value}
         autoComplete={autoComplete}
         aria-invalid={error !== undefined}
-        aria-describedby={error === undefined ? undefined : errorId}
+        aria-describedby={descriptionIds === '' ? undefined : descriptionIds}
         onChange={(event) => {
           onChange(event.target.value);
         }}
