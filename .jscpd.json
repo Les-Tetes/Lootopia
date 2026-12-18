@@ -1,7 +1,7 @@
 {
   "path": ["apps"],
   "format": ["typescript", "tsx"],
-  "ignore": ["**/node_modules/**", "**/dist/**", "**/coverage/**", "apps/api/src/generated/**"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/coverage/**"],
   "minTokens": 50,
   "threshold": 3,
   "reporters": ["console"]
