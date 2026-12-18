@@ -94,3 +94,24 @@ describe('requireRole', () => {
     expect(redirectOf(requireRole(Role.Organizer))).toBeNull();
   });
 });
+
+function searchOf(guard: () => void): unknown {
+  try {
+    guard();
+    return null;
+  } catch (error: unknown) {
+    return isRedirect(error) ? error.options.search : error;
+  }
+}
+
+describe('requireRole denied notice', () => {
+  it('requireRole_playerOnAdministration_namesTheAdministrationSpace', () => {
+    signIn(['JOUEUR']);
+    expect(searchOf(requireRole(Role.Administrator))).toEqual({ denied: 'admin' });
+  });
+
+  it('requireRole_playerOnOrganizerSpace_namesTheOrganizerSpace', () => {
+    signIn(['JOUEUR']);
+    expect(searchOf(requireRole(Role.Organizer))).toEqual({ denied: 'organizer' });
+  });
+});

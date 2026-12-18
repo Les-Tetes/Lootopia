@@ -216,3 +216,30 @@ describe('placeholder homes', () => {
     expect(screen.getByText('Cet espace sera bientôt disponible.')).toBeTruthy();
   });
 });
+
+describe('PlayerNavigation for an organizer or administrator', () => {
+  it('render_spaces_addsTheBackOfficeEntries', async () => {
+    await renderPage(() => (
+      <>
+        <h1>Page</h1>
+        <PlayerNavigation
+          spaces={[
+            { to: '/organizer', label: 'Organisateur' },
+            { to: '/admin', label: 'Administration' },
+          ]}
+        />
+      </>
+    ));
+
+    const navigation = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(
+      Array.from(navigation.querySelectorAll('a'), (link) => [
+        link.textContent,
+        link.getAttribute('href'),
+      ]).slice(3),
+    ).toEqual([
+      ['Organisateur', '/organizer'],
+      ['Administration', '/admin'],
+    ]);
+  });
+});

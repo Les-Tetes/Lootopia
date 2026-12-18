@@ -1,4 +1,5 @@
 import { getAccessToken, setAccessToken } from '@/lib/access-token';
+import { Role } from '@/lib/roles';
 
 /**
 User of the open session, as the API returns it after a sign-up or a login.
@@ -33,11 +34,11 @@ export function getSessionUser(): SessionUser | null {
 }
 
 /**
-Home of the highest role (CU1.2); the player lands on their home (mockup J03). Ticket P001-014 owns the role rules.
+Home of the highest role (CU1.2); the player lands on their home (mockup J03).
 */
 export function homePathFor(roles: readonly string[]): '/admin' | '/organizer' | '/home' {
-  if (roles.includes('ADMINISTRATEUR')) {
+  if (roles.includes(Role.Administrator)) {
     return '/admin';
   }
-  return roles.includes('ORGANISATEUR') ? '/organizer' : '/home';
+  return roles.includes(Role.Organizer) ? '/organizer' : '/home';
 }

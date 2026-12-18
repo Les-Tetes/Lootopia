@@ -13,8 +13,10 @@ test('CR-1 : un joueur qui ouvre une URL d’administration revient à son accue
 
   await openInApp(page, '/admin');
 
-  await expect(page).toHaveURL('/home');
+  await expect(page).toHaveURL('/home?denied=admin');
   await expect(page.getByRole('heading', { level: 1, name: 'Bonjour Kim' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('réservé aux administrateurs');
+  await expect(page.getByRole('link', { name: 'Administration' })).toHaveCount(0);
 });
 
 test('un joueur qui ouvre l’espace organisateur revient à son accueil', async ({ page }) => {
@@ -22,7 +24,8 @@ test('un joueur qui ouvre l’espace organisateur revient à son accueil', async
 
   await openInApp(page, '/organizer');
 
-  await expect(page).toHaveURL('/home');
+  await expect(page).toHaveURL('/home?denied=organizer');
+  await expect(page.getByRole('status')).toContainText('réservé aux organisateurs');
 });
 
 test('un visiteur qui ouvre une URL d’administration est renvoyé à la connexion', async ({
@@ -43,7 +46,8 @@ test('un administrateur arrive sur l’administration et ne voit pas l’espace 
   await expect(navigation.getByRole('link')).toHaveText(['Administration', 'Espace joueur']);
 
   await openInApp(page, '/organizer');
-  await expect(page).toHaveURL('/admin');
+  await expect(page).toHaveURL('/admin?denied=organizer');
+  await expect(page.getByRole('status')).toContainText('réservé aux organisateurs');
 });
 
 test('un organisateur arrive sur son espace et ne voit pas l’administration', async ({ page }) => {
@@ -54,5 +58,32 @@ test('un organisateur arrive sur son espace et ne voit pas l’administration', 
   await expect(navigation.getByRole('link')).toHaveText(['Organisateur', 'Espace joueur']);
 
   await openInApp(page, '/admin');
-  await expect(page).toHaveURL('/organizer');
+  await expect(page).toHaveURL('/organizer?denied=admin');
+  await expect(page.getByRole('status')).toContainText('réservé aux administrateurs');
+});
+
+test('un administrateur organisateur passe de l’espace joueur aux deux espaces et revient', async ({
+  page,
+}) => {
+  await logInWithRoles(page, ['ADMINISTRATEUR', 'JOUEUR', 'ORGANISATEUR'], '/admin');
+  await page.getByRole('link', { name: 'Espace joueur' }).click();
+  await expect(page).toHaveURL('/home');
+  const bar = page.getByRole('navigation', { name: 'Navigation principale' });
+  await expect(bar.getByRole('link', { name: 'Organisateur' })).toBeVisible();
+  await bar.getByRole('link', { name: 'Administration' }).click();
+  await expect(page).toHaveURL('/admin');
+  await expect(
+    page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', {
+      name: 'Administration',
+    }),
+  ).toHaveAttribute('aria-current', 'page');
+});
+
+test('un joueur simple ne voit aucune entrée vers les espaces organisateur et administration', async ({
+  page,
+}) => {
+  await logInWithRoles(page, ['JOUEUR'], '/home');
+  const bar = page.getByRole('navigation', { name: 'Navigation principale' });
+
+  await expect(bar.getByRole('link')).toHaveText(['Mes chasses', 'Chasses', 'Profil']);
 });

@@ -1,8 +1,9 @@
 import { redirect } from '@tanstack/react-router';
 
 import { getSessionUser, homePathFor } from '@/features/auth/auth-session';
+import { Role } from '@/lib/roles';
 
-import type { RoleCode } from '@/lib/roles';
+import type { DeniedSpace, RoleCode } from '@/lib/roles';
 
 /**
 A signed-in user has no use for the landing page or the sign-up and login forms (CU1.1): they go to their role's home.
@@ -30,12 +31,14 @@ Organizer and administration screens (cahier § 4.3, CU8.1): a visitor goes to t
 their own home. The page only hides what the API refuses anyway (403): the server checks the role on every call.
 */
 export function requireRole(role: RoleCode): () => void {
+  const denied: DeniedSpace = role === Role.Administrator ? 'admin' : 'organizer';
   return () => {
     const user = getSessionUser();
     if (user === null) {
       redirect({ to: '/login', throw: true });
     } else if (!user.roles.includes(role)) {
-      redirect({ to: homePathFor(user.roles), throw: true });
+      // `denied` lets the home explain why the user landed there (RoleDeniedNotice).
+      redirect({ to: homePathFor(user.roles), search: { denied }, throw: true });
     }
   };
 }
