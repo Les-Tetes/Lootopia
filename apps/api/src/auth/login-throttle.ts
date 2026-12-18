@@ -26,10 +26,18 @@ export class LoginBlockedException extends HttpException {
   }
 }
 
+// Lower case one character at a time, as lower() does in PostgreSQL. JavaScript turns İ into two characters
+// (i and a dot), PostgreSQL into i: the same account would get another counter for each spelling.
+function lowerCase(text: string): string {
+  return Array.from(text, (character) => character.toLowerCase().slice(0, character.length)).join(
+    '',
+  );
+}
+
 // Neither the e-mail nor the IP address is stored in clear. Keyed hash: a plain one could be reversed by
 // trying every IP address. The e-mail is compared as the login does: without case or outer spaces.
 export function loginPairKey(secret: string, email: string, ip: string): string {
-  const pair = JSON.stringify(['login', email.trim().toLowerCase(), ip]);
+  const pair = JSON.stringify(['login', lowerCase(email.trim()), ip]);
   return createHmac('sha256', secret).update(pair).digest('hex');
 }
 

@@ -117,6 +117,17 @@ describe('POST /auth/login: failures of an (e-mail, IP address) pair (RG-18)', (
 
     expect(response.status).toBe(429);
   });
+
+  // PostgreSQL reads İ (U+0130) as i, so the login finds the account: it must not get a second counter.
+  it('login_blockedEmailTypedWithADottedCapitalI_returns429', async () => {
+    const email = auth.uniqueEmail().replace('player', 'pirate');
+    const typed = email.replace('i', '\u{130}');
+    await failTimes(email, MAX_LOGIN_FAILURES);
+
+    const response = await logIn(typed, WRONG_PASSWORD);
+
+    expect(response.status).toBe(429);
+  });
 });
 
 describe('POST /auth/login: end of a block and reset of the counter (RG-18)', () => {
