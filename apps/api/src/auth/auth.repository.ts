@@ -8,10 +8,11 @@ import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
 import { toAccountStatus } from './account-status';
+import { Role } from './roles';
 
 import type { AccountStatus } from './account-status';
 
-export const PLAYER_ROLE = 'JOUEUR';
+export const PLAYER_ROLE = Role.Player;
 
 export interface LoginCandidate {
   id: string;
