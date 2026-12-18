@@ -64,7 +64,8 @@ export interface AuthTestApp {
   // A unique e-mail, whose account is deleted after the tests of the file.
   uniqueEmail: () => string;
   registration: (overrides?: Record<string, unknown>) => Record<string, unknown>;
-  // `clientIp` is read by the API only with trustedProxyHops: 1 (X-Forwarded-For, as behind Caddy).
+  // `clientIp` plays a client behind Caddy (X-Forwarded-For): read by the API only with trustedProxyHops: 1.
+  // Without it, the client is the test itself (127.0.0.1).
   post: (path: string, body: unknown, clientIp?: string) => Promise<Response>;
   getProtected: (accessToken: string) => Promise<Response>;
   registeredPlayer: () => Promise<RegisteredPlayer>;
@@ -121,13 +122,13 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     confirmMinimumAge: true,
     ...overrides,
   });
-  const post = async (path: string, body: unknown, clientIp = '203.0.113.1'): Promise<Response> =>
+  const post = async (path: string, body: unknown, clientIp?: string): Promise<Response> =>
     await fetch(url(`/api/v1${path}`), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'User-Agent': 'jest',
-        'X-Forwarded-For': clientIp,
+        ...(clientIp !== undefined && { 'X-Forwarded-For': clientIp }),
       },
       body: JSON.stringify(body),
     });
