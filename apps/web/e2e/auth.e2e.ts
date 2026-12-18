@@ -107,6 +107,32 @@ test('la limite de débit s’affiche en français', async ({ page }) => {
   );
 });
 
+test('une connexion bloquée demande d’attendre avant de réessayer', async ({ page }) => {
+  await page.route('**/api/v1/auth/login', async (route: Route) => {
+    await route.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      headers: { 'Retry-After': '900' },
+      body: JSON.stringify({
+        status: 429,
+        title: 'Too Many Requests',
+        detail: 'Too many login attempts: try again later.',
+        code: 'LOGIN_BLOCKED',
+      }),
+    });
+  });
+  await page.goto('/login');
+
+  await page.getByLabel('Adresse e-mail').fill(TEST_PLAYER.email);
+  await page.getByLabel('Mot de passe').fill(TEST_PLAYER.password);
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  await expect(page.getByRole('alert')).toHaveText(
+    'Trop de tentatives de connexion. Attendez 15 minutes avant de réessayer.',
+  );
+  await expect(page).toHaveURL('/login');
+});
+
 test('un joueur connecté qui revient sur le formulaire est renvoyé au catalogue', async ({
   page,
 }) => {

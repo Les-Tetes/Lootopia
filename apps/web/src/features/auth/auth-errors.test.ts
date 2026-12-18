@@ -6,6 +6,7 @@ import { RATE_LIMIT_MESSAGE } from '@/lib/form-errors';
 import {
   AUTH_BUSY_MESSAGE,
   INVALID_CREDENTIALS_MESSAGE,
+  LOGIN_BLOCKED_MESSAGE,
   NICKNAME_TAKEN_MESSAGE,
   REGISTRATION_REFUSED_MESSAGE,
   toAuthSubmitErrors,
@@ -56,6 +57,12 @@ describe('toAuthSubmitErrors', () => {
     const error = new ApiError({ status: 503, code: 'AUTH_BUSY', title: 'Service Unavailable' });
 
     expect(toAuthSubmitErrors(error, [])).toEqual({ form: AUTH_BUSY_MESSAGE, fields: {} });
+  });
+
+  it('toAuthSubmitErrors_loginBlocked_asksToWait', () => {
+    const error = new ApiError({ status: 429, code: 'LOGIN_BLOCKED', title: 'Too Many Requests' });
+
+    expect(toAuthSubmitErrors(error, [])).toEqual({ form: LOGIN_BLOCKED_MESSAGE, fields: {} });
   });
 
   it('toAuthSubmitErrors_rateLimit_returnsFrenchMessage', () => {

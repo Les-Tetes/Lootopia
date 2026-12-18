@@ -8,6 +8,8 @@ export const REGISTRATION_REFUSED_MESSAGE =
   'Impossible de créer un compte avec cette adresse e-mail. Si vous avez déjà un compte, connectez-vous.';
 export const NICKNAME_TAKEN_MESSAGE = 'Ce pseudo est déjà utilisé.';
 export const AUTH_BUSY_MESSAGE = 'Trop de connexions en cours. Réessayez dans quelques secondes.';
+export const LOGIN_BLOCKED_MESSAGE =
+  'Trop de tentatives de connexion. Attendez 15 minutes avant de réessayer.';
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
 
@@ -48,6 +50,9 @@ export function toAuthSubmitErrors(
       }
       case 'AUTH_BUSY': {
         return { form: AUTH_BUSY_MESSAGE, fields: {} };
+      }
+      case 'LOGIN_BLOCKED': {
+        return { form: LOGIN_BLOCKED_MESSAGE, fields: {} };
       }
       case 'NICKNAME_TAKEN': {
         return { fields: { nickname: NICKNAME_TAKEN_MESSAGE } };
