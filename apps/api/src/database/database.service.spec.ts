@@ -56,6 +56,15 @@ function fakeClient(failOn?: string): {
   return { client, statements, release };
 }
 
+// The health check queries its own pool, not the one of the requests.
+function healthPoolOf(service: DatabaseService): Pool {
+  return (service as unknown as { healthPool: Pool }).healthPool;
+}
+
+function spyOnHealthQuery(service: DatabaseService): jest.Mock<() => Promise<unknown>> {
+  return jest.spyOn(healthPoolOf(service), 'query') as unknown as jest.Mock<() => Promise<unknown>>;
+}
+
 describe('DatabaseService health check', () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -64,14 +73,14 @@ describe('DatabaseService health check', () => {
 
   it('reports the database as reachable when a query answers', async () => {
     const service = createService();
-    jest.spyOn(service, 'query').mockResolvedValue([{ '?column?': 1 }]);
+    spyOnHealthQuery(service).mockResolvedValue([{ '?column?': 1 }]);
 
     await expect(service.isDatabaseReachable()).resolves.toBe(true);
   });
 
   it('reports the database as unreachable when the query fails', async () => {
     const service = createService();
-    jest.spyOn(service, 'query').mockRejectedValue(new Error('connection refused'));
+    spyOnHealthQuery(service).mockRejectedValue(new Error('connection refused'));
 
     await expect(service.isDatabaseReachable()).resolves.toBe(false);
   });
@@ -79,7 +88,7 @@ describe('DatabaseService health check', () => {
   it('reports the database as unreachable when the query never answers', async () => {
     jest.useFakeTimers();
     const service = createService();
-    jest.spyOn(service, 'query').mockReturnValue(
+    spyOnHealthQuery(service).mockReturnValue(
       new Promise(() => {
         // Never settles: the database accepted the connection but does not answer.
       }),
@@ -90,10 +99,16 @@ describe('DatabaseService health check', () => {
 
     await expect(result).resolves.toBe(false);
   });
+});
+
+describe('DatabaseService health check (sharing)', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   it('shares one query between concurrent health checks', async () => {
     const service = createService();
-    const query = jest.spyOn(service, 'query').mockResolvedValue([{ '?column?': 1 }]);
+    const query = spyOnHealthQuery(service).mockResolvedValue([{ '?column?': 1 }]);
 
     const results = await Promise.all([
       service.isDatabaseReachable(),
@@ -104,15 +119,57 @@ describe('DatabaseService health check', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('constructor_always_sendsTheSessionTimeoutsToThePool', async () => {
-    const service = createService();
+  it('constructor_poolSizeFromEnvironment_limitsThePoolAndKeepsIdleConnectionsOpen', async () => {
+    const service = new DatabaseService(
+      createTestEnvironment({
+        databaseUrl: 'postgresql://user:password@localhost:5432/test',
+        databasePoolMax: 4,
+      }),
+    );
 
     const { options } = (service as unknown as { pool: { options: Record<string, unknown> } }).pool;
 
-    expect(options).toMatchObject({
-      statement_timeout: 10_000,
-      idle_in_transaction_session_timeout: 15_000,
+    expect(options).toMatchObject({ max: 4, idleTimeoutMillis: 300_000, keepAlive: true });
+    expect(healthPoolOf(service).options).toMatchObject({ max: 1 });
+    await service.onModuleDestroy();
+  });
+
+  it('constructor_newConnection_setsTheSessionTimeoutsWithoutStartupParameters', async () => {
+    const service = createService();
+    const query = jest.fn<(text: string) => Promise<unknown>>().mockResolvedValue({});
+    (service as unknown as { pool: Pool }).pool.emit('connect', { query });
+
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('SET statement_timeout = 10000'));
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('SET idle_in_transaction_session_timeout = 15000'),
+    );
+    const { options } = (service as unknown as { pool: { options: Record<string, unknown> } }).pool;
+    expect(options).not.toHaveProperty('statement_timeout');
+    await service.onModuleDestroy();
+  });
+});
+
+describe('DatabaseService session settings', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('constructor_timeoutsNotApplied_logsOnlyTheErrorClass', async () => {
+    const service = createService();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      // Silenced: the call itself is asserted.
     });
+    const query = jest.fn(async () => {
+      await Promise.resolve();
+      throw new Error('secret-host refused');
+    });
+
+    (service as unknown as { pool: Pool }).pool.emit('connect', { query });
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+
+    expect(warn).toHaveBeenCalledWith('Database session settings not applied (Error)');
     await service.onModuleDestroy();
   });
 
@@ -123,7 +180,8 @@ describe('DatabaseService health check', () => {
 
     await service.onModuleDestroy();
 
-    expect(end).toHaveBeenCalledTimes(1);
+    // The pool of the requests and the one of the health check.
+    expect(end).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -228,9 +286,9 @@ describe('DatabaseService health check logs', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
       // Silenced: the call itself is asserted.
     });
-    jest
-      .spyOn(service, 'query')
-      .mockRejectedValue(new Error('authentication failed for user "secret-user"'));
+    spyOnHealthQuery(service).mockRejectedValue(
+      new Error('authentication failed for user "secret-user"'),
+    );
 
     await service.isDatabaseReachable();
     await service.isDatabaseReachable();
@@ -247,7 +305,7 @@ describe('DatabaseService health check logs', () => {
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {
       // Silenced: the call itself is asserted.
     });
-    const query = jest.spyOn(service, 'query').mockRejectedValueOnce(new Error('down'));
+    const query = spyOnHealthQuery(service).mockRejectedValueOnce(new Error('down'));
 
     await service.isDatabaseReachable();
     query.mockResolvedValue([{ '?column?': 1 }]);

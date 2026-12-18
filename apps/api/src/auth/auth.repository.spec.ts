@@ -2,18 +2,12 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 import { AuthRepository } from './auth.repository';
 
-import type { DatabaseService, Queryable } from '../database/database.service';
+import type { DatabaseService } from '../database/database.service';
 
 // A database whose INSERT ... RETURNING gives no row, as a trigger hiding it would.
 function databaseReturningNoRow(): DatabaseService {
   const query = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]);
-  const queryable = { query } as unknown as Queryable;
-  return {
-    query: queryable.query,
-    transaction: jest.fn(
-      async (work: (tx: Queryable) => Promise<unknown>) => await work(queryable),
-    ),
-  } as unknown as DatabaseService;
+  return { query } as unknown as DatabaseService;
 }
 
 describe('AuthRepository.createPlayer', () => {
@@ -27,6 +21,20 @@ describe('AuthRepository.createPlayer', () => {
         nickname: 'a',
         createdAt: new Date(),
         session: { tokenHash: 'h', userAgent: null, expiresAt: new Date() },
+      }),
+    ).rejects.toThrow('INSERT returned no row');
+  });
+});
+
+describe('AuthRepository.openSession', () => {
+  it('openSession_statementReturnsNoRow_throwsInsteadOfOpeningNoSession', async () => {
+    const repository = new AuthRepository(databaseReturningNoRow());
+
+    await expect(
+      repository.openSession('user-1', new Date(), {
+        tokenHash: 'h',
+        userAgent: null,
+        expiresAt: new Date(),
       }),
     ).rejects.toThrow('INSERT returned no row');
   });

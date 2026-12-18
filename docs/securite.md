@@ -61,8 +61,8 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
 ## Configuration validée au démarrage
 
 L'API refuse de démarrer (message clair, code de sortie 1) si une variable obligatoire manque ou est invalide :
-`DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `RATE_LIMIT`, `RATE_LIMIT_WINDOW_SECONDS` et `TRUSTED_PROXY_HOPS` sont
-facultatives, mais une valeur invalide arrête aussi l'API : elles n'acceptent que des chiffres (`1e1`, `0x1` ou `1.0`
+`DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `DATABASE_POOL_MAX` (taille du pool de connexions, 10 par défaut), `RATE_LIMIT`,
+`RATE_LIMIT_WINDOW_SECONDS` et `TRUSTED_PROXY_HOPS` sont facultatives, mais une valeur invalide arrête aussi l'API : elles n'acceptent que des chiffres (`1e1`, `0x1` ou `1.0`
 sont refusés) et `TRUSTED_PROXY_HOPS` vaut au plus 5. Avec `NODE_ENV=production`, `PWA_ORIGIN` et `MAP_TILE_ORIGIN`
 doivent être en https ; un modèle d'URL de tuiles dans l'hôte (`https://{s}.tile…`) est refusé, car une CSP ne peut pas
 le contenir. Les variables sont décrites dans `apps/api/.env.example`.

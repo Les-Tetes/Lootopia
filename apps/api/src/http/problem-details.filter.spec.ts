@@ -264,6 +264,40 @@ describe('ProblemDetailsFilter.catch', () => {
     expect(logged).not.toContain('db.internal');
     error.mockRestore();
   });
+});
+
+describe('ProblemDetailsFilter.catch (database busy)', () => {
+  it('replies 503 DATABASE_BUSY with Retry-After when no connection became free in time', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const httpAdapter = createHttpAdapter(false);
+    const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);
+
+    filter.catch(new Error('timeout exceeded when trying to connect'), host);
+
+    expect(httpAdapter['setHeader']).toHaveBeenCalledWith({}, 'Retry-After', '2');
+    expect(httpAdapter['reply']).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ status: 503, code: 'DATABASE_BUSY' }),
+      503,
+    );
+    error.mockRestore();
+  });
+
+  it('does not add Retry-After to another unexpected error', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const httpAdapter = createHttpAdapter(false);
+    const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);
+
+    filter.catch(new Error('disk full'), host);
+
+    expect(httpAdapter['setHeader']).not.toHaveBeenCalledWith({}, 'Retry-After', expect.anything());
+    expect(httpAdapter['reply']).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ status: 500 }),
+      500,
+    );
+    error.mockRestore();
+  });
 
   it('ends a response already started without writing a problem', () => {
     const httpAdapter = createHttpAdapter(true);

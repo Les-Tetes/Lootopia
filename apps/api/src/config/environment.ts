@@ -7,6 +7,9 @@ export const ENVIRONMENT = Symbol('ENVIRONMENT');
 export interface Environment {
   readonly port: number;
   readonly databaseUrl: string;
+  // Most connections the API opens to PostgreSQL (pool size). Across all API instances, keep the sum under
+  // the `max_connections` of the server.
+  readonly databasePoolMax: number;
   // Swagger interface served only when NODE_ENV is development or test (fail closed, cahier § 8.6).
   readonly isApiDocumentationServed: boolean;
   // Absolute path of the directory that holds the uploaded files (cahier § 8.1).
@@ -36,6 +39,7 @@ const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
 const DEVELOPMENT_ENVIRONMENTS = new Set(['development', 'test']);
 const ORIGIN_PROTOCOLS = new Set(['http:', 'https:']);
+const DEFAULT_DATABASE_POOL_MAX = 10;
 const DEFAULT_RATE_LIMIT = 60;
 const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
 const MS_PER_SECOND = 1000;
@@ -163,6 +167,11 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
+    databasePoolMax: validatePositiveInteger(
+      'DATABASE_POOL_MAX',
+      variables['DATABASE_POOL_MAX'],
+      DEFAULT_DATABASE_POOL_MAX,
+    ),
     isApiDocumentationServed: DEVELOPMENT_ENVIRONMENTS.has(nodeEnvironment),
     pwaOrigin: validateOrigin('PWA_ORIGIN', variables['PWA_ORIGIN'], isProduction),
     mapTileOrigin: validateOrigin('MAP_TILE_ORIGIN', variables['MAP_TILE_ORIGIN'], isProduction),
