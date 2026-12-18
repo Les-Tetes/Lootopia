@@ -19,6 +19,13 @@ const config: Config = {
   coverageDirectory: 'coverage',
   // Generated Prisma Client is not our code.
   coveragePathIgnorePatterns: ['/node_modules/', '/generated/'],
+  // Count every source file, tested or not: an untested module must lower the coverage.
+  collectCoverageFrom: [
+    'apps/*/src/**/*.{ts,tsx}',
+    '!**/*.{spec,test}.{ts,tsx}',
+    '!**/generated/**',
+    '!**/*.d.ts',
+  ],
   coverageProvider: 'v8',
   // Line coverage of the API must stay at 70 % or more (cahier § 11.2); the test job fails below it.
   coverageThreshold: { './apps/api/src/': { lines: 70 } },

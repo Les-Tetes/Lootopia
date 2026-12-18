@@ -23,7 +23,8 @@ jobs:
           # Whole history: a secret removed by a later commit is still leaked
           fetch-depth: 0
           persist-credentials: false
-      # Gitleaks CLI image pinned by digest (v8.30.1). The official action asks for a paid
+      # Gitleaks CLI image pinned by digest (v8.30.1; re-check the "0 commits scanned" message below
+      # when the digest changes). The official action asks for a paid
       # licence on an organisation repository.
       - name: Gitleaks (no secret in the history)
         run: |
