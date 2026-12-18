@@ -22,7 +22,16 @@ const RATE_LIMIT_HEADERS = [
 ];
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
-  const config = new DocumentBuilder().setTitle('Lootopia API').setVersion('1').build();
+  // The refresh cookie, read by /auth/refresh only (cahier § 8.3).
+  const config = new DocumentBuilder()
+    .setTitle('Lootopia API')
+    .setVersion('1')
+    .addCookieAuth(
+      'refresh_token',
+      { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
+      'refresh_token',
+    )
+    .build();
   return SwaggerModule.createDocument(app, config);
 }
 

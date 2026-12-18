@@ -11,7 +11,7 @@ describe('POST /auth/register: refresh cookie outside development', () => {
 
     expect(response.status).toBe(201);
     const cookie = response.headers.get('set-cookie') ?? '';
-    expect(cookie).toMatch(/^refresh_token=[\w-]{43};/u);
+    expect(cookie).toMatch(/^refresh_token=[\da-f-]{36}\.[\w-]{43};/u);
     expect(cookie).toContain('Secure');
   });
 });

@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 
 import { DatabaseService } from '../database/database.service';
 
-import { toAccountStatus } from './account-status';
+import { isAccountActive, toAccountStatus } from './account-status';
 
 import type { Queryable } from '../database/database.service';
 import type { AccountStatus } from './account-status';
@@ -45,6 +45,29 @@ export interface SessionAccount {
   suspensionEndsAt: Date | null;
 }
 
+export interface SessionRotation {
+  sessionId: string;
+  // SHA-256 of the secret read in the cookie.
+  presentedHash: string;
+  next: Omit<NewSession, 'userAgent'>;
+  now: Date;
+}
+
+// Why a refresh is refused, or the user of the renewed session.
+export type RotationOutcome =
+  | { status: 'ROTATED'; user: { id: string; nickname: string; roles: string[] } }
+  | { status: 'UNKNOWN' | 'CLOSED' | 'REUSED' | 'INACTIVE' };
+
+interface LockedSession {
+  tokenHash: string;
+  revokedAt: Date | null;
+  expiresAt: Date;
+  userId: string;
+  nickname: string | null;
+  accountStatus: string;
+  suspensionEndsAt: Date | null;
+}
+
 // INSERT ... RETURNING always gives the new row; a missing one must stop the request, not become an id.
 function requiredId(row: { id: string } | undefined): string {
   if (row === undefined) {
@@ -64,6 +87,15 @@ async function insertSession(
     [session.tokenHash, session.userAgent, session.expiresAt, userId],
   );
   return requiredId(row);
+}
+
+// Role codes of an account, read again at each refresh: a role granted or withdrawn applies then.
+async function readRoles(database: Queryable, userId: string): Promise<string[]> {
+  const roles = await database.query<{ code: string }>(
+    'SELECT code_role AS "code" FROM posseder WHERE id_utilisateur = $1 ORDER BY code_role',
+    [userId],
+  );
+  return roles.map((role) => role.code);
 }
 
 @Injectable()
@@ -126,11 +158,7 @@ export class AuthRepository {
         [userId, loggedInAt],
       );
       const sessionId = await insertSession(transaction, userId, session);
-      const roles = await transaction.query<{ code: string }>(
-        'SELECT code_role AS "code" FROM posseder WHERE id_utilisateur = $1 ORDER BY code_role',
-        [userId],
-      );
-      return { sessionId, roles: roles.map((role) => role.code) };
+      return { sessionId, roles: await readRoles(transaction, userId) };
     });
   }
 
@@ -147,5 +175,52 @@ export class AuthRepository {
     return row === undefined
       ? undefined
       : { ...row, accountStatus: toAccountStatus(row.accountStatus) };
+  }
+
+  /*
+  Rotation of the refresh token (RG-17, Figure 8), in one transaction. The session row is locked
+  (FOR UPDATE): two refreshes with the same token run one after the other, and the second finds a
+  hash that is no longer current. A token that is not the current one closes the session (reuse).
+  */
+  public async rotateSession(rotation: SessionRotation): Promise<RotationOutcome> {
+    return await this.database.transaction(async (transaction) => {
+      const [session] = await transaction.query<LockedSession>(
+        `SELECT s.jeton_hash AS "tokenHash", s.date_revocation AS "revokedAt",
+                s.date_expiration AS "expiresAt", s.id_utilisateur AS "userId", u.pseudo AS "nickname",
+                u.statut_compte::text AS "accountStatus", u.fin_suspension AS "suspensionEndsAt"
+         FROM session s JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur
+         WHERE s.id_session = $1
+         FOR UPDATE OF s`,
+        [rotation.sessionId],
+      );
+      if (session === undefined) {
+        return { status: 'UNKNOWN' };
+      }
+      if (session.revokedAt !== null || session.expiresAt.getTime() <= rotation.now.getTime()) {
+        return { status: 'CLOSED' };
+      }
+      if (session.tokenHash !== rotation.presentedHash) {
+        await transaction.query('UPDATE session SET date_revocation = $2 WHERE id_session = $1', [
+          rotation.sessionId,
+          rotation.now,
+        ]);
+        return { status: 'REUSED' };
+      }
+      const account = { ...session, accountStatus: toAccountStatus(session.accountStatus) };
+      if (!isAccountActive(account, rotation.now)) {
+        return { status: 'INACTIVE' };
+      }
+      // The new token is valid 30 days: the session lasts as long as its cookie (RG-17).
+      await transaction.query(
+        `UPDATE session SET jeton_hash = $2, date_derniere_utilisation = $3, date_expiration = $4
+         WHERE id_session = $1`,
+        [rotation.sessionId, rotation.next.tokenHash, rotation.now, rotation.next.expiresAt],
+      );
+      const roles = await readRoles(transaction, session.userId);
+      return {
+        status: 'ROTATED',
+        user: { id: session.userId, nickname: session.nickname ?? '', roles },
+      };
+    });
   }
 }
