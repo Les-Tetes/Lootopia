@@ -134,7 +134,9 @@ lives in `apps/api/src/files/`.
 ## Background jobs
 
 A pg-boss queue runs inside the API process (cahier § 8.1, § 8.9). Its jobs are kept in PostgreSQL, in the
-`pgboss` schema, which pg-boss creates and migrates at startup: no Prisma migration is needed. The code lives in
+`pgboss` schema, which pg-boss creates and migrates at startup: no Prisma migration is needed. It connects with
+`DATABASE_URL`, so the database user of the API needs the `CREATE` privilege on the database (to create the schema
+at the first start) and owns the `pgboss` schema; a user limited to reading and writing rows cannot start the API. The code lives in
 `apps/api/src/jobs/job-queue.service.ts`. The API refuses to start when the queue cannot start (database
 unreachable at startup). The queue has its own pool of 5 connections, on top of Prisma's (10): count them in the
 `max_connections` budget of PostgreSQL. Each worker polls every 5 seconds, and takes the next job at once while jobs
@@ -185,7 +187,13 @@ credentials never travel in clear), except towards a server on the same machine 
 `127.0.0.1` or `::1`, the local Mailpit): a relay without STARTTLS on another host (another container,
 `host.docker.internal`) is refused and its e-mails end `failed`. The logs name the mail job by its id, never the
 recipient, and the error by its class and code only; the job output keeps only that description too, never the
-SMTP error (it quotes the address).
+SMTP error (it quotes the address). The recipient must be one bare address (`camille@example.org`): a list
+(`a@x.fr, b@y.fr`), a display name (`Camille <camille@example.org>`) or a line break is refused by `send()` with a
+400 error, so that an e-mail with a one-time link cannot reach a second person.
+
+The queue does not limit the number of e-mails: a route that sends one (registration, password reset) must keep its
+rate limit, and, when the e-mail can be asked for someone else's address, limit the sendings per recipient (for
+example one password reset e-mail per address every few minutes), so that nobody can flood a mailbox.
 
 The job data holds the whole message, links included, for about 1 day in the `pgboss.job` table: a link carrying a
 one-time token (password reset, address verification) can be read there by anyone with access to the database or
@@ -196,7 +204,9 @@ its backups while the token is still valid. Give such tokens a short lifetime.
   http://localhost:8025. In production only these variables change; the credentials stay in the environment file
   of the server, never in the repository.
 - **Adding an e-mail**: write a function that builds the message in French, with a plain text version **and** an
-  HTML version, and pass every value inserted in the HTML through `escapeHtml()` (a pseudo may contain `<`):
+  HTML version, and pass every value inserted in the HTML through `escapeHtml()` (a pseudo may contain `<`). A link
+  (`href`) is built by the server from `PWA_ORIGIN`, never taken from a user value:
+  `escapeHtml()` does not stop a `javascript:` URL:
 
   ```ts
   export function passwordResetEmail(to: string, pseudo: string, link: string): MailMessage {

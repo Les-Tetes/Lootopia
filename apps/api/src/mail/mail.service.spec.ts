@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import Mail from 'nodemailer/lib/mailer';
 
 import { createTestEnvironment } from '../config/testing/test-environment';
@@ -99,6 +99,24 @@ describe('MailService', () => {
   });
 });
 
+describe('MailService recipient', () => {
+  it.each([
+    ['a list of addresses', 'camille.martin@example.org, intrus@example.net'],
+    ['a list separated by a semicolon', 'camille.martin@example.org;intrus@example.net'],
+    ['a display name', 'Camille <camille.martin@example.org>'],
+    ['a line break', 'camille.martin@example.org\r\nBcc: intrus@example.net'],
+    ['no address', 'camille.martin'],
+  ])('refuses %s without queuing the e-mail or quoting the address', async (_case, to) => {
+    const jobQueue = createJobQueue();
+
+    const sending = createService(jobQueue).send({ ...MESSAGE, to });
+
+    await expect(sending).rejects.toBeInstanceOf(BadRequestException);
+    await expect(sending).rejects.not.toThrow(/example/u);
+    expect(jobQueue.send).not.toHaveBeenCalled();
+  });
+});
+
 describe('MailService worker', () => {
   afterEach(() => {
     jest.restoreAllMocks();
@@ -127,13 +145,13 @@ describe('MailService worker', () => {
     expect(log).toHaveBeenCalledWith('E-mail job job-1 sent');
   });
 
-  it('closes the SMTP connection when the module is destroyed', () => {
+  it('closes the SMTP connection at application shutdown, after the queue has stopped', () => {
     const service = createService();
     const close = jest
       .spyOn((service as unknown as { transport: Mail }).transport, 'close')
       .mockReturnValue();
 
-    service.onModuleDestroy();
+    service.onApplicationShutdown();
 
     expect(close).toHaveBeenCalledTimes(1);
   });

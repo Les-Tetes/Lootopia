@@ -1,6 +1,7 @@
 // Sends the e-mails (cahier § 8.1, RG-26): each message is put on a queue, then sent by SMTP (Nodemailer) by a
 // worker. A failed sending is retried a bounded number of times, then the job is left failed.
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { isEmail } from 'class-validator';
 import { createTransport } from 'nodemailer';
 
 import { ENVIRONMENT } from '../config/environment';
@@ -9,7 +10,7 @@ import { describeError } from '../logging/describe-error';
 
 import type { Environment, MailSettings } from '../config/environment';
 import type { MailMessage } from './mail-message';
-import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import type { Transporter } from 'nodemailer';
 import type { Job, QueueOptions } from 'pg-boss';
 
@@ -46,6 +47,15 @@ function isLoopbackHost(host: string): boolean {
   return LOOPBACK_HOSTS.has(host.toLowerCase());
 }
 
+// Nodemailer reads a list ("a@x.fr, b@y.fr") or a display name ("Name <a@x.fr>") as recipients: an e-mail with a
+// one-time link must reach one person only, so only one bare address is accepted. The address is not quoted in the
+// error (it would reach the logs).
+export function assertSingleRecipient(to: string): void {
+  if (!isEmail(to)) {
+    throw new BadRequestException('The recipient of an e-mail must be one e-mail address');
+  }
+}
+
 export function createSmtpTransport(settings: MailSettings): Transporter {
   return createTransport({
     // One worker sends one e-mail at a time: its connection is kept open for the next ones (no TLS handshake and
@@ -69,7 +79,7 @@ export function createSmtpTransport(settings: MailSettings): Transporter {
 }
 
 @Injectable()
-export class MailService implements OnModuleInit, OnModuleDestroy {
+export class MailService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(MailService.name);
   private readonly transport: Transporter;
   private readonly from: string;
@@ -131,12 +141,15 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     await this.startWorker();
   }
 
-  public onModuleDestroy(): void {
+  // After every onModuleDestroy hook, so after the queue has let the running jobs finish: closing the SMTP connection
+  // earlier would fail the e-mail being sent during a restart.
+  public onApplicationShutdown(): void {
     this.transport.close();
   }
 
   // Puts the e-mail on the queue and returns at once; the sending happens in the background. Returns the job id.
   public async send(message: MailMessage): Promise<string> {
+    assertSingleRecipient(message.to);
     await this.startWorker();
     return await this.jobQueue.send(MAIL_QUEUE, message);
   }
