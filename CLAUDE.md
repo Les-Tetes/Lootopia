@@ -26,6 +26,7 @@ En pratique, l'agent :
 
 - traite **le ticket qui lui est confié, et seulement lui** ; il ne prend pas de décision d'architecture ou de périmètre à la place de l'équipe : en cas de doute, il pose la question ;
 - produit un code **que le relecteur peut expliquer** (risque R10) : simple, lisible, sans dépendance ou abstraction superflue ; il décrit dans la PR ce qu'il a fait et pourquoi ;
+- n'ajoute **aucune nouvelle dépendance** (npm, outil, service) quand Node, NestJS, React ou un court module de notre code couvre le besoin (ex. Prisma, Caddy) ; l'exception est une dépendance que l'écrire nous-mêmes rendrait irréaliste ou risqué (client PostgreSQL, traitement d'image, hachage de mot de passe, cryptographie), justifiée dans la PR et soumise à l'accord de l'équipe ;
 - livre **les tests avec le code** (unitaires et, si pertinent, bout en bout) ;
 - nomme ses branches selon la convention décrite dans [Branches](#branches) ;
 - vérifie en local avant de livrer : `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run test` (et `npm run test:e2e` si le front est touché) ;
