@@ -53,7 +53,9 @@ describe('validateEnvironment (mail settings)', () => {
       'SMTP_PORT must be an integer between 1 and 65535',
     );
   });
+});
 
+describe('validateEnvironment (SMTP security and sender)', () => {
   it('accepts SMTP_SECURE=false', () => {
     expect(mailSettings({ SMTP_SECURE: 'false' }).secure).toBe(false);
   });

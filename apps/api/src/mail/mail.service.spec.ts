@@ -97,7 +97,6 @@ describe('MailService', () => {
     await expect(createService(jobQueue).send(MESSAGE)).resolves.toBe('job-1');
     expect(jobQueue.send).toHaveBeenCalledWith('mail', MESSAGE);
   });
-
 });
 
 describe('MailService worker', () => {

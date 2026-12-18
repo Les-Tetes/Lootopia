@@ -169,6 +169,16 @@ describe('JobQueueService queues', () => {
 
     await expect(runBatch([fakeJob({})])).rejects.toThrow('failed');
   });
+});
+
+describe('JobQueueService jobs', () => {
+  beforeEach(() => {
+    mockPgBoss();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   it('sends a job and returns its id', async () => {
     const send = jest.spyOn(PgBoss.prototype, 'send').mockResolvedValue('job-42');

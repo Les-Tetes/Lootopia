@@ -20,6 +20,7 @@ import type { Environment } from '../config/environment';
 import type { MailMessage } from './mail-message';
 import type { MailRetryPolicy } from './mail.service';
 import type { INestApplication, LoggerService } from '@nestjs/common';
+import type { JobWithMetadata } from 'pg-boss';
 
 // Imported once @nestjs/common is loaded: @nestjs/throttler (in AppModule) is a CommonJS package that
 // requires the ES module @nestjs/common, which Jest refuses while it links the test's imports.
@@ -142,6 +143,38 @@ async function findMailpitMessage(mailpitUrl: string, to: string): Promise<strin
   return search.messages[0]?.ID;
 }
 
+async function startInspector(databaseUrl: string): Promise<PgBoss> {
+  const inspector = new PgBoss({
+    connectionString: databaseUrl,
+    schema: SCHEMA,
+    supervise: false,
+    schedule: false,
+  });
+  await inspector.start();
+  return inspector;
+}
+
+// Reads a message of Mailpit, then deletes it so that the inbox stays small.
+async function takeMailpitMessage(mailpitUrl: string, id: string): Promise<MailpitMessage> {
+  const response = await fetch(`${mailpitUrl}/api/v1/message/${id}`);
+  const message = (await response.json()) as MailpitMessage;
+  await fetch(`${mailpitUrl}/api/v1/messages`, {
+    method: 'DELETE',
+    body: JSON.stringify({ IDs: [id] }),
+  });
+  return message;
+}
+
+async function waitForFailedJob(
+  inspector: PgBoss,
+  jobId: string,
+): Promise<JobWithMetadata<unknown>> {
+  return await waitFor(async () => {
+    const [found] = await inspector.findJobs(MAIL_QUEUE, { id: jobId });
+    return found?.state === 'failed' ? found : undefined;
+  });
+}
+
 describe('e-mails and job queue (integration)', () => {
   let variables: NodeJS.ProcessEnv;
   let mailpitUrl: string;
@@ -152,13 +185,7 @@ describe('e-mails and job queue (integration)', () => {
   beforeAll(async () => {
     variables = { ...(await readVariables()), MAIL_FROM: `Lootopia <${SENDER}>` };
     mailpitUrl = variables['MAILPIT_URL'] ?? 'http://localhost:8025';
-    inspector = new PgBoss({
-      connectionString: localEnvironment(variables).databaseUrl,
-      schema: SCHEMA,
-      supervise: false,
-      schedule: false,
-    });
-    await inspector.start();
+    inspector = await startInspector(localEnvironment(variables).databaseUrl);
   });
 
   afterEach(async () => {
@@ -178,12 +205,7 @@ describe('e-mails and job queue (integration)', () => {
 
     await app.get(MailService).send(frenchMessage(to));
     const id = await waitFor(async () => await findMailpitMessage(mailpitUrl, to));
-    const response = await fetch(`${mailpitUrl}/api/v1/message/${id}`);
-    const message = (await response.json()) as MailpitMessage;
-    await fetch(`${mailpitUrl}/api/v1/messages`, {
-      method: 'DELETE',
-      body: JSON.stringify({ IDs: [id] }),
-    });
+    const message = await takeMailpitMessage(mailpitUrl, id);
 
     expect(message.Subject).toBe('Votre chasse commence bientôt');
     expect(message.From.Address).toBe(SENDER);
@@ -202,10 +224,7 @@ describe('e-mails and job queue (integration)', () => {
     const to = uniqueAddress();
 
     const jobId = await app.get(MailService).send(frenchMessage(to));
-    const job = await waitFor(async () => {
-      const [found] = await inspector.findJobs(MAIL_QUEUE, { id: jobId });
-      return found?.state === 'failed' ? found : undefined;
-    });
+    const job = await waitForFailedJob(inspector, jobId);
 
     expect(job.retryCount).toBe(2);
     expect(job.deleteAfterSeconds).toBe(86_400);
