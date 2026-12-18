@@ -26,6 +26,7 @@ describe('validateEnvironment', () => {
     expect(environment).toEqual({
       port: 4000,
       databaseUrl: VALID_URL,
+      databasePoolMax: 10,
       isApiDocumentationServed: false,
       filesDirectory: path.resolve('uploads'),
       pwaOrigin: 'https://lootopia.example',
@@ -276,6 +277,23 @@ describe('validateEnvironment: rate limit', () => {
   ])('throws when %s is %j, not a positive integer', (name, value) => {
     expect(() => validateEnvironment({ ...VALID_VARIABLES, [name]: value })).toThrow(
       `${name} must be a positive integer`,
+    );
+  });
+});
+
+describe('validateEnvironment: database pool size', () => {
+  it.each([
+    ['25', 25],
+    [' ', 10],
+  ])('reads DATABASE_POOL_MAX=%j as %d', (value, expected) => {
+    expect(
+      validateEnvironment({ ...VALID_VARIABLES, DATABASE_POOL_MAX: value }).databasePoolMax,
+    ).toBe(expected);
+  });
+
+  it.each(['0', '-1', '1.5', 'many', '1e1'])('throws when DATABASE_POOL_MAX is %j', (value) => {
+    expect(() => validateEnvironment({ ...VALID_VARIABLES, DATABASE_POOL_MAX: value })).toThrow(
+      'DATABASE_POOL_MAX must be a positive integer',
     );
   });
 });

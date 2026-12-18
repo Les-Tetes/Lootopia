@@ -12,12 +12,17 @@ import type { PoolClient, QueryResultRow } from 'pg';
 // Fail fast when the database does not answer, instead of waiting forever.
 const CONNECTION_TIMEOUT_MS = 5000;
 const HEALTH_QUERY_TIMEOUT_MS = 5000;
+// An idle connection stays open 5 minutes: opening one (TCP + authentication) took about 9 ms against
+// 0.7 ms for a query on an open one (measured, p001-082-db-measures.md), paid by the first request after a lull.
+const POOL_IDLE_TIMEOUT_MS = 300_000;
 // Pool limits: the server cancels a statement running too long, so a stuck query frees its connection.
-const POOL_MAX_CONNECTIONS = 10;
-const POOL_IDLE_TIMEOUT_MS = 30_000;
 const STATEMENT_TIMEOUT_MS = 10_000;
 // A transaction left open between two statements (a hung callback) is ended by the server too.
 const IDLE_IN_TRANSACTION_TIMEOUT_MS = 15_000;
+// Set when a connection opens (not as startup parameters, which a connection pooler such as PgBouncer
+// refuses unless told to ignore them).
+const SESSION_SETTINGS = `SET statement_timeout = ${String(STATEMENT_TIMEOUT_MS)};
+SET idle_in_transaction_session_timeout = ${String(IDLE_IN_TRANSACTION_TIMEOUT_MS)}`;
 
 // What the repositories need: the pool itself, or the client of a transaction.
 export interface Queryable {
@@ -40,24 +45,48 @@ function queryable(client: PoolClient): Queryable {
 export class DatabaseService implements Queryable, OnModuleDestroy {
   private readonly logger = new Logger(DatabaseService.name);
   private readonly pool: Pool;
+  // The health check has its own single connection: a pool saturated by slow queries must not fail
+  // the probe (the platform would restart a busy but healthy instance), and a probe that times out
+  // cannot take a connection from the requests.
+  private readonly healthPool: Pool;
   // Concurrent health checks share one query, so they never hold more than one pool connection.
   private pendingHealthCheck: Promise<boolean> | undefined;
   // Only a change of state is logged, so a failing probe called in a loop cannot flood the logs.
   private lastHealthCheckSucceeded = true;
 
   public constructor(@Inject(ENVIRONMENT) environment: Environment) {
-    this.pool = new Pool({
-      connectionString: environment.databaseUrl,
+    this.pool = this.createPool(environment.databaseUrl, environment.databasePoolMax);
+    this.healthPool = this.createPool(environment.databaseUrl, 1);
+  }
+
+  private createPool(connectionString: string, max: number): Pool {
+    const pool = new Pool({
+      connectionString,
       connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-      max: POOL_MAX_CONNECTIONS,
+      max,
       idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
-      statement_timeout: STATEMENT_TIMEOUT_MS,
-      idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
+      // Detects a connection silently dropped by a firewall, instead of failing on the next query.
+      keepAlive: true,
     });
     // An idle connection dropped by the server is reported here; without a listener, the process stops.
-    this.pool.on('error', (error) => {
+    pool.on('error', (error) => {
       this.logger.warn(`Idle database connection lost (${error.name})`);
     });
+    // Queued on the connection: runs before the first query that asked for it.
+    pool.on('connect', (client) => {
+      void this.applySessionSettings(client);
+    });
+    return pool;
+  }
+
+  private async applySessionSettings(client: PoolClient): Promise<void> {
+    try {
+      await client.query(SESSION_SETTINGS);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Database session settings not applied (${error instanceof Error ? error.name : 'unknown error'})`,
+      );
+    }
   }
 
   private async checkDatabaseOnce(): Promise<boolean> {
@@ -77,7 +106,7 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
       }, HEALTH_QUERY_TIMEOUT_MS);
     });
     try {
-      await Promise.race([this.query('SELECT 1'), timeout]);
+      await Promise.race([this.healthPool.query('SELECT 1'), timeout]);
       if (!this.lastHealthCheckSucceeded) {
         this.logger.log('Database reachable again');
       }
@@ -145,6 +174,6 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
   }
 
   public async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
+    await Promise.all([this.pool.end(), this.healthPool.end()]);
   }
 }

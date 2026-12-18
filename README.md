@@ -126,7 +126,7 @@ tag and creates the GitHub Release, with notes grouped by commit type. With no `
 or breaking commit since the last tag, no release is created.
 
 The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`dist/`, `migrations/` and
-`package.json` of `apps/api`: after `npm install --omit=dev`, `npm run db:migrate` and `npm start` run from it) and
+`package.json` of `apps/api`: after `npm install --omit=dev`, `npm run db:migrate` and `npm start` run from it; direct dependencies are pinned to exact versions, transitive ones are resolved at install time) and
 `lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). They are built by `.github/workflows/build.yaml`, not
 by the job that holds the write token.
 

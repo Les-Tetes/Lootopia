@@ -14,6 +14,7 @@ import type { Environment } from './config/environment';
 const environment: Environment = {
   port: 0,
   databaseUrl: 'postgresql://openapi@localhost:5432/openapi',
+  databasePoolMax: 1,
   isApiDocumentationServed: false,
   pwaOrigin: 'http://localhost',
   mapTileOrigin: 'http://localhost',
