@@ -111,12 +111,14 @@ export async function saveProfile(
 
 /**
 Saves the changes and keeps the cached profile in step after each request: when a later request fails
-(nickname saved, image refused), the form compares the inputs with what is really stored.
+(nickname saved, image refused), the form compares the inputs with what is really stored. A GET /me in
+flight is cancelled first: answered after the save, it would put back the profile as it was before.
 */
 export async function saveProfileAndCache(
   queryClient: QueryClient,
   changes: ProfileChanges,
 ): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: profileQueryKey() });
   await saveProfile(changes, (profile) => {
     queryClient.setQueryData(profileQueryKey(), profile);
   });

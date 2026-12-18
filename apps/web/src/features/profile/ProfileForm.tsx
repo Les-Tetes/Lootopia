@@ -17,7 +17,7 @@ import { PartialSaveError } from './profile-api';
 import { AVATAR_RULES_MESSAGE, changesFrom, initialValues, profileSchema } from './profile-schema';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
-import type { Profile, ProfileChanges, SavedPart } from './profile-api';
+import type { Consent, Profile, ProfileChanges, SavedPart } from './profile-api';
 import type { ProfileField, ProfileValues } from './profile-schema';
 import type { FormSubmitErrors } from '@/lib/form-errors';
 import type { AnyFormApi } from '@tanstack/react-form';
@@ -191,28 +191,59 @@ async function submitChanges(
   }
 }
 
+// A stored choice made after `applied` (a date that is absent means the user never chose).
+function isNewer(stored: Consent, applied: Consent): boolean {
+  return (
+    stored.changedAt !== null &&
+    (applied.changedAt === null || Date.parse(stored.changedAt) > Date.parse(applied.changedAt))
+  );
+}
+
+// Puts one switch in step with the stored choice; returns the stored choice the switch now follows.
+function keepSwitchInStep(
+  form: AnyFormApi,
+  field: 'geolocation' | 'notificationsEmail',
+  stored: Consent,
+  applied: Consent,
+): Consent {
+  const clearPendingAct = (): void => {
+    form.setFieldMeta(field, (meta) => ({ ...meta, isDirty: false }));
+  };
+  if (isNewer(stored, applied)) {
+    form.setFieldValue(field, stored.granted, { dontUpdateMeta: true });
+    clearPendingAct();
+    return stored;
+  }
+  if (form.getFieldMeta(field)?.isDirty === true && form.getFieldValue(field) === applied.granted) {
+    clearPendingAct();
+  }
+  return applied;
+}
+
+// The stored choices each form's consent switches follow (the form instance lives as long as the page).
+const followedConsents = new WeakMap<AnyFormApi, Profile['consents']>();
+
 /**
 Keeps the consent switches in step with the stored choices (after a save, a refetch, a change made in another
-tab or device): a switch shows the stored choice unless the user acted on it here and that act is not saved
-yet. A choice once stored is no longer a pending act: a later change made elsewhere is shown and never
-overwritten by a stale switch (RGPD art. 7: no consent recorded without an act of the user).
+tab or device). Each switch remembers the last stored choice it applied, with its date:
+- a stored choice made after it (a newer date) is shown and drops what the user did here before: a stale act
+  never overwrites a later choice (RGPD art. 7: no consent recorded without an act of the user);
+- an older stored choice (a GET /me answered after a save) is ignored, so the switch never shows a choice
+  that is no longer stored;
+- otherwise an act of the user is pending only while the switch differs from the stored choice.
 */
 function useConsentsInStep(form: AnyFormApi, consents: Profile['consents']): void {
   useEffect(() => {
-    const storedChoices = [
-      ['geolocation', consents.geolocation.granted],
-      ['notificationsEmail', consents.notificationsEmail.granted],
-    ] as const;
-    for (const [field, isStoredGranted] of storedChoices) {
-      const isPendingAct = form.getFieldMeta(field)?.isDirty === true;
-      if (form.getFieldValue(field) === isStoredGranted) {
-        if (isPendingAct) {
-          form.setFieldMeta(field, (meta) => ({ ...meta, isDirty: false }));
-        }
-      } else if (!isPendingAct) {
-        form.setFieldValue(field, isStoredGranted, { dontUpdateMeta: true });
-      }
-    }
+    const applied = followedConsents.get(form) ?? consents;
+    followedConsents.set(form, {
+      geolocation: keepSwitchInStep(form, 'geolocation', consents.geolocation, applied.geolocation),
+      notificationsEmail: keepSwitchInStep(
+        form,
+        'notificationsEmail',
+        consents.notificationsEmail,
+        applied.notificationsEmail,
+      ),
+    });
   }, [form, consents]);
 }
 

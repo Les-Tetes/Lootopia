@@ -7,7 +7,23 @@ import { api } from '@/lib/api';
 import { PartialSaveError, profileQueryKey, saveProfile, saveProfileAndCache } from './profile-api';
 import { aProfile } from './profile-test-data';
 
+import type { Profile } from './profile-api';
+
 const request = jest.spyOn(api, 'request');
+
+const STALE_ANSWER_DELAY_MS = 20;
+
+async function wait(milliseconds: number): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+// A GET /me answered after the save, with the profile as it was before.
+async function answerLater(): Promise<Profile> {
+  await wait(STALE_ANSWER_DELAY_MS);
+  return aProfile();
+}
 
 afterEach(() => {
   jest.clearAllMocks();
@@ -107,6 +123,17 @@ describe('saveProfileAndCache', () => {
     await expect(
       saveProfileAndCache(queryClient, { nickname: 'Pirate', avatar }),
     ).rejects.toBeInstanceOf(PartialSaveError);
+
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
+  });
+
+  it('saveProfileAndCache_profileFetchInFlight_staleResultDoesNotOverwriteTheSavedProfile', async () => {
+    const queryClient = new QueryClient();
+    const staleFetch = queryClient.query({ queryKey: profileQueryKey(), queryFn: answerLater });
+    request.mockResolvedValue(aProfile({ nickname: 'Pirate' }));
+
+    await saveProfileAndCache(queryClient, { nickname: 'Pirate' });
+    await Promise.allSettled([staleFetch, wait(STALE_ANSWER_DELAY_MS * 2)]);
 
     expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
   });

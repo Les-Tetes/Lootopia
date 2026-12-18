@@ -39,6 +39,11 @@ const STORED_PROFILES = [
       },
     }),
   },
+  {
+    // A GET /me sent before the last save, answered after it: the profile as first loaded.
+    label: 'Ancien profil',
+    profile: aProfile(),
+  },
 ] as const;
 
 /**

@@ -114,3 +114,43 @@ describe('ProfileForm: consent switches kept in step with the stored profile', (
     expect(consentSwitch(/E-mails de notification/).checked).toBe(true);
   });
 });
+
+describe('ProfileForm: a consent stored later wins over an older act or answer', () => {
+  it('submit_consentToggledOffThenOnThenWithdrawnElsewhere_doesNotResendIt', async () => {
+    await renderForm();
+    await userEvent.click(consentSwitch(/Position pendant les chasses/));
+    await userEvent.click(consentSwitch(/Position pendant les chasses/));
+    await refetchWithTheConsentWithdrawn();
+    await replaceNickname('Pirate');
+
+    await save();
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({ nickname: 'Pirate' });
+    });
+    expect(consentSwitch(/Position pendant les chasses/).checked).toBe(false);
+  });
+
+  it('submit_consentActThenChangedElsewhereLater_dropsTheAct', async () => {
+    await renderForm();
+    await userEvent.click(consentSwitch(/E-mails de notification/));
+    await storeProfile('E-mails retirés ailleurs');
+    await replaceNickname('Pirate');
+
+    await save();
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({ nickname: 'Pirate' });
+    });
+    expect(consentSwitch(/E-mails de notification/).checked).toBe(false);
+  });
+
+  it('render_staleProfileAfterSavedConsent_keepsTheSavedChoice', async () => {
+    await renderForm();
+    await storeProfile('E-mails enregistrés');
+
+    await storeProfile('Ancien profil');
+
+    expect(consentSwitch(/E-mails de notification/).checked).toBe(true);
+  });
+});
