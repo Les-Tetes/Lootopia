@@ -21,7 +21,8 @@ export function createSecurityHeaders(environment: Environment): Middleware {
     contentSecurityPolicy: {
       directives: {
         'default-src': ["'self'"],
-        'img-src': ["'self'", 'data:', environment.mapTileOrigin],
+        // blob: for the images of GET /files/{id}, fetched with the access token and shown from an object URL.
+        'img-src': ["'self'", 'data:', 'blob:', environment.mapTileOrigin],
         // The service worker fetches the tiles to cache them (cahier § 8.8).
         'connect-src': ["'self'", environment.mapTileOrigin],
         'font-src': ["'self'", 'data:'],

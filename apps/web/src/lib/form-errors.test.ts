@@ -4,7 +4,12 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { ApiError } from './api-error';
-import { SERVER_ERROR_MESSAGE, toFormSubmitErrors, UNEXPECTED_ERROR_MESSAGE } from './form-errors';
+import {
+  RATE_LIMIT_MESSAGE,
+  SERVER_ERROR_MESSAGE,
+  toFormSubmitErrors,
+  UNEXPECTED_ERROR_MESSAGE,
+} from './form-errors';
 
 describe('toFormSubmitErrors', () => {
   it('toFormSubmitErrors_errorOnKnownField_putsMessageUnderField', () => {
@@ -33,6 +38,20 @@ describe('toFormSubmitErrors', () => {
 
     expect(toFormSubmitErrors(error, ['email'])).toEqual({
       form: 'Données invalides. Code postal invalide.',
+      fields: {},
+    });
+  });
+
+  it('toFormSubmitErrors_rateLimit_showsFrenchMessageInsteadOfEnglishDetail', () => {
+    const error = new ApiError({
+      status: 429,
+      code: 'TOO_MANY_REQUESTS',
+      title: 'Too Many Requests',
+      detail: 'Too many requests, try again later.',
+    });
+
+    expect(toFormSubmitErrors(error, ['email'])).toEqual({
+      form: RATE_LIMIT_MESSAGE,
       fields: {},
     });
   });

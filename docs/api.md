@@ -128,5 +128,62 @@ lives in `apps/api/src/files/`.
 - **Access check.** Each resource type that holds files gives a `FileAccessPolicy` (`file-access-policy.ts`):
   `canRead(fileId, request)` says whether the file is attached to a resource of this type that the caller may see.
   The file is served when one policy grants it. The policies are passed to `FilesModule.forRoot(directory, policies)`
-  in `app.module.ts`. None exists yet (authentication and the resources come with later tickets): until then every
-  file answers 404.
+  in `app.module.ts`. None exists yet (the resources come with later tickets): until then every
+  file answers 404. Like every protected route, it first needs a session (see Authentification); the policies find the
+  caller in `request.user`. An `<img src>` cannot send the `Authorization` header: the PWA shows these images with the
+  `ProtectedImage` component (`apps/web/src/components/ProtectedImage.tsx`), which fetches the file with the access
+  token (`api.requestBlob`) and displays it from an object URL, released when the image leaves the page.
+
+## Authentification
+
+Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). The code lives in `apps/api/src/auth/`.
+
+- **Deny by default.** A global guard (`AuthGuard`) protects every route. A public route says so with `@Public()`:
+  `POST /auth/register`, `POST /auth/login` and `GET /health`. On every other route the guard checks the access token
+  (`Authorization: Bearer <token>`, scheme in any case), then reads the session by its id: it must not be revoked nor expired, it must
+  belong to the user of the token, and the account must be active (not banned, not suspended until a later date).
+  Otherwise: 401 with the code `UNAUTHENTICATED`. A revoked session is therefore refused at the next request. The
+  controllers read the caller in `request.user`: `{ id, roles, sessionId }`.
+- **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
+  `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id), issuer `lootopia-api` and audience `lootopia-pwa`
+  (another JWT signed with the same secret is refused). The
+  refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`,
+  `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` unless `NODE_ENV` is `development` or `test`, so that a phone
+  can use the development server over plain http on a LAN address; unset or any other value keeps it `Secure`); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
+  keeps the access token in memory only. Renewing and closing a session come with tickets P001-011 and P001-013;
+  expired and revoked sessions (with their User-Agent) are purged 7 days later by the scheduled purge of P001-062
+  (cahier § 8.7).
+- **Passwords.** Hashed with Argon2id (`@node-rs/argon2`: 19 MiB, 2 passes, 1 thread). Policy (RG-01): 12 characters at
+  least (code points), an uppercase letter, a digit and a special character (any character that is not a letter or a
+  digit), 128 at most. A refused password answers 400 `VALIDATION_FAILED` whose message lists the missing criteria.
+
+| Route | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /auth/register` | `email`, `nickname` (3 to 30 letters, digits, `.`, `-`, `_`, no space), `password`, `acceptTerms: true`, `confirmMinimumAge: true` | 201 | 400 `VALIDATION_FAILED` (also for any other field, such as `role`); 409 `REGISTRATION_REFUSED`; 409 `NICKNAME_TAKEN`; 503 `AUTH_BUSY` |
+| `POST /auth/login` | `email`, `password` | 200 | 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_SUSPENDED` (`reason`, `suspensionEndsAt`) or `ACCOUNT_BANNED` (`reason`); 503 `AUTH_BUSY` |
+
+Both answer `{ accessToken, expiresIn: 900, user: { id, nickname, roles } }` and set the refresh cookie. The account is
+created with the Player role only (`JOUEUR`); `cgu_acceptees_le` records when the terms and the age (RG-19) were
+accepted; the login updates `derniere_connexion_le`.
+
+- **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
+  logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
+  without being hashed. A flood of sign-ups thus cannot make logins fail. Sign-up and login are under the global
+  rate limit (see [Rate limit and security headers](#rate-limit-and-security-headers)): beyond it a client gets 429
+  before any password is hashed, so one IP address cannot keep the login queue full (it may send 60 requests a minute
+  by default, fewer than the 2 + 100 places). A flood spread over many addresses can still fill it for a while; the
+  failed-login limit per e-mail and IP address (RG-18, P001-012, #27) is still to come and is required before any
+  public opening. The PWA shows « Réessayez dans quelques secondes » for `AUTH_BUSY`.
+- **Disclosure at sign-up.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does
+  not say why and invites to log in. Apart from a rare race between two simultaneous sign-ups, this is its only cause,
+  and a successful sign-up tells that the address was free: sign-up does reveal whether an address has an account
+  (accepted for the prototype, which has no e-mail confirmation; no sign-up-specific limit is planned, the global API
+  rate limit of the API hardening ticket P001-063 also applies to sign-up). The nickname is checked
+  first, so a taken nickname says nothing about the address, and the password is hashed before the checks, so both
+  cases take a close time (Argon2 dominates). At login, an
+  unknown address, an anonymized account and a wrong password give the same 401, after the same Argon2 work (a dummy
+  hash is checked when no account matches). The status of the account (suspended, banned) is only revealed after the
+  right password. E-mail and nickname are compared without case.
+- **Extension members.** A module can add RFC 9457 extension members to a problem with
+  `extensions: { reason: '...' }` in the exception body: flat values only (text, number, boolean, null), never a standard
+  member, and never on a 5xx.

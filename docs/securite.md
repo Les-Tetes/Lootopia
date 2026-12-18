@@ -11,7 +11,7 @@ Helmet pose ses en-têtes sur toutes les réponses de l'API, erreurs, 404, 429 e
 
 | En-tête | Valeur |
 | --- | --- |
-| `Content-Security-Policy` | `default-src 'self'` ; `img-src` et `connect-src` : `'self'` et l'origine du fournisseur de tuiles (`MAP_TILE_ORIGIN`) ; `font-src 'self' data:` ; `style-src 'self'` (plus `'unsafe-inline'` seulement quand Swagger UI, qui en a besoin, est servie : hors production) ; `object-src 'none'`, `frame-ancestors 'self'`, `upgrade-insecure-requests` (sauf quand Swagger UI est servie, en développement sur http). Aucune autre origine externe. |
+| `Content-Security-Policy` | `default-src 'self'` ; `img-src` et `connect-src` : `'self'` et l'origine du fournisseur de tuiles (`MAP_TILE_ORIGIN`), plus `data:` et `blob:` pour `img-src` (`blob:` : images de `GET /files/{id}` affichées par une URL d'objet, composant `ProtectedImage`) ; `font-src 'self' data:` ; `style-src 'self'` (plus `'unsafe-inline'` seulement quand Swagger UI, qui en a besoin, est servie : hors production) ; `object-src 'none'`, `frame-ancestors 'self'`, `upgrade-insecure-requests` (sauf quand Swagger UI est servie, en développement sur http). Aucune autre origine externe. |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` (HTTPS terminé par Caddy, § 8.9) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `no-referrer` |

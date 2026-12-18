@@ -20,6 +20,9 @@ const environment: Environment = {
   rateLimit: { limit: 1, windowMs: 1000 },
   trustedProxyHops: 0,
   filesDirectory: 'unused',
+  // Never signs a token here: only the length is checked.
+  jwtSecret: 'unused-openapi-generation-placeholder',
+  isRefreshCookieSecure: false,
 };
 
 async function writeOpenApiDocument(): Promise<void> {

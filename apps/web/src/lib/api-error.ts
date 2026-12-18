@@ -14,7 +14,21 @@ export interface ProblemDetails {
   detail: string | undefined;
   code: string | undefined;
   errors: readonly unknown[] | undefined;
+  /**
+  Extension members of the problem (RFC 9457), for example `reason` of a refused login.
+  */
+  extensions: Readonly<Record<string, unknown>>;
 }
+
+const STANDARD_MEMBERS = new Set([
+  'type',
+  'title',
+  'status',
+  'detail',
+  'instance',
+  'code',
+  'errors',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,7 +49,11 @@ export function parseProblemDetails(body: unknown): ProblemDetails | undefined {
     return undefined;
   }
   const { title, detail, code, errors } = body;
+  const extensions = Object.fromEntries(
+    Object.entries(body).filter(([name]) => !STANDARD_MEMBERS.has(name)),
+  );
   return {
+    extensions,
     title: asString(title),
     detail: asString(detail),
     code: asString(code),
@@ -73,6 +91,7 @@ export class ApiError extends Error {
   public readonly code: string;
   public readonly detail: string | undefined;
   public readonly errors: readonly ApiFieldError[];
+  public readonly extensions: Readonly<Record<string, unknown>>;
 
   public constructor(parameters: {
     status: number;
@@ -80,6 +99,7 @@ export class ApiError extends Error {
     title: string;
     detail?: string | undefined;
     errors?: readonly ApiFieldError[] | undefined;
+    extensions?: Readonly<Record<string, unknown>> | undefined;
   }) {
     super(parameters.title);
     this.name = 'ApiError';
@@ -87,5 +107,6 @@ export class ApiError extends Error {
     this.code = parameters.code;
     this.detail = parameters.detail;
     this.errors = parameters.errors ?? [];
+    this.extensions = parameters.extensions ?? {};
   }
 }

@@ -15,6 +15,9 @@ export function createTestEnvironment(overrides: Partial<Environment> = {}): Env
     rateLimit: { limit: 1000, windowMs: 60_000 },
     trustedProxyHops: 0,
     filesDirectory: 'unused',
+    // Test value only, never used to sign a real token.
+    jwtSecret: 'test-secret-of-at-least-32-chars!',
+    isRefreshCookieSecure: false,
     ...overrides,
   };
 }

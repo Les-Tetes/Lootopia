@@ -11,6 +11,11 @@ export interface Environment {
   readonly isApiDocumentationServed: boolean;
   // Absolute path of the directory that holds the uploaded files (cahier § 8.1).
   readonly filesDirectory: string;
+  // Secret that signs the access tokens (JWT, HS256, cahier § 8.3): at least 32 characters.
+  readonly jwtSecret: string;
+  // Refresh cookie Secure (sent over https only) unless NODE_ENV is development or test (fail closed,
+  // cahier § 8.3): production, staging and an unset NODE_ENV all get it.
+  readonly isRefreshCookieSecure: boolean;
   // Only origin allowed by CORS: the PWA (cahier § 8.3, A01).
   readonly pwaOrigin: string;
   // Map tile provider, the only external origin allowed by the CSP (cahier § 8.3, § 8.8).
@@ -29,7 +34,7 @@ export interface RateLimit {
 
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
-const API_DOCS_ENVIRONMENTS = new Set(['development', 'test']);
+const DEVELOPMENT_ENVIRONMENTS = new Set(['development', 'test']);
 const ORIGIN_PROTOCOLS = new Set(['http:', 'https:']);
 const DEFAULT_RATE_LIMIT = 60;
 const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
@@ -39,6 +44,7 @@ const DEFAULT_FILES_DIRECTORY = 'uploads';
 const DECIMAL_INTEGER = /^\d+$/u;
 // Caddy is the only proxy (cahier § 8.9): a larger count would trust X-Forwarded-For entries written by the client.
 const MAX_TRUSTED_PROXY_HOPS = 5;
+const MIN_JWT_SECRET_LENGTH = 32;
 
 // Relative to the working directory of the API when the path is not absolute.
 function resolveFilesDirectory(rawDirectory: string | undefined): string {
@@ -83,6 +89,17 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
     );
   }
   return url;
+}
+
+// The message never includes the secret itself.
+function validateJwtSecret(rawSecret: string | undefined): string {
+  const secret = rawSecret?.trim() ?? '';
+  if (secret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(
+      `Invalid configuration: JWT_SECRET must hold at least ${String(MIN_JWT_SECRET_LENGTH)} characters (see apps/api/.env.example).`,
+    );
+  }
+  return secret;
 }
 
 // Keeps only the origin (scheme, host and port): a path or a trailing slash would never match. In production, the
@@ -146,7 +163,7 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(nodeEnvironment),
+    isApiDocumentationServed: DEVELOPMENT_ENVIRONMENTS.has(nodeEnvironment),
     pwaOrigin: validateOrigin('PWA_ORIGIN', variables['PWA_ORIGIN'], isProduction),
     mapTileOrigin: validateOrigin('MAP_TILE_ORIGIN', variables['MAP_TILE_ORIGIN'], isProduction),
     rateLimit: {
@@ -160,5 +177,7 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
     },
     trustedProxyHops: validateTrustedProxyHops(variables['TRUSTED_PROXY_HOPS']),
     filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
+    jwtSecret: validateJwtSecret(variables['JWT_SECRET']),
+    isRefreshCookieSecure: !DEVELOPMENT_ENVIRONMENTS.has(nodeEnvironment),
   };
 }

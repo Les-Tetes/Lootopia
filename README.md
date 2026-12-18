@@ -21,6 +21,8 @@ npm run dev:web   # http://localhost:5173
 
 Uncomment `NODE_ENV=development` in `apps/api/.env` to get the Swagger interface on
 http://localhost:3000/api/docs (never in production, see [docs/api.md](docs/api.md)).
+It also drops the `Secure` flag of the refresh cookie (kept for any other value, or none), which is needed
+to open the PWA over plain http, for example from a phone on the local network.
 The API refuses to start when `DATABASE_URL` is missing or invalid. `/health` answers 200 when the
 database is reachable, 503 otherwise. Stop the services with `docker compose down` (add `-v` to delete
 the database volume).
