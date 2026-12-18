@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 
-import { PROFILE_QUERY_KEY, saveProfile } from '@/features/profile/profile-api';
+import { saveProfileAndCache } from '@/features/profile/profile-api';
 import { ProfileForm } from '@/features/profile/ProfileForm';
 import { useProfile } from '@/features/profile/use-profile';
 import { usePageTitle } from '@/lib/page-title';
@@ -18,10 +18,7 @@ export function ProfileEditPage(): JSX.Element {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const onSubmit = async (changes: ProfileChanges): Promise<void> => {
-    const saved = await saveProfile(changes);
-    if (saved !== undefined) {
-      queryClient.setQueryData(PROFILE_QUERY_KEY, saved);
-    }
+    await saveProfileAndCache(queryClient, changes);
   };
   const onSaved = (): void => {
     // Saved: nothing left to lose, the unsaved-changes confirmation is skipped.

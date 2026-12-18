@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { QueryClient } from '@tanstack/react-query';
 
+import { startSession } from '@/features/auth/auth-session';
 import { api } from '@/lib/api';
 
-import { saveProfile } from './profile-api';
+import { profileQueryKey, saveProfile, saveProfileAndCache } from './profile-api';
 import { aProfile } from './profile-test-data';
 
 const request = jest.spyOn(api, 'request');
@@ -55,5 +57,49 @@ describe('saveProfile', () => {
     await expect(saveProfile({ nickname: 'Pris', geolocation: false })).rejects.toThrow('refused');
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('saveProfileAndCache', () => {
+  it('saveProfileAndCache_saved_cachesTheSavedProfile', async () => {
+    const queryClient = new QueryClient();
+    request.mockResolvedValue(aProfile({ nickname: 'Pirate' }));
+
+    await saveProfileAndCache(queryClient, { nickname: 'Pirate' });
+
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
+  });
+
+  it('saveProfileAndCache_laterRequestFails_marksTheCachedProfileStale', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(profileQueryKey(), aProfile());
+    request.mockResolvedValueOnce(aProfile({ nickname: 'Pirate' }));
+    request.mockRejectedValueOnce(new Error('image refused'));
+    const avatar = new File(['not an image'], 'avatar.png', { type: 'image/png' });
+
+    await expect(saveProfileAndCache(queryClient, { nickname: 'Pirate', avatar })).rejects.toThrow(
+      'image refused',
+    );
+
+    expect(queryClient.getQueryState(profileQueryKey())?.isInvalidated).toBe(true);
+  });
+});
+
+describe('profileQueryKey', () => {
+  it('profileQueryKey_anotherUserSignsIn_changes', () => {
+    startSession({
+      accessToken: 'token-a',
+      expiresIn: 900,
+      user: { id: 'user-a', nickname: 'A', roles: [] },
+    });
+    const firstKey = profileQueryKey();
+
+    startSession({
+      accessToken: 'token-b',
+      expiresIn: 900,
+      user: { id: 'user-b', nickname: 'B', roles: [] },
+    });
+
+    expect(profileQueryKey()).not.toEqual(firstKey);
   });
 });

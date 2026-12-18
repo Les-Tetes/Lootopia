@@ -1,4 +1,7 @@
+import { getSessionUser } from '@/features/auth/auth-session';
 import { api } from '@/lib/api';
+
+import type { QueryClient } from '@tanstack/react-query';
 
 /**
 A choice of the user, with the date of its last change (null when the user never chose: not granted).
@@ -31,7 +34,13 @@ export interface ProfileChanges {
   notificationsEmail?: boolean;
 }
 
-export const PROFILE_QUERY_KEY = ['me'] as const;
+/**
+Cache key of the profile: it names the signed-in user, so that another user signing in on the same tab
+never sees the previous profile.
+*/
+export function profileQueryKey(): readonly ['me', string | null] {
+  return ['me', getSessionUser()?.id ?? null];
+}
 
 export async function fetchProfile(signal?: AbortSignal): Promise<Profile> {
   return await api.request<Profile>('GET', '/me', undefined, signal);
@@ -58,4 +67,24 @@ export async function saveProfile(changes: ProfileChanges): Promise<Profile | un
     });
   }
   return saved;
+}
+
+/**
+Saves the changes and keeps the cached profile in step. When a request fails after others were saved
+(nickname saved, image refused), the cached profile is marked stale: the profile page reads it again.
+*/
+export async function saveProfileAndCache(
+  queryClient: QueryClient,
+  changes: ProfileChanges,
+): Promise<void> {
+  try {
+    const saved = await saveProfile(changes);
+    if (saved !== undefined) {
+      queryClient.setQueryData(profileQueryKey(), saved);
+    }
+  } catch (error: unknown) {
+    // `refetchType: 'none'`: the form keeps the profile it started from until the user leaves it.
+    await queryClient.invalidateQueries({ queryKey: profileQueryKey(), refetchType: 'none' });
+    throw error;
+  }
 }
