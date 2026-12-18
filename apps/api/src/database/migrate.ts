@@ -34,6 +34,10 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL is required.');
   }
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 5000 });
+  // An idle connection dropped by the server emits 'error' on the pool: without a listener, the process dies.
+  pool.on('error', (error) => {
+    process.stderr.write(`Idle database connection lost (${error.name})\n`);
+  });
   try {
     const migrations = await readMigrations(path.resolve('migrations'));
     const applied = await runMigrations(pool, migrations, write);

@@ -31,3 +31,13 @@ describe('AuthRepository.createPlayer', () => {
     ).rejects.toThrow('INSERT returned no row');
   });
 });
+
+describe('AuthRepository.findTakenIdentifiers', () => {
+  it('findTakenIdentifiers_queryReturnsNoRow_throwsInsteadOfReadingNotTaken', async () => {
+    const repository = new AuthRepository(databaseReturningNoRow());
+
+    await expect(repository.findTakenIdentifiers('a@example.test', 'a')).rejects.toThrow(
+      'EXISTS query returned no row',
+    );
+  });
+});
