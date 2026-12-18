@@ -74,7 +74,9 @@ test('le joueur modifie son pseudo', async ({ page }) => {
   await page.getByLabel('Pseudo').fill('Pirate');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
 
-  await expect(page.getByRole('status')).toHaveText('Votre profil a été enregistré.');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Votre profil a été enregistré.' }),
+  ).toBeVisible();
   // The confirmation is shown once: the parameter leaves the address.
   await expect(page).toHaveURL('/profile');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pirate');
@@ -131,9 +133,9 @@ test('un consentement est enregistré dès que le joueur le change', async ({ pa
 
   await geolocation.click();
 
-  await expect(page.getByRole('status')).toHaveText(
-    'Position pendant les chasses : activé, choix enregistré.',
-  );
+  await expect(
+    page.getByText('Position pendant les chasses : activé, choix enregistré.'),
+  ).toBeVisible();
   await expect(geolocation).toBeChecked();
   // Saved already: leaving asks nothing.
   await page.getByRole('link', { name: '← Profil' }).click();

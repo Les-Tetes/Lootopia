@@ -98,6 +98,22 @@ describe('saveProfileAndCache', () => {
     expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
   });
 
+  it('saveProfileAndCache_consentSavedMeanwhile_keepsTheCachedConsents', async () => {
+    const queryClient = new QueryClient();
+    const withdrawn: Profile['consents'] = {
+      geolocation: { granted: false, changedAt: '2026-03-15T10:00:00.000Z' },
+      notificationsEmail: { granted: false, changedAt: null },
+    };
+    queryClient.setQueryData(profileQueryKey(), aProfile({ consents: withdrawn }));
+    request.mockResolvedValue(aProfile({ nickname: 'Pirate' }));
+
+    await saveProfileAndCache(queryClient, { nickname: 'Pirate' });
+
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(
+      aProfile({ nickname: 'Pirate', consents: withdrawn }),
+    );
+  });
+
   it('saveProfileAndCache_profileFetchInFlight_staleResultDoesNotOverwriteTheSavedProfile', async () => {
     const queryClient = new QueryClient();
     const staleFetch = queryClient.query({ queryKey: profileQueryKey(), queryFn: answerLater });
@@ -127,15 +143,15 @@ describe('saveConsentAndCache', () => {
     expect(queryClient.getQueryData(profileQueryKey())).toEqual(stored);
   });
 
-  it('saveConsentAndCache_refused_throwsAndKeepsTheCache', async () => {
+  it('saveConsentAndCache_requestFails_marksTheProfileToReadAgainAndThrows', async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(profileQueryKey(), aProfile());
-    const refusal = new ApiError({ status: 400, code: 'VALIDATION_FAILED', title: 'Bad Request' });
-    request.mockRejectedValue(refusal);
+    const failure = new ApiError({ status: 0, code: 'NETWORK_ERROR', title: 'Network error' });
+    request.mockRejectedValue(failure);
 
-    await expect(saveConsentAndCache(queryClient, 'geolocation', false)).rejects.toBe(refusal);
+    await expect(saveConsentAndCache(queryClient, 'geolocation', false)).rejects.toBe(failure);
 
-    expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile());
+    expect(queryClient.getQueryState(profileQueryKey())?.isInvalidated).toBe(true);
   });
 
   it('saveConsentAndCache_profileFetchInFlight_staleResultDoesNotOverwriteTheSavedChoice', async () => {

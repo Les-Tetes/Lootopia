@@ -1,7 +1,7 @@
 /**
 @jest-environment jsdom
 */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -29,12 +29,20 @@ function emailsSwitch(): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('switch', { name: /E-mails de notification/ });
 }
 
-// A save that is still running when the test looks at the switches.
+// Saves still running when the test looks: each one ends when the test is over.
+const runningSaves: (() => void)[] = [];
+
 async function slowSave(): Promise<void> {
-  await new Promise((resolve) => {
-    setTimeout(resolve, 100);
+  await new Promise<void>((resolve) => {
+    runningSaves.push(resolve);
   });
 }
+
+afterEach(() => {
+  for (const endSave of runningSaves.splice(0)) {
+    endSave();
+  }
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -74,9 +82,11 @@ describe('ConsentSettings: saving a choice', () => {
 
     await userEvent.click(emailsSwitch());
 
-    expect(await screen.findByText('Votre choix n’a pas été enregistré. Réessayez.')).toBe(
-      screen.getByRole('status'),
-    );
+    expect(
+      await screen.findByText(
+        'Votre choix n’a pas pu être confirmé. L’interrupteur montre le choix enregistré : réessayez si besoin.',
+      ),
+    ).toBe(screen.getByRole('status'));
     expect(emailsSwitch().checked).toBe(false);
     await waitFor(() => {
       expect(emailsSwitch().getAttribute('aria-busy')).toBe('false');

@@ -1,7 +1,7 @@
 /**
 @jest-environment jsdom
 */
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -19,6 +19,21 @@ import {
   revokeObjectURL,
   save,
 } from './profile-form-harness';
+
+// Saves still running when the test looks: each one ends when the test is over.
+const runningSaves: (() => void)[] = [];
+
+async function slowSave(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    runningSaves.push(resolve);
+  });
+}
+
+afterEach(() => {
+  for (const endSave of runningSaves.splice(0)) {
+    endSave();
+  }
+});
 
 beforeEach(() => {
   resetFormMocks();
@@ -147,7 +162,7 @@ describe('ProfileForm: leaving', () => {
   });
 });
 
-describe('ProfileForm: consents and avatar', () => {
+describe('ProfileForm: consents', () => {
   it('render_consent_isASwitchDescribedByWhatItIsFor', async () => {
     await renderForm();
 
@@ -155,7 +170,9 @@ describe('ProfileForm: consents and avatar', () => {
     const description = screen.getByText(/étape de position/);
     expect(geolocation.getAttribute('aria-describedby')).toBe(description.id);
   });
+});
 
+describe('ProfileForm: consents saved at once', () => {
   it('toggle_consent_savesItAtOnceWithoutTheForm', async () => {
     await renderForm();
 
@@ -177,6 +194,29 @@ describe('ProfileForm: consents and avatar', () => {
     });
   });
 
+  it('leave_whileConsentSaving_asksConfirmation', async () => {
+    onConsentChange.mockImplementation(slowSave);
+    await renderForm();
+    await userEvent.click(consentSwitch(/Position pendant les chasses/));
+
+    await userEvent.click(screen.getByRole('link', { name: 'Quitter' }));
+
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Abandonner les modifications en cours ?' }),
+    ).toBeTruthy();
+  });
+
+  it('render_whileConsentSaving_saveButtonIsDisabled', async () => {
+    onConsentChange.mockImplementation(slowSave);
+    await renderForm();
+
+    await userEvent.click(consentSwitch(/Position pendant les chasses/));
+
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Enregistrement…' }).disabled,
+    ).toBe(true);
+  });
+
   it('leave_afterConsentToggleOnly_leavesWithoutConfirmation', async () => {
     await renderForm();
     await userEvent.click(consentSwitch(/E-mails de notification/));
@@ -186,7 +226,9 @@ describe('ProfileForm: consents and avatar', () => {
     expect(await screen.findByRole('heading', { name: 'Ailleurs' })).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+});
 
+describe('ProfileForm: avatar', () => {
   it('upload_validImage_showsThePreviewAndTheCropHint', async () => {
     await renderForm();
     expect(screen.queryByAltText('Aperçu du nouvel avatar')).toBeNull();

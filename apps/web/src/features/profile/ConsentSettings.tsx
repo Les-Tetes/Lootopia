@@ -29,7 +29,8 @@ const CONSENTS = [
 ] as const;
 const CONSENTS_HINT_MESSAGE =
   'Désactivés tant que vous ne les activez pas. Vous pouvez retirer chaque accord ici à tout moment. Chaque choix est enregistré dès que vous le changez.';
-const SAVE_FAILED_MESSAGE = 'Votre choix n’a pas été enregistré. Réessayez.';
+const SAVE_FAILED_MESSAGE =
+  'Votre choix n’a pas pu être confirmé. L’interrupteur montre le choix enregistré : réessayez si besoin.';
 
 function savedMessage(title: string, isGranted: boolean): string {
   return `${title} : ${isGranted ? 'activé' : 'désactivé'}, choix enregistré.`;

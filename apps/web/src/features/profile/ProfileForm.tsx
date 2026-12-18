@@ -1,5 +1,5 @@
 import { useForm } from '@tanstack/react-form';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 import { FormAlert } from '@/components/ui/form-alert';
 import { Input } from '@/components/ui/input';
@@ -190,6 +190,17 @@ export function ProfileForm({
     },
     listeners: { onChange: clearSubmitError },
   });
+  // A consent being saved: leaving would hide its outcome (a failed withdrawal above all), so it blocks like
+  // unsaved input, and « Enregistrer » waits for it.
+  const [isConsentSaving, setIsConsentSaving] = useState(false);
+  const changeConsent = async (name: ConsentName, isGranted: boolean): Promise<void> => {
+    setIsConsentSaving(true);
+    try {
+      await onConsentChange(name, isGranted);
+    } finally {
+      setIsConsentSaving(false);
+    }
+  };
 
   return (
     <form
@@ -213,15 +224,15 @@ export function ProfileForm({
         <EmailDisplay email={profile.email} />
       </FormSection>
       <FormSection id="profile-privacy" title="Données et confidentialité">
-        <ConsentSettings consents={profile.consents} onChange={onConsentChange} />
+        <ConsentSettings consents={profile.consents} onChange={changeConsent} />
       </FormSection>
       <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => <SaveButton isSubmitting={isSubmitting} />}
+        {(isSubmitting) => <SaveButton isSubmitting={isSubmitting || isConsentSaving} />}
       </form.Subscribe>
       <form.Subscribe
         selector={(state) => hasChanges(profile, state.values, changedByUser(state.fieldMeta))}
       >
-        {(isChanged) => <UnsavedChangesDialog shouldBlock={() => isChanged} />}
+        {(isChanged) => <UnsavedChangesDialog shouldBlock={() => isChanged || isConsentSaving} />}
       </form.Subscribe>
     </form>
   );

@@ -103,11 +103,21 @@ export async function saveProfile(
 
 /**
 Puts a profile the API just returned in the cache. A GET /me still in flight is cancelled first: answered
-later, it would put back the profile as it was before the save.
+later, it would put back the profile as it was before the save. `shouldKeepCachedConsents`: the request did not
+change the consents (nickname, avatar), so the cached ones stay, as they may have been saved meanwhile by their
+switches (`saveConsentAndCache`) and be newer than the ones this response read.
 */
-async function cacheSavedProfile(queryClient: QueryClient, profile: Profile): Promise<void> {
+async function cacheSavedProfile(
+  queryClient: QueryClient,
+  profile: Profile,
+  shouldKeepCachedConsents = false,
+): Promise<void> {
   await queryClient.cancelQueries({ queryKey: profileQueryKey() });
-  queryClient.setQueryData(profileQueryKey(), profile);
+  queryClient.setQueryData<Profile>(profileQueryKey(), (cached) =>
+    shouldKeepCachedConsents && cached !== undefined
+      ? { ...profile, consents: cached.consents }
+      : profile,
+  );
 }
 
 /**
@@ -126,14 +136,15 @@ export async function saveProfileAndCache(
   } finally {
     // Also after a partial save: the form compares its inputs with what is really stored.
     if (saved !== undefined) {
-      await cacheSavedProfile(queryClient, saved);
+      await cacheSavedProfile(queryClient, saved, true);
     }
   }
 }
 
 /**
 Saves one consent (`PUT /me/consents` with that choice only: the other one is left as it is) and caches the
-profile as stored, so the switch shows the stored choice. Throws an `ApiError` when the API refuses it.
+profile as stored, so the switch shows the stored choice. When the request fails, the profile is read again
+(the switch shows what is really stored), then the error is thrown.
 */
 export async function saveConsentAndCache(
   queryClient: QueryClient,
@@ -142,6 +153,14 @@ export async function saveConsentAndCache(
 ): Promise<void> {
   const choice =
     name === 'geolocation' ? { geolocation: isGranted } : { notificationsEmail: isGranted };
-  const profile = await api.request<Profile>('PUT', '/me/consents', choice);
+  let profile: Profile;
+  try {
+    profile = await api.request<Profile>('PUT', '/me/consents', choice);
+  } catch (error: unknown) {
+    // The choice may be stored even so (an answer lost or too late): read again what is stored, so that the
+    // switch shows it.
+    await queryClient.invalidateQueries({ queryKey: profileQueryKey() });
+    throw error;
+  }
   await cacheSavedProfile(queryClient, profile);
 }
