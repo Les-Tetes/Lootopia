@@ -3,17 +3,25 @@
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
 
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
-import { AppModule } from './app.module';
-import { validateEnvironment } from './config/environment';
+import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
 import { JobQueueService } from './jobs/job-queue.service';
 import { PrismaService } from './prisma/prisma.service';
 import { isLocalDatabaseUrl } from './prisma/testing/local-database-url';
 
 import type { INestApplication } from '@nestjs/common';
+
+// Imported once @nestjs/common is loaded: @nestjs/throttler (in AppModule) is a CommonJS package that
+// requires the ES module @nestjs/common, which Jest refuses while it links the test's imports. Loading
+// it may take a while on a cold cache: beforeAll waits for it with a longer timeout than a test.
+const appModule = import('./app.module.js');
+
+beforeAll(async () => {
+  await appModule;
+}, 30_000);
 
 // Port 1 is never a PostgreSQL server: the connection is refused at once.
 const UNREACHABLE_DATABASE_URL = 'postgresql://user:password@127.0.0.1:1/lootopia';
@@ -28,23 +36,32 @@ async function readDatabaseUrl(): Promise<string> {
     }
   }
   if (databaseUrl === undefined || databaseUrl === '') {
-    throw new Error('DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.');
+    throw new Error(
+      'DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.',
+    );
   }
   // These tests write to the database: never run them against a remote (shared) server.
   if (!isLocalDatabaseUrl(databaseUrl)) {
-    throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
+    throw new Error(
+      'DATABASE_URL must point to a local database (localhost) to run the integration tests.',
+    );
   }
   return databaseUrl;
 }
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
-  const environment = { ...validateEnvironment({ DATABASE_URL: databaseUrl }), port: 0 };
+  const environment = createTestEnvironment({ databaseUrl });
+  const { AppModule } = await appModule;
   // The job queue is tested in mail.integration.spec.ts; pg-boss could not start on the unreachable database.
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
   })
     .overrideProvider(JobQueueService)
-    .useValue({ addWorker: async () => { await Promise.resolve(); } })
+    .useValue({
+      addWorker: async () => {
+        await Promise.resolve();
+      },
+    })
     .compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
@@ -78,7 +95,9 @@ describe('GET /health (integration)', () => {
     app = await startApp(UNREACHABLE_DATABASE_URL);
     const baseUrl = await app.getUrl();
 
-    const prefixed = await Promise.all(['/api/health', '/api/v1/health'].map(async (path) => await fetch(`${baseUrl}${path}`)));
+    const prefixed = await Promise.all(
+      ['/api/health', '/api/v1/health'].map(async (path) => await fetch(`${baseUrl}${path}`)),
+    );
 
     expect(prefixed.map((response) => response.status)).toEqual([404, 404]);
   });

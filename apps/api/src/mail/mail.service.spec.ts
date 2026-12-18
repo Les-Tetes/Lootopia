@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Logger } from '@nestjs/common';
 import Mail from 'nodemailer/lib/mailer';
 
-import { validateEnvironment } from '../config/environment';
+import { createTestEnvironment } from '../config/testing/test-environment';
 
-import { createSmtpTransport, DEFAULT_MAIL_RETRY_POLICY, MAIL_QUEUE, MailService } from './mail.service';
+import {
+  createSmtpTransport,
+  DEFAULT_MAIL_RETRY_POLICY,
+  MAIL_QUEUE,
+  MailService,
+} from './mail.service';
 
 import type { JobHandler, JobQueueService } from '../jobs/job-queue.service';
 import type { MailMessage } from './mail-message';
@@ -17,7 +22,10 @@ const MESSAGE: MailMessage = {
   html: '<p>Bonjour Camille</p>',
 };
 
-function createJobQueue(): { addWorker: jest.Mock<JobQueueService['addWorker']>; send: jest.Mock<JobQueueService['send']> } {
+function createJobQueue(): {
+  addWorker: jest.Mock<JobQueueService['addWorker']>;
+  send: jest.Mock<JobQueueService['send']>;
+} {
   return {
     addWorker: jest.fn<JobQueueService['addWorker']>().mockResolvedValue(),
     send: jest.fn<JobQueueService['send']>().mockResolvedValue('job-1'),
@@ -25,8 +33,14 @@ function createJobQueue(): { addWorker: jest.Mock<JobQueueService['addWorker']>;
 }
 
 function createService(jobQueue = createJobQueue()): MailService {
-  const environment = validateEnvironment({ DATABASE_URL: 'postgresql://user:password@localhost:5432/test', MAIL_FROM: 'Lootopia <no-reply@example.org>' });
-  return new MailService(environment, jobQueue as unknown as JobQueueService, DEFAULT_MAIL_RETRY_POLICY);
+  const environment = createTestEnvironment({
+    mail: { host: 'localhost', port: 1025, secure: false, from: 'Lootopia <no-reply@example.org>' },
+  });
+  return new MailService(
+    environment,
+    jobQueue as unknown as JobQueueService,
+    DEFAULT_MAIL_RETRY_POLICY,
+  );
 }
 
 // Starts the service and returns the handler it registered on the mail queue.
@@ -72,7 +86,9 @@ describe('MailService', () => {
     await service.onModuleInit();
 
     expect(jobQueue.addWorker).toHaveBeenCalledTimes(1);
-    expect(jobQueue.addWorker.mock.invocationCallOrder[0]).toBeLessThan(jobQueue.send.mock.invocationCallOrder[0] ?? 0);
+    expect(jobQueue.addWorker.mock.invocationCallOrder[0]).toBeLessThan(
+      jobQueue.send.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('puts the e-mail on the mail queue and returns the job id', async () => {
@@ -82,6 +98,13 @@ describe('MailService', () => {
     expect(jobQueue.send).toHaveBeenCalledWith('mail', MESSAGE);
   });
 
+});
+
+describe('MailService worker', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('sends a queued e-mail by SMTP with the configured sender, text and HTML versions', async () => {
     const sendMail = jest.spyOn(Mail.prototype, 'sendMail').mockResolvedValue({} as never);
     jest.spyOn(Logger.prototype, 'log').mockReturnValue();
@@ -89,7 +112,10 @@ describe('MailService', () => {
 
     await deliver(mailJob());
 
-    expect(sendMail.mock.calls[0]?.[0]).toEqual({ from: 'Lootopia <no-reply@example.org>', ...MESSAGE });
+    expect(sendMail.mock.calls[0]?.[0]).toEqual({
+      from: 'Lootopia <no-reply@example.org>',
+      ...MESSAGE,
+    });
   });
 
   it('logs a sent e-mail with a masked address', async () => {
@@ -103,23 +129,38 @@ describe('MailService', () => {
   });
 
   it('rethrows an SMTP failure so that the queue retries, and logs it without the address', async () => {
-    const failure = Object.assign(new Error('550 <camille.martin@example.org> rejected'), { code: 'EENVELOPE' });
+    const failure = Object.assign(new Error('550 <camille.martin@example.org> rejected'), {
+      code: 'EENVELOPE',
+    });
     jest.spyOn(Mail.prototype, 'sendMail').mockRejectedValue(failure as never);
     const warn = jest.spyOn(Logger.prototype, 'warn').mockReturnValue();
     const deliver = await startWorker();
 
     await expect(deliver(mailJob(2))).rejects.toBe(failure);
-    expect(warn).toHaveBeenCalledWith('E-mail to c***@example.org not sent, attempt 3 (Error EENVELOPE)');
+    expect(warn).toHaveBeenCalledWith(
+      'E-mail to c***@example.org not sent, attempt 3 (Error EENVELOPE)',
+    );
   });
 });
 
 describe('createSmtpTransport', () => {
-  const settings = { host: 'smtp.example.org', port: 587, secure: false, from: 'Lootopia <no-reply@example.org>' };
+  const settings = {
+    host: 'smtp.example.org',
+    port: 587,
+    secure: false,
+    from: 'Lootopia <no-reply@example.org>',
+  };
 
   it('requires STARTTLS when credentials are sent on a non-TLS port', () => {
-    const transport = createSmtpTransport({ ...settings, auth: { user: 'api', password: 's3cret' } });
+    const transport = createSmtpTransport({
+      ...settings,
+      auth: { user: 'api', password: 's3cret' },
+    });
 
-    expect(transport.options).toMatchObject({ requireTLS: true, auth: { user: 'api', pass: 's3cret' } });
+    expect(transport.options).toMatchObject({
+      requireTLS: true,
+      auth: { user: 'api', pass: 's3cret' },
+    });
   });
 
   it('does not require STARTTLS without credentials (local Mailpit)', () => {
@@ -127,6 +168,10 @@ describe('createSmtpTransport', () => {
   });
 
   it('bounds each step of the SMTP call', () => {
-    expect(createSmtpTransport(settings).options).toMatchObject({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000 });
+    expect(createSmtpTransport(settings).options).toMatchObject({
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
+    });
   });
 });

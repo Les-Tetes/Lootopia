@@ -3,9 +3,16 @@ import { describe, expect, it } from '@jest/globals';
 import { validateEnvironment } from './environment';
 
 const DATABASE_URL = 'postgresql://user:password@localhost:5432/lootopia';
+// The other required variables, so that each test isolates the mail settings.
+const ORIGINS = {
+  PWA_ORIGIN: 'https://lootopia.example',
+  MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org',
+};
 
-function mailSettings(variables: NodeJS.ProcessEnv): ReturnType<typeof validateEnvironment>['mail'] {
-  return validateEnvironment({ DATABASE_URL, ...variables }).mail;
+function mailSettings(
+  variables: NodeJS.ProcessEnv,
+): ReturnType<typeof validateEnvironment>['mail'] {
+  return validateEnvironment({ ...ORIGINS, DATABASE_URL, ...variables }).mail;
 }
 
 describe('validateEnvironment (mail settings)', () => {
@@ -42,7 +49,9 @@ describe('validateEnvironment (mail settings)', () => {
   });
 
   it.each(['0', '65536', '25.5', 'smtp'])('refuses the SMTP port %j', (port) => {
-    expect(() => mailSettings({ SMTP_PORT: port })).toThrow('SMTP_PORT must be an integer between 1 and 65535');
+    expect(() => mailSettings({ SMTP_PORT: port })).toThrow(
+      'SMTP_PORT must be an integer between 1 and 65535',
+    );
   });
 
   it('accepts SMTP_SECURE=false', () => {
@@ -54,11 +63,15 @@ describe('validateEnvironment (mail settings)', () => {
   });
 
   it('refuses SMTP_USER without SMTP_PASSWORD', () => {
-    expect(() => mailSettings({ SMTP_USER: 'api' })).toThrow('SMTP_USER and SMTP_PASSWORD must be set together');
+    expect(() => mailSettings({ SMTP_USER: 'api' })).toThrow(
+      'SMTP_USER and SMTP_PASSWORD must be set together',
+    );
   });
 
   it('refuses SMTP_PASSWORD without SMTP_USER', () => {
-    expect(() => mailSettings({ SMTP_PASSWORD: 's3cret' })).toThrow('SMTP_USER and SMTP_PASSWORD must be set together');
+    expect(() => mailSettings({ SMTP_PASSWORD: 's3cret' })).toThrow(
+      'SMTP_USER and SMTP_PASSWORD must be set together',
+    );
   });
 
   it('never puts the SMTP password in the error message', () => {
@@ -69,7 +82,12 @@ describe('validateEnvironment (mail settings)', () => {
     expect(mailSettings({ MAIL_FROM: 'bonjour@example.org' }).from).toBe('bonjour@example.org');
   });
 
-  it.each(['Lootopia', 'Lootopia <bonjour>'])('refuses the sender %j, which has no address', (from) => {
-    expect(() => mailSettings({ MAIL_FROM: from })).toThrow('MAIL_FROM must contain an e-mail address');
-  });
+  it.each(['Lootopia', 'Lootopia <bonjour>'])(
+    'refuses the sender %j, which has no address',
+    (from) => {
+      expect(() => mailSettings({ MAIL_FROM: from })).toThrow(
+        'MAIL_FROM must contain an e-mail address',
+      );
+    },
+  );
 });

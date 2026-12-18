@@ -2,7 +2,13 @@ import { Module } from '@nestjs/common';
 
 import { AppController } from './app.controller';
 import { ENVIRONMENT } from './config/environment';
-import { DEFAULT_JOB_QUEUE_SCHEMA, JOB_QUEUE_SCHEMA, JobQueueService } from './jobs/job-queue.service';
+import { FilesModule } from './files/files.module';
+import { RateLimitModule } from './http/rate-limit.module';
+import {
+  DEFAULT_JOB_QUEUE_SCHEMA,
+  JOB_QUEUE_SCHEMA,
+  JobQueueService,
+} from './jobs/job-queue.service';
 import { DEFAULT_MAIL_RETRY_POLICY, MAIL_RETRY_POLICY, MailService } from './mail/mail.service';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -15,6 +21,10 @@ export class AppModule {
   public static forRoot(environment: Environment): DynamicModule {
     return {
       module: this,
+      imports: [
+        RateLimitModule.forRoot(environment.rateLimit),
+        FilesModule.forRoot(environment.filesDirectory),
+      ],
       controllers: [AppController],
       providers: [
         { provide: ENVIRONMENT, useValue: environment },

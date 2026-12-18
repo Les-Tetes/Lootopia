@@ -4,6 +4,10 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/environment';
 import { configureApp } from './configure-app';
+import { RedactingLogger } from './logging/redacting-logger';
+
+// Every log line, Nest's own included, without password, token or e-mail address in clear (cahier § 8.3).
+Logger.overrideLogger(new RedactingLogger());
 
 async function bootstrap(): Promise<void> {
   // Throws before anything starts when the configuration is missing or invalid.

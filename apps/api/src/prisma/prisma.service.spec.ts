@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Logger } from '@nestjs/common';
 
-import { validateEnvironment } from '../config/environment';
+import { createTestEnvironment } from '../config/testing/test-environment';
 
 import { PrismaService } from './prisma.service';
 
 // No connection is opened: the client only connects on its first query, which is mocked here.
 function createService(): PrismaService {
-  return new PrismaService(validateEnvironment({ DATABASE_URL: 'postgresql://user:password@localhost:5432/test' }));
+  return new PrismaService(
+    createTestEnvironment({ databaseUrl: 'postgresql://user:password@localhost:5432/test' }),
+  );
 }
 
 describe('PrismaService', () => {
@@ -49,7 +51,10 @@ describe('PrismaService', () => {
     const service = createService();
     const query = jest.spyOn(service, '$queryRaw').mockResolvedValue([{ '?column?': 1 }]);
 
-    const results = await Promise.all([service.isDatabaseReachable(), service.isDatabaseReachable()]);
+    const results = await Promise.all([
+      service.isDatabaseReachable(),
+      service.isDatabaseReachable(),
+    ]);
 
     expect(results).toEqual([true, true]);
     expect(query).toHaveBeenCalledTimes(1);
@@ -75,7 +80,9 @@ describe('PrismaService health check logs', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
       // Silenced: the call itself is asserted.
     });
-    jest.spyOn(service, '$queryRaw').mockRejectedValue(new Error('authentication failed for user "secret-user"'));
+    jest
+      .spyOn(service, '$queryRaw')
+      .mockRejectedValue(new Error('authentication failed for user "secret-user"'));
 
     await service.isDatabaseReachable();
     await service.isDatabaseReachable();

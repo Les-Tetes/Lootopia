@@ -1,5 +1,6 @@
 // Configuration read from environment variables and validated at startup:
 // the API refuses to start when a required variable is missing or invalid.
+import path from 'node:path';
 
 export const ENVIRONMENT = Symbol('ENVIRONMENT');
 
@@ -8,7 +9,23 @@ export interface Environment {
   readonly databaseUrl: string;
   // Swagger interface served only when NODE_ENV is development or test (fail closed, cahier § 8.6).
   readonly isApiDocumentationServed: boolean;
+  // Absolute path of the directory that holds the uploaded files (cahier § 8.1).
+  readonly filesDirectory: string;
+  // Only origin allowed by CORS: the PWA (cahier § 8.3, A01).
+  readonly pwaOrigin: string;
+  // Map tile provider, the only external origin allowed by the CSP (cahier § 8.3, § 8.8).
+  readonly mapTileOrigin: string;
+  // Global rate limit per client IP address: beyond it, the API answers 429 (cahier § 8.3).
+  readonly rateLimit: RateLimit;
+  // Number of reverse proxies in front of the API (Caddy, cahier § 8.9) whose X-Forwarded-For is trusted
+  // to find the client IP address; 0 when the API is reached directly.
+  readonly trustedProxyHops: number;
   readonly mail: MailSettings;
+}
+
+export interface RateLimit {
+  readonly limit: number;
+  readonly windowMs: number;
 }
 
 // SMTP server and sender of the e-mails (cahier § 8.1). Defaults match the local Mailpit of compose.yaml.
@@ -32,6 +49,21 @@ const MAX_PORT = 65_535;
 const DEFAULT_MAIL_FROM = 'Lootopia <no-reply@lootopia.local>';
 // A sender must contain an address: "name@domain" alone or "Name <name@domain>".
 const MAIL_FROM_PATTERN = /^(?:[^<>@\s]+@[^<>@\s]+|[^<>]*<[^<>@\s]+@[^<>@\s]+>)$/u;
+const ORIGIN_PROTOCOLS = new Set(['http:', 'https:']);
+const DEFAULT_RATE_LIMIT = 60;
+const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
+const MS_PER_SECOND = 1000;
+const DEFAULT_FILES_DIRECTORY = 'uploads';
+// Digits only: Number() would also read `0x1`, `1e1` or `1.0`, hiding a typo.
+const DECIMAL_INTEGER = /^\d+$/u;
+// Caddy is the only proxy (cahier § 8.9): a larger count would trust X-Forwarded-For entries written by the client.
+const MAX_TRUSTED_PROXY_HOPS = 5;
+
+// Relative to the working directory of the API when the path is not absolute.
+function resolveFilesDirectory(rawDirectory: string | undefined): string {
+  const directory = rawDirectory?.trim() ?? '';
+  return path.resolve(directory === '' ? DEFAULT_FILES_DIRECTORY : directory);
+}
 
 function resolvePort(rawPort: string | undefined): number {
   const port = Number(rawPort);
@@ -62,9 +94,7 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
   // Trimmed so that stray spaces or a Windows line ending never reach the driver.
   const url = rawUrl?.trim() ?? '';
   if (url === '') {
-    throw new Error(
-      'Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).',
-    );
+    throw new Error('Invalid configuration: DATABASE_URL is missing (see apps/api/.env.example).');
   }
   if (!isPostgresUrl(url)) {
     throw new Error(
@@ -117,7 +147,9 @@ function validateSmtpAuth(variables: NodeJS.ProcessEnv): MailSettings['auth'] {
 function validateMailFrom(rawFrom: string | undefined): string {
   const from = rawFrom ?? DEFAULT_MAIL_FROM;
   if (!MAIL_FROM_PATTERN.test(from)) {
-    throw new Error('Invalid configuration: MAIL_FROM must contain an e-mail address, such as Lootopia <no-reply@example.org>.');
+    throw new Error(
+      'Invalid configuration: MAIL_FROM must contain an e-mail address, such as Lootopia <no-reply@example.org>.',
+    );
   }
   return from;
 }
@@ -133,11 +165,81 @@ function validateMailSettings(variables: NodeJS.ProcessEnv): MailSettings {
   };
 }
 
+// Keeps only the origin (scheme, host and port): a path or a trailing slash would never match. In production, the
+// origin must use https: CORS and the CSP must not trust a cleartext origin.
+function validateOrigin(name: string, rawUrl: string | undefined, isProduction: boolean): string {
+  const url = rawUrl?.trim() ?? '';
+  if (url === '') {
+    throw new Error(`Invalid configuration: ${name} is missing (see apps/api/.env.example).`);
+  }
+  if (!URL.canParse(url) || !ORIGIN_PROTOCOLS.has(new URL(url).protocol)) {
+    throw new Error(
+      `Invalid configuration: ${name} must be an http or https URL such as https://example.com.`,
+    );
+  }
+  const { hostname, origin, protocol } = new URL(url);
+  // A tile URL template such as https://{s}.tile.example gives a host the browser refuses in a CSP.
+  if (hostname.includes('{')) {
+    throw new Error(`Invalid configuration: ${name} must not hold a URL template in its host.`);
+  }
+  if (isProduction && protocol !== 'https:') {
+    throw new Error(`Invalid configuration: ${name} must be an https URL in production.`);
+  }
+  return origin;
+}
+
+// Optional: unset uses the default, but a wrong value stops the API instead of being ignored.
+function validatePositiveInteger(
+  name: string,
+  rawValue: string | undefined,
+  defaultValue: number,
+): number {
+  const value = rawValue?.trim() ?? '';
+  if (value === '') {
+    return defaultValue;
+  }
+  const number = DECIMAL_INTEGER.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw new Error(`Invalid configuration: ${name} must be a positive integer.`);
+  }
+  return number;
+}
+
+// Optional, 0 when unset; a wrong value stops the API.
+function validateTrustedProxyHops(rawValue: string | undefined): number {
+  const value = rawValue?.trim() ?? '';
+  if (value === '') {
+    return 0;
+  }
+  const number = DECIMAL_INTEGER.test(value) ? Number(value) : NaN;
+  if (Number.isNaN(number) || number > MAX_TRUSTED_PROXY_HOPS) {
+    throw new Error(
+      `Invalid configuration: TRUSTED_PROXY_HOPS must be an integer from 0 to ${String(MAX_TRUSTED_PROXY_HOPS)}.`,
+    );
+  }
+  return number;
+}
+
 export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
+  const nodeEnvironment = variables['NODE_ENV']?.trim().toLowerCase() ?? '';
+  const isProduction = nodeEnvironment === 'production';
   return {
     port: resolvePort(variables['PORT']),
     databaseUrl: validateDatabaseUrl(variables['DATABASE_URL']),
-    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(variables['NODE_ENV']?.trim().toLowerCase() ?? ''),
+    isApiDocumentationServed: API_DOCS_ENVIRONMENTS.has(nodeEnvironment),
+    pwaOrigin: validateOrigin('PWA_ORIGIN', variables['PWA_ORIGIN'], isProduction),
+    mapTileOrigin: validateOrigin('MAP_TILE_ORIGIN', variables['MAP_TILE_ORIGIN'], isProduction),
+    rateLimit: {
+      limit: validatePositiveInteger('RATE_LIMIT', variables['RATE_LIMIT'], DEFAULT_RATE_LIMIT),
+      windowMs:
+        validatePositiveInteger(
+          'RATE_LIMIT_WINDOW_SECONDS',
+          variables['RATE_LIMIT_WINDOW_SECONDS'],
+          DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+        ) * MS_PER_SECOND,
+    },
+    trustedProxyHops: validateTrustedProxyHops(variables['TRUSTED_PROXY_HOPS']),
     mail: validateMailSettings(variables),
+    filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
   };
 }

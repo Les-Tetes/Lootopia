@@ -4,7 +4,9 @@ import { describeError } from './describe-error';
 
 describe('describeError', () => {
   it('gives the class and the code of an error, not its message', () => {
-    const error = Object.assign(new Error('550 <camille@example.org> rejected'), { code: 'EENVELOPE' });
+    const error = Object.assign(new Error('550 <camille@example.org> rejected'), {
+      code: 'EENVELOPE',
+    });
 
     expect(describeError(error)).toBe('Error EENVELOPE');
   });

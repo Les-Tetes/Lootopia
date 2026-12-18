@@ -32,7 +32,10 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly boss: PgBoss;
   private starting: Promise<unknown> | undefined;
 
-  public constructor(@Inject(ENVIRONMENT) environment: Environment, @Inject(JOB_QUEUE_SCHEMA) schema: string) {
+  public constructor(
+    @Inject(ENVIRONMENT) environment: Environment,
+    @Inject(JOB_QUEUE_SCHEMA) schema: string,
+  ) {
     this.boss = new PgBoss({
       connectionString: environment.databaseUrl,
       schema,
@@ -67,7 +70,11 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
 
   // Creates the queue if needed, applies its retry and retention options, then starts a worker on it.
   // Call it from onModuleInit. The handler throws to have the job retried.
-  public async addWorker<T extends object>(queue: string, options: QueueOptions, handler: JobHandler<T>): Promise<void> {
+  public async addWorker<T extends object>(
+    queue: string,
+    options: QueueOptions,
+    handler: JobHandler<T>,
+  ): Promise<void> {
     await this.start();
     await this.boss.createQueue(queue, options);
     // createQueue keeps the options of an existing queue: a changed policy is applied at the next start.
@@ -75,13 +82,17 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
     if (Object.keys(options).length > 0) {
       await this.boss.updateQueue(queue, options);
     }
-    await this.boss.work<T>(queue, { pollingIntervalSeconds: POLLING_INTERVAL_SECONDS }, async (jobs) => {
-      await Promise.all(
-        jobs.map(async (job) => {
-          await handler(job);
-        }),
-      );
-    });
+    await this.boss.work<T>(
+      queue,
+      { pollingIntervalSeconds: POLLING_INTERVAL_SECONDS },
+      async (jobs) => {
+        await Promise.all(
+          jobs.map(async (job) => {
+            await handler(job);
+          }),
+        );
+      },
+    );
   }
 
   // Adds a job to a queue created by addWorker. Returns the job id.
@@ -96,7 +107,12 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
 
   // Declares a scheduled job: `handler` runs at each occurrence of the cron expression (Paris time),
   // on one API instance only. Calling it again with another expression replaces the schedule.
-  public async schedule(queue: string, cron: string, handler: () => Promise<void>, options: QueueOptions = {}): Promise<void> {
+  public async schedule(
+    queue: string,
+    cron: string,
+    handler: () => Promise<void>,
+    options: QueueOptions = {},
+  ): Promise<void> {
     await this.addWorker(queue, options, handler);
     await this.boss.schedule(queue, cron, null, { tz: SCHEDULE_TIME_ZONE });
   }

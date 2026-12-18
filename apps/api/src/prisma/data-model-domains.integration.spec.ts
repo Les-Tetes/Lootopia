@@ -1,7 +1,12 @@
 // Integration test of the CHECK constraints on the numeric domains (specification § 7.2).
 import { describe, expect, it } from '@jest/globals';
 
-import { createParticipationAndStep, createPlayerAndHunt, createUser, useTestDatabase } from './testing/data-model-fixtures';
+import {
+  createParticipationAndStep,
+  createPlayerAndHunt,
+  createUser,
+  useTestDatabase,
+} from './testing/data-model-fixtures';
 
 const database = useTestDatabase();
 
@@ -10,9 +15,9 @@ describe('numeric domains', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);
 
-      await expect(tx.user.update({ where: { id: userId }, data: { crownBalance: -1 } })).rejects.toThrow(
-        /utilisateur_solde_couronnes_positif/u,
-      );
+      await expect(
+        tx.user.update({ where: { id: userId }, data: { crownBalance: -1 } }),
+      ).rejects.toThrow(/utilisateur_solde_couronnes_positif/u);
     });
   });
 
@@ -20,16 +25,16 @@ describe('numeric domains', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
 
-      await expect(tx.hunt.update({ where: { id: huntId }, data: { rewardCrowns: -1 } })).rejects.toThrow(
-        /chasse_valeurs_positives/u,
-      );
+      await expect(
+        tx.hunt.update({ where: { id: huntId }, data: { rewardCrowns: -1 } }),
+      ).rejects.toThrow(/chasse_valeurs_positives/u);
     });
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
 
-      await expect(tx.hunt.update({ where: { id: huntId }, data: { maxPlaces: 0 } })).rejects.toThrow(
-        /chasse_valeurs_positives/u,
-      );
+      await expect(
+        tx.hunt.update({ where: { id: huntId }, data: { maxPlaces: 0 } }),
+      ).rejects.toThrow(/chasse_valeurs_positives/u);
     });
   });
 
@@ -37,12 +42,11 @@ describe('numeric domains', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
 
-      await expect(tx.hunt.update({ where: { id: huntId }, data: { startZoneLatitude: 91 } })).rejects.toThrow(
-        /chasse_zone_depart_coordonnees/u,
-      );
+      await expect(
+        tx.hunt.update({ where: { id: huntId }, data: { startZoneLatitude: 91 } }),
+      ).rejects.toThrow(/chasse_zone_depart_coordonnees/u);
     });
   });
-
 });
 
 describe('numeric domains of the game', () => {
@@ -50,14 +54,16 @@ describe('numeric domains of the game', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { stepId } = await createParticipationAndStep(tx);
 
-      await expect(tx.step.update({ where: { id: stepId }, data: { latitude: 200 } })).rejects.toThrow(/etape_coordonnees/u);
+      await expect(
+        tx.step.update({ where: { id: stepId }, data: { latitude: 200 } }),
+      ).rejects.toThrow(/etape_coordonnees/u);
     });
     await database.inRolledBackTransaction(async (tx) => {
       const { stepId } = await createParticipationAndStep(tx);
 
-      await expect(tx.step.update({ where: { id: stepId }, data: { validationRadiusM: 0 } })).rejects.toThrow(
-        /etape_valeurs_positives/u,
-      );
+      await expect(
+        tx.step.update({ where: { id: stepId }, data: { validationRadiusM: 0 } }),
+      ).rejects.toThrow(/etape_valeurs_positives/u);
     });
   });
 
@@ -65,9 +71,9 @@ describe('numeric domains of the game', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { participationId } = await createParticipationAndStep(tx);
 
-      await expect(tx.participation.update({ where: { id: participationId }, data: { score: -1 } })).rejects.toThrow(
-        /participation_valeurs_positives/u,
-      );
+      await expect(
+        tx.participation.update({ where: { id: participationId }, data: { score: -1 } }),
+      ).rejects.toThrow(/participation_valeurs_positives/u);
     });
     await database.inRolledBackTransaction(async (tx) => {
       const { participationId } = await createParticipationAndStep(tx);

@@ -27,7 +27,7 @@ export function htmlLayout(title: string, bodyHtml: string): string {
   return [
     '<!DOCTYPE html>',
     '<html lang="fr">',
-    `<head><meta charset="utf-8"><title>${  escapeHtml(title)  }</title></head>`,
+    `<head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`,
     '<body style="font-family: sans-serif; line-height: 1.5;">',
     bodyHtml,
     '<p>L’équipe Lootopia</p>',

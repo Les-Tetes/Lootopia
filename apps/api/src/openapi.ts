@@ -5,11 +5,23 @@ import path from 'node:path';
 import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module';
-import { validateEnvironment } from './config/environment';
 import { buildOpenApiDocument, configureApp } from './configure-app';
 
-// The database is never contacted: the URL only has to be valid.
-const environment = validateEnvironment({ DATABASE_URL: 'postgresql://openapi@localhost:5432/openapi' });
+import type { Environment } from './config/environment';
+
+// The database and the files directory are never used and no request is served: the values only
+// have to be valid.
+const environment: Environment = {
+  port: 0,
+  databaseUrl: 'postgresql://openapi@localhost:5432/openapi',
+  isApiDocumentationServed: false,
+  pwaOrigin: 'http://localhost',
+  mapTileOrigin: 'http://localhost',
+  rateLimit: { limit: 1, windowMs: 1000 },
+  trustedProxyHops: 0,
+  filesDirectory: 'unused',
+  mail: { host: 'localhost', port: 1025, secure: false, from: 'openapi@localhost' },
+};
 
 async function writeOpenApiDocument(): Promise<void> {
   // Nest keeps its start-up logs: on a module error it logs the cause, then stops the build.
@@ -25,6 +37,8 @@ async function writeOpenApiDocument(): Promise<void> {
 }
 
 void writeOpenApiDocument().catch((error: unknown) => {
-  process.stderr.write(`OpenAPI generation failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+  process.stderr.write(
+    `OpenAPI generation failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
   process.exitCode = 1;
 });

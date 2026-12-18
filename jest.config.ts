@@ -24,7 +24,8 @@ const config: Config = {
     {
       ...shared,
       displayName: 'api',
-      rootDir: 'apps/api', testMatch: ['**/*.spec.ts'],
+      rootDir: 'apps/api',
+      testMatch: ['**/*.spec.ts'],
       // The generated Prisma Client imports its TypeScript files with a `.js` extension.
       moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
       transform: {
@@ -34,7 +35,8 @@ const config: Config = {
     {
       ...shared,
       displayName: 'web',
-      rootDir: 'apps/web', testMatch: ['**/*.test.{ts,tsx}'],
+      rootDir: 'apps/web',
+      testMatch: ['**/*.test.{ts,tsx}'],
       // `@/` is the alias of the web app (apps/web/tsconfig.json, vite.config.ts).
       moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
       transform: {

@@ -48,7 +48,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
   - `layouts/PlayerLayout.tsx`: player, mobile first, bottom navigation bar (`/`, and `/design-system` in development only);
   - `layouts/BackOfficeLayout.tsx`: organizer and administrator, side navigation on computers
     (`/organizer`, `/admin`).
-  Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
+    Any unknown route shows `pages/NotFoundPage.tsx` (« Page introuvable »).
 - `src/index.css`: design system tokens (`@theme`: colours, fonts). The colours come from the Figma
   mockup variables and fonts (Cinzel Decorative for h1-h3, Montserrat for the body, self-hosted); components use only the token names.
 - `src/components/ui/`: shadcn/ui-style components (`Button` with the `action`, `details`, `accept`,
@@ -57,7 +57,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 - `src/lib/api-client.ts`: the single API client (`api` in `src/lib/api.ts`, routes under `/api/v1`).
   It adds the `Authorization: Bearer` header when an access token is set (`lib/access-token.ts`, memory only)
   and turns every error response into an `ApiError` (`status`, `code`, `detail`, `errors`) read from
-  the *Problem Details* body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
+  the _Problem Details_ body (RFC 9457, cahier § 8.6). The token only goes to the same-origin API: the
   client refuses an absolute base URL and paths with `..`, `//` or `\`; encode every dynamic part with
   `pathSegment()` (for example `` `/hunts/${pathSegment(id)}` ``).
 - `src/features/reference-form/`: the reference form (TanStack Form + Zod + shadcn/ui fields) that the
@@ -72,6 +72,7 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 
 - `npm run lint`: strict ESLint on the whole repository (zero warnings), including complexity rules
 - `npm run duplication`: copy-paste detection with jscpd, fails above 3 % duplication (`.jscpd.json`)
+- `npm run format:check`: Prettier check on the whole repository (`npm run format` fixes it)
 - `npm run typecheck`: TypeScript checks
 - `npm run test`: Jest unit and integration tests (the API integration tests need the database: `docker compose up -d`)
 - `npm run build`: production builds
@@ -79,10 +80,12 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 ## CI
 
 - On Pull Requests to `develop`, only the light checks run: `quality` (lint, complexity,
-  duplication, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
+  duplication, formatting, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
 - On Pull Requests to `main`, `pre-release.yml` runs `quality`, `test`, `build` and `e2e`
   (reused through `workflow_call`), then the pre-release version when the PR comes from `develop`.
   `pr-title` runs on its own.
+- On a push to `main` (the `develop` to `main` PR once merged), `release.yml` builds the project, then
+  publishes the release (see [Releases](#releases)).
 
 ## Pre-release versions
 
@@ -90,6 +93,21 @@ The Pull Request from `develop` to `main` gets a pre-release version (`.github/w
 shown in the job summary of the `pre-release` check, for example `0.4.0-pr.12.3`
 (next version `0.4.0`, PR #12, 3 commits).
 
-Once the other checks are green, semantic-release computes the next version in dry-run mode from the
-Conventional Commits since the last `vX.Y.Z` tag: `fix`/`perf` bump the patch, `feat` the minor and
-`!` the major version. Nothing is tagged or published. A PR with none of these commits gets no new version.
+Once the other checks are green, semantic-release computes the next version in dry-run mode on the
+merge commit of the PR (`main` with `develop` merged in), from the Conventional Commits since the last
+`vX.Y.Z` tag: `fix`/`perf` bump the patch, `feat` the minor and `!` the major version. Nothing is
+tagged or published. A PR with none of these commits gets no new version.
+
+## Releases
+
+When the `develop` to `main` PR is merged, `.github/workflows/release.yml` runs semantic-release
+(configuration in `.releaserc.json`) with the same rules as the pre-release, then pushes the `vX.Y.Z`
+tag and creates the GitHub Release, with notes grouped by commit type. With no `feat`, `fix`, `perf`
+or breaking commit since the last tag, no release is created.
+
+The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`apps/api/dist`) and
+`lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). They are built by `.github/workflows/build.yaml`, not
+by the job that holds the write token.
+
+Merge the `develop` to `main` PR with a **merge commit**, not a squash: `main` then gets every
+Conventional Commit of `develop`, and the published version is the one the pre-release announced.

@@ -19,7 +19,10 @@ export const MAIL_QUEUE = 'mail';
 
 // Retries of a failed sending. Its own token so that an integration test can make them fast.
 export const MAIL_RETRY_POLICY = Symbol('MAIL_RETRY_POLICY');
-export type MailRetryPolicy = Pick<QueueOptions, 'retryLimit' | 'retryDelay' | 'retryBackoff' | 'retryDelayMax'>;
+export type MailRetryPolicy = Pick<
+  QueueOptions,
+  'retryLimit' | 'retryDelay' | 'retryBackoff' | 'retryDelayMax'
+>;
 // 5 retries, 1 minute apart then doubling (2, 4, 8, 16 minutes): about half an hour of SMTP outage covered.
 export const DEFAULT_MAIL_RETRY_POLICY: MailRetryPolicy = {
   retryLimit: 5,
@@ -43,7 +46,9 @@ export function createSmtpTransport(settings: MailSettings): Transporter {
     host: settings.host,
     port: settings.port,
     secure: settings.secure,
-    ...(settings.auth !== undefined && { auth: { user: settings.auth.user, pass: settings.auth.password } }),
+    ...(settings.auth !== undefined && {
+      auth: { user: settings.auth.user, pass: settings.auth.password },
+    }),
     connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
     greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
     socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
@@ -75,7 +80,9 @@ export class MailService implements OnModuleInit {
       await this.transport.sendMail({ from: this.from, to, subject, text, html });
     } catch (error: unknown) {
       // Rethrown: the queue retries the job until the retry limit, then marks it failed.
-      this.logger.warn(`E-mail to ${recipient} not sent, attempt ${String(job.retryCount + 1)} (${describeError(error)})`);
+      this.logger.warn(
+        `E-mail to ${recipient} not sent, attempt ${String(job.retryCount + 1)} (${describeError(error)})`,
+      );
       throw error;
     }
     this.logger.log(`E-mail sent to ${recipient}`);
@@ -86,7 +93,11 @@ export class MailService implements OnModuleInit {
   private async startWorker(): Promise<void> {
     this.worker ??= this.jobQueue.addWorker<MailMessage>(
       MAIL_QUEUE,
-      { ...this.retryPolicy, expireInSeconds: MAIL_JOB_EXPIRE_SECONDS, deleteAfterSeconds: MAIL_JOB_DELETE_AFTER_SECONDS },
+      {
+        ...this.retryPolicy,
+        expireInSeconds: MAIL_JOB_EXPIRE_SECONDS,
+        deleteAfterSeconds: MAIL_JOB_DELETE_AFTER_SECONDS,
+      },
       async (job) => {
         await this.deliver(job);
       },

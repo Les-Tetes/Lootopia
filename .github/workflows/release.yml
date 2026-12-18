@@ -1,0 +1,81 @@
+# Publie une version quand develop est fusionnée dans main (issue #9)
+# Exemple : v0.4.0 = tag git + GitHub Release, avec les notes générées depuis les commits.
+#
+# semantic-release calcule la version à partir des Conventional Commits depuis le dernier tag
+# vX.Y.Z, avec les mêmes règles que pre-release.yml : fix/perf -> patch, feat -> mineure,
+# `!` ou BREAKING CHANGE -> majeure. Sans commit de ces types, aucune release n'est créée
+# (une relance du workflow sur un commit déjà publié ne crée donc rien).
+# La PR develop -> main doit être fusionnée en « merge commit » : avec un squash, main ne
+# recevrait qu'un seul commit et la version ne serait plus celle annoncée par la pre-release.
+# Configuration de semantic-release : .releaserc.json
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# Une release à la fois : deux fusions rapprochées sur main ne calculent pas la même version.
+# Pas d'annulation : chaque fusion doit aller jusqu'à sa release
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Lecture seule par défaut ; seul le job release peut écrire
+permissions:
+  contents: read
+
+jobs:
+  # Vérifie que le projet se construit avant de publier (workflow réutilisé)
+  build:
+    uses: ./.github/workflows/build.yaml
+    with:
+      upload-artifact: true
+
+  release:
+    name: Release
+    # Pas de release si le build échoue
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Pousse le tag et crée la GitHub Release
+      contents: write
+    steps:
+      # Tout l'historique et les tags : nécessaires pour trouver la dernière version
+      # et les commits depuis
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Pin npm
+        # Same npm as local development: version read from package.json "packageManager"
+        run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+
+      - name: Install dependencies
+        # --ignore-scripts : aucun script d'installation ne tourne avec le jeton en écriture
+        run: npm ci --ignore-scripts
+
+      # Build du job « build » : rien n'est reconstruit avec le jeton en écriture
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: build
+
+      # Zips joints à la GitHub Release par semantic-release (« assets » dans .releaserc.json),
+      # renommés lootopia-api-vX.Y.Z.zip et lootopia-web-vX.Y.Z.zip
+      - name: Zip build
+        run: |
+          (cd build/api/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-api.zip" .)
+          (cd build/web/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-web.zip" .)
+
+      # Calcule la version, pousse le tag vX.Y.Z et crée la GitHub Release
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release

@@ -22,7 +22,9 @@ function report(
 }
 
 // An open report of a user about another user.
-async function openReportOnUser(tx: Transaction): Promise<{ authorId: string; reportedUserId: string }> {
+async function openReportOnUser(
+  tx: Transaction,
+): Promise<{ authorId: string; reportedUserId: string }> {
   const authorId = await createUser(tx);
   const reportedUserId = await createUser(tx);
   await tx.report.create({ data: report(authorId, { reportedUserId }) });
@@ -34,7 +36,9 @@ describe('report target (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const authorId = await createUser(tx);
 
-      await expect(tx.report.create({ data: report(authorId, {}) })).rejects.toThrow(/signalement_une_seule_cible/u);
+      await expect(tx.report.create({ data: report(authorId, {}) })).rejects.toThrow(
+        /signalement_une_seule_cible/u,
+      );
     });
   });
 
@@ -43,9 +47,9 @@ describe('report target (RG-24)', () => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
       const reportedUserId = await createUser(tx);
 
-      await expect(tx.report.create({ data: report(playerId, { huntId, reportedUserId }) })).rejects.toThrow(
-        /signalement_une_seule_cible/u,
-      );
+      await expect(
+        tx.report.create({ data: report(playerId, { huntId, reportedUserId }) }),
+      ).rejects.toThrow(/signalement_une_seule_cible/u);
     });
   });
 
@@ -66,7 +70,9 @@ describe('one open report per author and target (RG-24)', () => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
       await tx.report.create({ data: report(playerId, { huntId }) });
 
-      await expect(tx.report.create({ data: report(playerId, { huntId }) })).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expect(tx.report.create({ data: report(playerId, { huntId }) })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
     });
   });
 
@@ -74,9 +80,9 @@ describe('one open report per author and target (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { authorId, reportedUserId } = await openReportOnUser(tx);
 
-      await expect(tx.report.create({ data: report(authorId, { reportedUserId }) })).rejects.toMatchObject(
-        UNIQUE_VIOLATION,
-      );
+      await expect(
+        tx.report.create({ data: report(authorId, { reportedUserId }) }),
+      ).rejects.toMatchObject(UNIQUE_VIOLATION);
     });
   });
 
@@ -109,9 +115,9 @@ describe('report author (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const authorId = await createUser(tx);
 
-      await expect(tx.report.create({ data: report(authorId, { reportedUserId: authorId }) })).rejects.toThrow(
-        /signalement_pas_auto_signalement/u,
-      );
+      await expect(
+        tx.report.create({ data: report(authorId, { reportedUserId: authorId }) }),
+      ).rejects.toThrow(/signalement_pas_auto_signalement/u);
     });
   });
 });

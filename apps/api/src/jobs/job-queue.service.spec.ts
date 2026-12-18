@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { Logger } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
 
-import { validateEnvironment } from '../config/environment';
+import { createTestEnvironment } from '../config/testing/test-environment';
 
 import { JobQueueService } from './job-queue.service';
 
@@ -10,7 +10,10 @@ import type { Job } from 'pg-boss';
 
 // No connection is opened: every pg-boss call used here is mocked.
 function createService(): JobQueueService {
-  return new JobQueueService(validateEnvironment({ DATABASE_URL: 'postgresql://user:password@localhost:5432/test' }), 'pgboss');
+  return new JobQueueService(
+    createTestEnvironment({ databaseUrl: 'postgresql://user:password@localhost:5432/test' }),
+    'pgboss',
+  );
 }
 
 function fakeJob(data: object): Job {
@@ -21,7 +24,9 @@ function fakeJob(data: object): Job {
 function mockPgBoss(): jest.SpiedFunction<PgBoss['start']> {
   jest.spyOn(PgBoss.prototype, 'createQueue').mockResolvedValue();
   jest.spyOn(PgBoss.prototype, 'updateQueue').mockResolvedValue();
-  return jest.spyOn(PgBoss.prototype, 'start').mockResolvedValue(Object.create(PgBoss.prototype) as PgBoss);
+  return jest
+    .spyOn(PgBoss.prototype, 'start')
+    .mockResolvedValue(Object.create(PgBoss.prototype) as PgBoss);
 }
 
 describe('JobQueueService lifecycle', () => {
@@ -54,7 +59,11 @@ describe('JobQueueService lifecycle', () => {
   it('polls every 5 seconds and keeps the queue pool small', async () => {
     const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
 
-    await createService().addWorker('reports', {}, jest.fn<() => Promise<void>>().mockResolvedValue());
+    await createService().addWorker(
+      'reports',
+      {},
+      jest.fn<() => Promise<void>>().mockResolvedValue(),
+    );
 
     expect(work.mock.calls[0]?.[1]).toEqual({ pollingIntervalSeconds: 5 });
   });
@@ -89,13 +98,14 @@ describe('JobQueueService lifecycle', () => {
     const logError = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
     const boss = jest.spyOn(PgBoss.prototype, 'on');
     createService();
-    const listener = boss.mock.calls.find(([event]) => event === 'error')?.[1] as unknown as (error: Error) => void;
+    const listener = boss.mock.calls.find(([event]) => event === 'error')?.[1] as unknown as (
+      error: Error,
+    ) => void;
 
     listener(Object.assign(new Error('job data: camille@example.org'), { code: 'ECONNRESET' }));
 
     expect(logError).toHaveBeenCalledWith('Job queue error (Error ECONNRESET)');
   });
-
 });
 
 describe('JobQueueService queues', () => {
@@ -111,7 +121,11 @@ describe('JobQueueService queues', () => {
     jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
     const queueUpdate = jest.spyOn(PgBoss.prototype, 'updateQueue').mockResolvedValue();
 
-    await createService().addWorker('reports', { retryLimit: 3 }, jest.fn<() => Promise<void>>().mockResolvedValue());
+    await createService().addWorker(
+      'reports',
+      { retryLimit: 3 },
+      jest.fn<() => Promise<void>>().mockResolvedValue(),
+    );
 
     expect(queueUpdate).toHaveBeenCalledWith('reports', { retryLimit: 3 });
   });
@@ -120,7 +134,11 @@ describe('JobQueueService queues', () => {
     jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
     const queueUpdate = jest.spyOn(PgBoss.prototype, 'updateQueue').mockResolvedValue();
 
-    await createService().addWorker('reports', {}, jest.fn<() => Promise<void>>().mockResolvedValue());
+    await createService().addWorker(
+      'reports',
+      {},
+      jest.fn<() => Promise<void>>().mockResolvedValue(),
+    );
 
     expect(queueUpdate).not.toHaveBeenCalled();
   });
@@ -142,7 +160,11 @@ describe('JobQueueService queues', () => {
     jest.spyOn(PgBoss.prototype, 'createQueue').mockResolvedValue();
     const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
 
-    await createService().addWorker('reports', {}, jest.fn<() => Promise<void>>().mockRejectedValue(new Error('failed')));
+    await createService().addWorker(
+      'reports',
+      {},
+      jest.fn<() => Promise<void>>().mockRejectedValue(new Error('failed')),
+    );
     const runBatch = work.mock.calls[0]?.[2] as (jobs: Job[]) => Promise<void>;
 
     await expect(runBatch([fakeJob({})])).rejects.toThrow('failed');
@@ -158,7 +180,9 @@ describe('JobQueueService queues', () => {
   it('throws when pg-boss does not create the job', async () => {
     jest.spyOn(PgBoss.prototype, 'send').mockResolvedValue(null);
 
-    await expect(createService().send('reports', {})).rejects.toThrow('Job not created on queue reports');
+    await expect(createService().send('reports', {})).rejects.toThrow(
+      'Job not created on queue reports',
+    );
   });
 
   it('declares a scheduled job: queue, worker, then cron schedule in Paris time', async () => {
@@ -166,10 +190,16 @@ describe('JobQueueService queues', () => {
     const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
     const schedule = jest.spyOn(PgBoss.prototype, 'schedule').mockResolvedValue();
 
-    await createService().schedule('nightly-purge', '0 3 * * *', jest.fn<() => Promise<void>>().mockResolvedValue());
+    await createService().schedule(
+      'nightly-purge',
+      '0 3 * * *',
+      jest.fn<() => Promise<void>>().mockResolvedValue(),
+    );
 
     expect(queueCreation).toHaveBeenCalledWith('nightly-purge', {});
     expect(work.mock.calls[0]?.[0]).toBe('nightly-purge');
-    expect(schedule).toHaveBeenCalledWith('nightly-purge', '0 3 * * *', null, { tz: 'Europe/Paris' });
+    expect(schedule).toHaveBeenCalledWith('nightly-purge', '0 3 * * *', null, {
+      tz: 'Europe/Paris',
+    });
   });
 });

@@ -1,11 +1,22 @@
 // Integration test of the HTTP conventions (cahier § 8.6) on a real server.
 // No database needed: the test controller never queries it.
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Body, Controller, Get, Logger, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Logger,
+  Module,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Type } from 'class-transformer';
 import { IsString, ValidateNested } from 'class-validator';
 
+import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
 import { paginate, PaginationQuery } from './http/pagination';
 
@@ -67,7 +78,7 @@ async function startApp(isApiDocumentationServed: boolean): Promise<INestApplica
   const moduleReference = await Test.createTestingModule({ imports: [ItemsModule] }).compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
-  configureApp(app, { isApiDocumentationServed });
+  configureApp(app, createTestEnvironment({ isApiDocumentationServed }));
   await app.listen(0, '127.0.0.1');
   startedApps.push(app);
   return app;
@@ -80,7 +91,11 @@ async function request(app: INestApplication, path: string, init?: RequestInit):
 const startedApps: INestApplication[] = [];
 
 afterEach(async () => {
-  await Promise.all(startedApps.splice(0).map(async (app) => { await app.close(); }));
+  await Promise.all(
+    startedApps.splice(0).map(async (app) => {
+      await app.close();
+    }),
+  );
 });
 
 describe('API conventions: prefix, pagination and errors (integration)', () => {
@@ -90,7 +105,10 @@ describe('API conventions: prefix, pagination and errors (integration)', () => {
     const response = await request(app, '/api/v1/items');
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ data: ['first'], meta: { page: 1, limit: 20, total: 1 } });
+    await expect(response.json()).resolves.toEqual({
+      data: ['first'],
+      meta: { page: 1, limit: 20, total: 1 },
+    });
   });
 
   it('answers 400 problem details when limit is above 100', async () => {
@@ -122,7 +140,6 @@ describe('API conventions: prefix, pagination and errors (integration)', () => {
       errors: [{ field: 'admin', message: 'property admin should not exist' }],
     });
   });
-
 });
 
 describe('API conventions: input validation (integration)', () => {
@@ -132,7 +149,10 @@ describe('API conventions: input validation (integration)', () => {
     const response = await request(app, '/api/v1/items/bundles', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ main: { label: 'a', role: 'admin' }, tags: [{ label: 'b', role: 'admin' }] }),
+      body: JSON.stringify({
+        main: { label: 'a', role: 'admin' },
+        tags: [{ label: 'b', role: 'admin' }],
+      }),
     });
 
     expect(response.status).toBe(400);
@@ -167,7 +187,6 @@ describe('API conventions: input validation (integration)', () => {
     expect(response.status).toBe(400);
     expect(response.headers.get('content-type')).toContain('application/problem+json');
   });
-
 });
 
 describe('API conventions: routes and unexpected errors (integration)', () => {
@@ -202,7 +221,6 @@ describe('API conventions: routes and unexpected errors (integration)', () => {
       code: 'INTERNAL_SERVER_ERROR',
     });
   });
-
 });
 
 describe('API conventions: Swagger (integration)', () => {

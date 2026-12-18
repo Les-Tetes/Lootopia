@@ -16,7 +16,10 @@ Turns an error thrown by the API client into form errors: the `errors` list goes
 the problem `detail` (or `title`) above the form, with the messages of errors that match no field of the form (`knownFields`). Any other error gives a generic message above the form.
 A server error (5xx) also gives a generic message: its body may come from a proxy or carry internal details.
 */
-export function toFormSubmitErrors(error: unknown, knownFields: readonly string[]): FormSubmitErrors {
+export function toFormSubmitErrors(
+  error: unknown,
+  knownFields: readonly string[],
+): FormSubmitErrors {
   if (!(error instanceof ApiError)) {
     return { form: UNEXPECTED_ERROR_MESSAGE, fields: {} };
   }
@@ -42,7 +45,12 @@ export function errorMessage(error: unknown): string | undefined {
   if (typeof error === 'string') {
     return error;
   }
-  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
     return error.message;
   }
   return undefined;

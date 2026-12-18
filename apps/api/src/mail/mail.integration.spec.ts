@@ -9,7 +9,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/glob
 import { Test } from '@nestjs/testing';
 import { PgBoss } from 'pg-boss';
 
-import { AppModule } from '../app.module';
 import { validateEnvironment } from '../config/environment';
 import { JOB_QUEUE_SCHEMA, JobQueueService } from '../jobs/job-queue.service';
 import { isLocalDatabaseUrl } from '../prisma/testing/local-database-url';
@@ -21,6 +20,10 @@ import type { Environment } from '../config/environment';
 import type { MailMessage } from './mail-message';
 import type { MailRetryPolicy } from './mail.service';
 import type { INestApplication, LoggerService } from '@nestjs/common';
+
+// Imported once @nestjs/common is loaded: @nestjs/throttler (in AppModule) is a CommonJS package that
+// requires the ES module @nestjs/common, which Jest refuses while it links the test's imports.
+const appModule = import('../app.module.js');
 
 // A schema of its own: the workers of other test files never take these jobs.
 const SCHEMA = `pgboss_test_${String(process.pid)}`;
@@ -65,20 +68,34 @@ async function readVariables(): Promise<NodeJS.ProcessEnv> {
   } catch {
     // No .env file: the environment (CI) gives the variables.
   }
-  return { ...fileVariables, ...process.env };
+  // The origins are required by the configuration but unused here.
+  return {
+    PWA_ORIGIN: 'http://localhost:5173',
+    MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org',
+    ...fileVariables,
+    ...process.env,
+  };
 }
 
 function localEnvironment(variables: NodeJS.ProcessEnv): Environment {
   const environment = validateEnvironment(variables);
   // These tests write to the database: never run them against a remote (shared) server.
   if (!isLocalDatabaseUrl(environment.databaseUrl)) {
-    throw new Error('DATABASE_URL must point to a local database (localhost) to run the integration tests.');
+    throw new Error(
+      'DATABASE_URL must point to a local database (localhost) to run the integration tests.',
+    );
   }
   return environment;
 }
 
-async function startApp(environment: Environment, logger: LoggerService): Promise<INestApplication> {
-  const moduleReference = await Test.createTestingModule({ imports: [AppModule.forRoot(environment)] })
+async function startApp(
+  environment: Environment,
+  logger: LoggerService,
+): Promise<INestApplication> {
+  const { AppModule } = await appModule;
+  const moduleReference = await Test.createTestingModule({
+    imports: [AppModule.forRoot(environment)],
+  })
     .overrideProvider(JOB_QUEUE_SCHEMA)
     .useValue(SCHEMA)
     .overrideProvider(MAIL_RETRY_POLICY)
@@ -107,7 +124,10 @@ function frenchMessage(to: string): MailMessage {
     to,
     subject: 'Votre chasse commence bientôt',
     text: 'Bonjour,\n\nVotre chasse commence demain à 10 h.\n\nL’équipe Lootopia',
-    html: htmlLayout('Votre chasse commence bientôt', '<p>Bonjour,</p><p>Votre chasse commence demain à 10 h.</p>'),
+    html: htmlLayout(
+      'Votre chasse commence bientôt',
+      '<p>Bonjour,</p><p>Votre chasse commence demain à 10 h.</p>',
+    ),
   };
 }
 
@@ -132,7 +152,12 @@ describe('e-mails and job queue (integration)', () => {
   beforeAll(async () => {
     variables = { ...(await readVariables()), MAIL_FROM: `Lootopia <${SENDER}>` };
     mailpitUrl = variables['MAILPIT_URL'] ?? 'http://localhost:8025';
-    inspector = new PgBoss({ connectionString: localEnvironment(variables).databaseUrl, schema: SCHEMA, supervise: false, schedule: false });
+    inspector = new PgBoss({
+      connectionString: localEnvironment(variables).databaseUrl,
+      schema: SCHEMA,
+      supervise: false,
+      schedule: false,
+    });
     await inspector.start();
   });
 
@@ -155,7 +180,10 @@ describe('e-mails and job queue (integration)', () => {
     const id = await waitFor(async () => await findMailpitMessage(mailpitUrl, to));
     const response = await fetch(`${mailpitUrl}/api/v1/message/${id}`);
     const message = (await response.json()) as MailpitMessage;
-    await fetch(`${mailpitUrl}/api/v1/messages`, { method: 'DELETE', body: JSON.stringify({ IDs: [id] }) });
+    await fetch(`${mailpitUrl}/api/v1/messages`, {
+      method: 'DELETE',
+      body: JSON.stringify({ IDs: [id] }),
+    });
 
     expect(message.Subject).toBe('Votre chasse commence bientôt');
     expect(message.From.Address).toBe(SENDER);
@@ -167,7 +195,10 @@ describe('e-mails and job queue (integration)', () => {
   it('retries a failed SMTP sending, then leaves the job failed after the retry limit', async () => {
     const logger = new RecordingLogger();
     // Port 1 is never an SMTP server: the connection is refused at once.
-    app = await startApp(localEnvironment({ ...variables, SMTP_HOST: '127.0.0.1', SMTP_PORT: '1' }), logger);
+    app = await startApp(
+      localEnvironment({ ...variables, SMTP_HOST: '127.0.0.1', SMTP_PORT: '1' }),
+      logger,
+    );
     const to = uniqueAddress();
 
     const jobId = await app.get(MailService).send(frenchMessage(to));
@@ -190,6 +221,8 @@ describe('e-mails and job queue (integration)', () => {
     });
     const schedules = await inspector.getSchedules('integration-test-cron');
 
-    expect(schedules.map(({ cron, timezone }) => ({ cron, timezone }))).toEqual([{ cron: '0 3 * * *', timezone: 'Europe/Paris' }]);
+    expect(schedules.map(({ cron, timezone }) => ({ cron, timezone }))).toEqual([
+      { cron: '0 3 * * *', timezone: 'Europe/Paris' },
+    ]);
   }, 40_000);
 });
