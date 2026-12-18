@@ -45,6 +45,14 @@ export interface SessionAccount {
   suspensionEndsAt: Date | null;
 }
 
+// INSERT ... RETURNING always gives the new row; a missing one must stop the request, not become an id.
+function requiredId(row: { id: string } | undefined): string {
+  if (row === undefined) {
+    throw new Error('INSERT returned no row');
+  }
+  return row.id;
+}
+
 async function insertSession(
   database: Queryable,
   userId: string,
@@ -55,7 +63,7 @@ async function insertSession(
      VALUES ($1, $2, $3, $4) RETURNING id_session AS id`,
     [session.tokenHash, session.userAgent, session.expiresAt, userId],
   );
-  return row?.id ?? '';
+  return requiredId(row);
 }
 
 @Injectable()
@@ -97,7 +105,7 @@ export class AuthRepository {
          VALUES ($1, $2, $3, $4, $4) RETURNING id_utilisateur AS id`,
         [player.email, player.passwordHash, player.nickname, player.createdAt],
       );
-      const userId = user?.id ?? '';
+      const userId = requiredId(user);
       await transaction.query('INSERT INTO posseder (id_utilisateur, code_role) VALUES ($1, $2)', [
         userId,
         PLAYER_ROLE,

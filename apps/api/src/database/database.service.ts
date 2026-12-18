@@ -16,6 +16,8 @@ const HEALTH_QUERY_TIMEOUT_MS = 5000;
 const POOL_MAX_CONNECTIONS = 10;
 const POOL_IDLE_TIMEOUT_MS = 30_000;
 const STATEMENT_TIMEOUT_MS = 10_000;
+// A transaction left open between two statements (a hung callback) is ended by the server too.
+const IDLE_IN_TRANSACTION_TIMEOUT_MS = 15_000;
 
 // What the repositories need: the pool itself, or the client of a transaction.
 export interface Queryable {
@@ -50,6 +52,7 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
       max: POOL_MAX_CONNECTIONS,
       idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
       statement_timeout: STATEMENT_TIMEOUT_MS,
+      idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
     });
     // An idle connection dropped by the server is reported here; without a listener, the process stops.
     this.pool.on('error', (error) => {
@@ -108,6 +111,12 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
   */
   public async transaction<T>(work: (transaction: Queryable) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
+    // A connection lost during the transaction emits 'error' on the client: without a listener the
+    // process stops. The failing query rejects too, so the error is only logged (class, no message).
+    const onClientError = (error: Error): void => {
+      this.logger.warn(`Database connection lost during a transaction (${error.name})`);
+    };
+    client.on('error', onClientError);
     // A connection whose rollback failed is broken: it is destroyed instead of going back to the pool.
     let brokenConnection: Error | undefined;
     try {
@@ -124,6 +133,7 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
       }
       throw error;
     } finally {
+      client.off('error', onClientError);
       client.release(brokenConnection);
     }
   }

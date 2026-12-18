@@ -30,7 +30,21 @@ function fakeClient(failOn?: string): {
 } {
   const statements: string[] = [];
   const release = jest.fn();
+  // The 'error' listeners of the client, as an EventEmitter keeps them.
+  const errorListeners = new Set<(error: Error) => void>();
   const client = {
+    on: (_event: string, listener: (error: Error) => void): void => {
+      errorListeners.add(listener);
+    },
+    off: (_event: string, listener: (error: Error) => void): void => {
+      errorListeners.delete(listener);
+    },
+    listenerCount: (): number => errorListeners.size,
+    emit: (_event: string, error: Error): void => {
+      for (const listener of errorListeners) {
+        listener(error);
+      }
+    },
     query: jest.fn(async (text: string) => {
       statements.push(text);
       await (text === failOn ? Promise.reject(new Error(`${text} failed`)) : Promise.resolve());
@@ -156,6 +170,39 @@ describe('DatabaseService.transaction', () => {
 
     await expect(actual).rejects.toThrow('write refused');
     expect(release).toHaveBeenCalledWith(new Error('ROLLBACK failed'));
+  });
+});
+
+describe('DatabaseService.transaction: lost connection', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('transaction_connectionErrorEvent_isLoggedByClassAndDoesNotStopTheProcess', async () => {
+    const { client } = fakeClient();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      // Silenced: the call itself is asserted.
+    });
+
+    await createService().transaction(async () => {
+      // An EventEmitter without a listener throws on 'error': the listener keeps the process alive.
+      expect(() =>
+        client.emit('error', new Error('terminating connection (host db1)')),
+      ).not.toThrow();
+      await Promise.resolve();
+    });
+
+    expect(warn).toHaveBeenCalledWith('Database connection lost during a transaction (Error)');
+  });
+
+  it('transaction_finished_removesItsErrorListenerBeforeReleasingTheClient', async () => {
+    const { client } = fakeClient();
+
+    await createService().transaction(async () => {
+      await Promise.resolve();
+    });
+
+    expect(client.listenerCount('error')).toBe(0);
   });
 });
 

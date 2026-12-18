@@ -190,3 +190,72 @@ describe('composite keys of the game progress', () => {
     });
   });
 });
+
+// The position constraints are deferred (a reordering swaps positions): the check is forced here.
+async function expectDeferredDuplicateRejected(
+  tx: Transaction,
+  insert: string,
+  values: unknown[],
+): Promise<void> {
+  await tx.query(insert, values);
+  await tx.query(insert, values);
+
+  await expect(tx.query('SET CONSTRAINTS ALL IMMEDIATE')).rejects.toMatchObject(UNIQUE_VIOLATION);
+}
+
+describe('unique positions (RG-08)', () => {
+  it('reject two steps at the same position of a hunt', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const { huntId } = await createPlayerAndHunt(tx);
+
+      await expectDeferredDuplicateRejected(
+        tx,
+        `INSERT INTO etape (ordre, titre, latitude, longitude, mode_validation, id_chasse)
+         VALUES (1, 'Step', 48.85, 2.35, 'POSITION', $1)`,
+        [huntId],
+      );
+    });
+  });
+
+  it('reject two hints at the same position of a step', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const { stepId } = await createParticipationAndStep(tx);
+
+      await expectDeferredDuplicateRejected(
+        tx,
+        `INSERT INTO indice (ordre, type, contenu, id_etape) VALUES (1, 'TEXTE', 'Look up', $1)`,
+        [stepId],
+      );
+    });
+  });
+
+  it('reject two options at the same position of a step', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const { stepId } = await createParticipationAndStep(tx);
+
+      await expectDeferredDuplicateRejected(
+        tx,
+        `INSERT INTO option_qcm (ordre, libelle, est_correcte, id_etape) VALUES (1, 'A', true, $1)`,
+        [stepId],
+      );
+    });
+  });
+
+  it('accept swapping two positions inside one transaction (deferred check)', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const { huntId } = await createPlayerAndHunt(tx);
+      await tx.query(
+        `INSERT INTO etape (ordre, titre, latitude, longitude, mode_validation, id_chasse)
+         VALUES (1, 'A', 48.85, 2.35, 'POSITION', $1), (2, 'B', 48.85, 2.35, 'POSITION', $1)`,
+        [huntId],
+      );
+
+      await tx.query('UPDATE etape SET ordre = 3 - ordre WHERE id_chasse = $1', [huntId]);
+
+      const rows = await tx.query('SELECT titre FROM etape WHERE id_chasse = $1 ORDER BY ordre', [
+        huntId,
+      ]);
+      expect(rows.rows).toEqual([{ titre: 'B' }, { titre: 'A' }]);
+    });
+  });
+});

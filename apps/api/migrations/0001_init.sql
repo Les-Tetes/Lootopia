@@ -444,14 +444,17 @@ CREATE INDEX "signalement_id_admin_idx" ON "signalement"("id_admin");
 CREATE INDEX "signalement_ouvert_date_idx" ON "signalement" ("date_signalement", "id_signalement")
 WHERE "statut" = 'OUVERT';
 
--- CreateIndex
-CREATE INDEX "etape_id_chasse_ordre_idx" ON "etape"("id_chasse", "ordre");
+-- One position per parent (RG-08 relies on the order): the unique constraint is deferred so a reordering
+-- can swap positions inside one transaction; its index also serves the ordered reads.
+ALTER TABLE "etape" ADD CONSTRAINT "etape_id_chasse_ordre_key" UNIQUE ("id_chasse", "ordre") DEFERRABLE INITIALLY DEFERRED;
 
--- CreateIndex
-CREATE INDEX "option_qcm_id_etape_ordre_idx" ON "option_qcm"("id_etape", "ordre");
+-- One position per parent (RG-08 relies on the order): the unique constraint is deferred so a reordering
+-- can swap positions inside one transaction; its index also serves the ordered reads.
+ALTER TABLE "option_qcm" ADD CONSTRAINT "option_qcm_id_etape_ordre_key" UNIQUE ("id_etape", "ordre") DEFERRABLE INITIALLY DEFERRED;
 
--- CreateIndex
-CREATE INDEX "indice_id_etape_ordre_idx" ON "indice"("id_etape", "ordre");
+-- One position per parent (RG-08 relies on the order): the unique constraint is deferred so a reordering
+-- can swap positions inside one transaction; its index also serves the ordered reads.
+ALTER TABLE "indice" ADD CONSTRAINT "indice_id_etape_ordre_key" UNIQUE ("id_etape", "ordre") DEFERRABLE INITIALLY DEFERRED;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "participation_id_utilisateur_id_chasse_key" ON "participation"("id_utilisateur", "id_chasse");

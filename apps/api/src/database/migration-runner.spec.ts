@@ -16,18 +16,23 @@ interface FakeDatabase {
   // Migrations recorded in migration_schema (name → checksum), committed ones only.
   recorded: Map<string, string>;
   released: () => boolean;
+  // True when the client was released with the destroy flag.
+  wasDestroyed: () => boolean;
 }
 
 interface FakeOptions {
   recorded?: [string, string][];
+  // Statements that fail whatever the migration, as when the connection is lost.
+  failing?: string[];
 }
 
 // Answers the runner's queries from memory; a migration whose SQL contains FAIL throws.
-function fakeDatabase({ recorded = [] }: FakeOptions = {}): FakeDatabase {
+function fakeDatabase({ recorded = [], failing = [] }: FakeOptions = {}): FakeDatabase {
   const statements: string[] = [];
   const committed = new Map(recorded);
   let pendingRecord: [string, string] | undefined;
   let isReleased = false;
+  let isDestroyed = false;
   // Rows answered to a read, undefined for a write.
   function rowsRead(sql: string): unknown[] | undefined {
     return sql.startsWith('SELECT nom AS name')
@@ -47,6 +52,9 @@ function fakeDatabase({ recorded = [] }: FakeOptions = {}): FakeDatabase {
   async function query(sql: string, values: string[] = []): Promise<{ rows: unknown[] }> {
     statements.push(sql.trim());
     await (sql.includes('FAIL') ? Promise.reject(new Error('syntax error')) : Promise.resolve());
+    if (failing.some((statement) => sql.startsWith(statement))) {
+      throw new Error('Connection terminated');
+    }
     const rows = rowsRead(sql);
     if (rows === undefined) {
       write(sql, values);
@@ -55,14 +63,21 @@ function fakeDatabase({ recorded = [] }: FakeOptions = {}): FakeDatabase {
   }
   const client = {
     query,
-    release: (): void => {
+    release: (shouldDestroy?: boolean): void => {
       isReleased = true;
+      isDestroyed = shouldDestroy === true;
     },
   };
   const pool = {
     connect: jest.fn<() => Promise<typeof client>>().mockResolvedValue(client),
   } as unknown as Pool;
-  return { pool, statements, recorded: committed, released: () => isReleased };
+  return {
+    pool,
+    statements,
+    recorded: committed,
+    released: () => isReleased,
+    wasDestroyed: () => isDestroyed,
+  };
 }
 
 function migration(name: string, sql = `CREATE TABLE ${name} ()`): Migration {
@@ -193,6 +208,40 @@ describe('runMigrations: failure', () => {
     await expect(run(database, [migration('0001_failing', 'FAIL')])).rejects.toThrow();
 
     expect(database.released()).toBe(true);
+  });
+
+  it('runMigrations_rollbackFails_reportsTheStatementErrorNotTheRollbackOne', async () => {
+    const database = fakeDatabase({ failing: ['ROLLBACK'] });
+
+    await expect(run(database, [migration('0001_failing', 'FAIL')])).rejects.toThrow(
+      'syntax error',
+    );
+  });
+
+  it('runMigrations_unlockFails_keepsTheMigrationError', async () => {
+    const database = fakeDatabase({ failing: ['SELECT pg_advisory_unlock'] });
+
+    await expect(run(database, [migration('0001_failing', 'FAIL')])).rejects.toThrow(
+      'syntax error',
+    );
+    expect(database.released()).toBe(true);
+  });
+
+  it('runMigrations_unlockFailsAfterSuccess_stillSucceeds', async () => {
+    const database = fakeDatabase({ failing: ['SELECT pg_advisory_unlock'] });
+
+    await expect(run(database, [FIRST])).resolves.toEqual(['0001_init']);
+    expect(database.wasDestroyed()).toBe(true);
+  });
+
+  it('runMigrations_pendingFileNumberedBeforeAnAppliedOne_throwsAndAppliesNothing', async () => {
+    const database = fakeDatabase({ recorded: [[SECOND.name, SECOND.checksum]] });
+    const other = migration('0001_other');
+
+    await expect(run(database, [other, SECOND])).rejects.toThrow(
+      'Migration 0001_other is numbered before 0002_second, already applied',
+    );
+    expect(database.statements).not.toContain('BEGIN');
   });
 
   it('runMigrations_always_holdsTheAdvisoryLockFirst', async () => {

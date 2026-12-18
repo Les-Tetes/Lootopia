@@ -89,6 +89,36 @@ function checkApplied(migrations: Migration[], applied: Map<string, string>): vo
   }
 }
 
+// A new file numbered below an applied one (two branches adding the same number) would run in a
+// different order than on a fresh database: it stops the run.
+function checkOrder(pending: Migration[], applied: Map<string, string>): void {
+  let last: string | undefined;
+  for (const name of applied.keys()) {
+    if (last === undefined || compareNames(name, last) > 0) {
+      last = name;
+    }
+  }
+  const late = pending.find(
+    (migration) => last !== undefined && compareNames(migration.name, last) < 0,
+  );
+  if (late !== undefined) {
+    throw new Error(
+      `Migration ${late.name} is numbered before ${String(last)}, already applied: give it the next number.`,
+    );
+  }
+}
+
+// Runs a cleanup step whose failure (a lost connection) must not hide the error being reported.
+async function didSucceed(step: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await step();
+    return true;
+  } catch {
+    // Ignored on purpose: the caller already has an error to report.
+    return false;
+  }
+}
+
 async function apply(client: PoolClient, migration: Migration): Promise<void> {
   await client.query('BEGIN');
   try {
@@ -96,7 +126,8 @@ async function apply(client: PoolClient, migration: Migration): Promise<void> {
     await record(client, migration);
     await client.query('COMMIT');
   } catch (error: unknown) {
-    await client.query('ROLLBACK');
+    // A broken connection must not hide the statement that failed: its error is the one reported.
+    await didSucceed(async () => await client.query('ROLLBACK'));
     throw error;
   }
 }
@@ -110,6 +141,7 @@ async function migrateLocked(
   const applied = await appliedChecksums(client);
   checkApplied(migrations, applied);
   const pending = migrations.filter((migration) => !applied.has(migration.name));
+  checkOrder(pending, applied);
   for (const migration of pending) {
     await apply(client, migration);
     log(`Applied ${migration.name}`);
@@ -124,14 +156,19 @@ export async function runMigrations(
   log: (message: string) => void,
 ): Promise<string[]> {
   const client = await pool.connect();
+  // A connection that could not release the lock is destroyed: closing it frees the lock.
+  let isUnlocked = true;
   try {
     await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
     try {
       return await migrateLocked(client, migrations, log);
     } finally {
-      await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
+      // A failing unlock (lost connection) must not hide the real error.
+      isUnlocked = await didSucceed(
+        async () => await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]),
+      );
     }
   } finally {
-    client.release();
+    client.release(!isUnlocked);
   }
 }
