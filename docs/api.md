@@ -170,14 +170,17 @@ accepted; the login updates `derniere_connexion_le`.
 
 - **Renewal (RG-17, cahier § 8.3, Figure 8).** `POST /auth/refresh` reads the session named by the cookie, under a
   row lock (`SELECT ... FOR UPDATE`, one transaction), and compares the SHA-256 of the secret with
-  `session.jeton_hash`. If it matches, the token is replaced (single use): new `jeton_hash`, `date_derniere_utilisation`
-  and `date_expiration` (30 days from now, like the new cookie), new access token with the roles read again. A secret
-  that is not the current one is a token already used (or forged for that session): the session is closed
-  (`date_revocation`), so neither the thief nor the owner can renew it, and both log in again. The database keeps only
-  the current hash; the session id in the cookie is what makes any older token of the session recognisable. Two
-  refreshes with the same token run one after the other: the second finds a new hash and closes the session. An
-  unknown, revoked or expired session, or an account that is not active (RG-13), answers 401 too. Every 401 clears the
-  cookie.
+  `session.jeton_hash`. If it matches, the token is replaced (single use): the old hash moves to
+  `jeton_hash_precedent`, then new `jeton_hash`, `date_derniere_utilisation` and `date_expiration` (30 days from now,
+  like the new cookie: the expiry slides, team decision), new access token with the roles read again. If the secret is
+  the one replaced by the last renewal (`jeton_hash_precedent`), the token is reused: the session is closed
+  (`date_revocation`), so neither the thief nor the owner can renew it, and both log in again. Any other secret
+  (never issued for that session, or older than the last renewal) answers 401 without touching the session: knowing a
+  session id is not enough to close it. Two refreshes with the same token run one after the other: the second finds
+  it as the previous hash and closes the session. An unknown, revoked or expired session, or an account that is not
+  active (RG-13), answers 401 too. Every 401 clears the cookie. A refresh whose answer is lost (network cut after the
+  server committed) leaves the replaced token in the browser: the next refresh is a reuse and closes the session
+  (kept strict on purpose, team decision: no grace period).
 - **CSRF.** The route reads a cookie: besides `SameSite=Strict`, it answers only when the `Origin` header equals
   `PWA_ORIGIN`; a missing or other origin gets 403 `ORIGIN_REFUSED` and the session is not touched. To open the
   development server from a phone on a LAN address, set `PWA_ORIGIN` to that address.
@@ -186,9 +189,9 @@ accepted; the login updates `derniere_connexion_le`.
   sends the call again; a second 401 is not renewed (no loop) and, like a refused renewal (401, 403), clears the
   session and loads `/login`. A network error, a 5xx or a 429 keeps the session, without redirect (offline use). Concurrent renewals share one request, and the tabs of the browser take
   turns through the Web Locks API, so that two tabs never present the same token (which would close the session).
-  Web Locks exist in secure contexts only (https, localhost): over plain http on a LAN address, two tabs refreshing
-  together can still close the session. A refresh whose answer is lost (network cut after the server committed)
-  leaves the old token in the browser: the next refresh is then taken for a reuse and closes the session.
+  Web Locks exist in secure contexts only (https, localhost): in development over plain http on a LAN address (a
+  phone on `http://192.168.x.x:5173`), two tabs refreshing together can still close the session; log in again, or
+  keep one tab open (accepted, team decision).
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
