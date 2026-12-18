@@ -23,6 +23,34 @@ function median(values: number[]): number {
   return values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 }
 
+async function readAccount(id: string): Promise<{ nickname: string; lastLoginAt: Date }> {
+  const [account] = await auth
+    .database()
+    .query<{ nickname: string; lastLoginAt: Date }>(
+      'SELECT pseudo AS "nickname", derniere_connexion_le AS "lastLoginAt" FROM utilisateur WHERE id_utilisateur = $1',
+      [id],
+    );
+  if (account === undefined) {
+    throw new Error(`No account ${id}`);
+  }
+  return account;
+}
+
+// Sets the sanction columns of an account (statut_compte holds the database code: SUSPENDU, BANNI).
+async function sanction(
+  id: string,
+  status: 'SUSPENDU' | 'BANNI',
+  reason: string | null = null,
+  endsAt: Date | null = null,
+): Promise<void> {
+  await auth
+    .database()
+    .query(
+      'UPDATE utilisateur SET statut_compte = $2, motif_sanction = $3, fin_suspension = $4 WHERE id_utilisateur = $1',
+      [id, status, reason, endsAt],
+    );
+}
+
 async function logIn(email: string, password: string): Promise<Response> {
   return await auth.post('/auth/login', { email, password });
 }
@@ -36,7 +64,7 @@ describe('POST /auth/login (CU1.2)', () => {
 
   it('login_validCredentials_returns200OpensSessionAndUpdatesLastLogin', async () => {
     const { email, id } = await auth.registeredPlayer();
-    const before = await auth.prisma().user.findUniqueOrThrow({ where: { id } });
+    const before = await readAccount(id);
 
     const response = await logIn(` ${email.toUpperCase()} `, PASSWORD);
 
@@ -44,13 +72,16 @@ describe('POST /auth/login (CU1.2)', () => {
     const json = (await response.json()) as { accessToken: string; user: unknown };
     expect(json.user).toEqual({ id, nickname: before.nickname, roles: ['JOUEUR'] });
     expect(response.headers.get('set-cookie')).toContain('HttpOnly');
-    const after = await auth.prisma().user.findUniqueOrThrow({
-      where: { id },
-      include: { sessions: true },
-    });
+    const after = await readAccount(id);
+    const sessions = await auth
+      .database()
+      .query<{ tokenHash: string }>(
+        'SELECT jeton_hash AS "tokenHash" FROM session WHERE id_utilisateur = $1',
+        [id],
+      );
     expect(after.lastLoginAt.getTime()).toBeGreaterThan(before.lastLoginAt.getTime());
-    expect(after.sessions).toHaveLength(2);
-    expect(after.sessions.every((session) => /^[\da-f]{64}$/u.test(session.tokenHash))).toBe(true);
+    expect(sessions).toHaveLength(2);
+    expect(sessions.every((session) => /^[\da-f]{64}$/u.test(session.tokenHash))).toBe(true);
     expect(await protectedStatus(json.accessToken)).toBe(200);
   });
 
@@ -92,10 +123,7 @@ describe('POST /auth/login: sanctioned account (RG-13)', () => {
   it('login_suspendedAccount_returns403WithReasonAndEndDate', async () => {
     const { email, id } = await auth.registeredPlayer();
     const endsAt = new Date(Date.now() + 86_400_000);
-    await auth.prisma().user.update({
-      where: { id },
-      data: { accountStatus: 'SUSPENDED', suspensionEndsAt: endsAt, sanctionReason: 'Spam' },
-    });
+    await sanction(id, 'SUSPENDU', 'Spam', endsAt);
 
     const response = await logIn(email, PASSWORD);
 
@@ -109,10 +137,7 @@ describe('POST /auth/login: sanctioned account (RG-13)', () => {
 
   it('login_bannedAccount_returns403WithReason', async () => {
     const { email, id } = await auth.registeredPlayer();
-    await auth.prisma().user.update({
-      where: { id },
-      data: { accountStatus: 'BANNED', sanctionReason: 'Cheating' },
-    });
+    await sanction(id, 'BANNI', 'Cheating');
 
     const response = await logIn(email, PASSWORD);
 
@@ -125,7 +150,7 @@ describe('POST /auth/login: sanctioned account (RG-13)', () => {
 
   it('login_bannedAccountWrongPassword_returns401WithoutStatus', async () => {
     const { email, id } = await auth.registeredPlayer();
-    await auth.prisma().user.update({ where: { id }, data: { accountStatus: 'BANNED' } });
+    await sanction(id, 'BANNI');
 
     const response = await logIn(email, WRONG_PASSWORD);
 
@@ -160,8 +185,8 @@ describe('authentication guard (RG-17)', () => {
     expect(await protectedStatus(accessToken)).toBe(200);
 
     await auth
-      .prisma()
-      .session.updateMany({ where: { userId: id }, data: { revokedAt: new Date() } });
+      .database()
+      .query('UPDATE session SET date_revocation = now() WHERE id_utilisateur = $1', [id]);
 
     expect(await protectedStatus(accessToken)).toBe(401);
   });
@@ -169,7 +194,7 @@ describe('authentication guard (RG-17)', () => {
   it('guard_accountSuspendedAfterLogin_returns401', async () => {
     const { accessToken, id } = await auth.registeredPlayer();
 
-    await auth.prisma().user.update({ where: { id }, data: { accountStatus: 'SUSPENDED' } });
+    await sanction(id, 'SUSPENDU');
 
     expect(await protectedStatus(accessToken)).toBe(401);
   });

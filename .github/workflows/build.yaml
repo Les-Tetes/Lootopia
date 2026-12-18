@@ -3,7 +3,8 @@ name: Build
 on:
   workflow_call:
     inputs:
-      # Garde le build (apps/api/dist et apps/web/dist) en artefact « build » pour un job suivant
+      # Garde le build (apps/api/dist et apps/web/dist), avec ce qu'il faut à l'API pour installer ses
+      # dépendances depuis le lockfile et appliquer les migrations, en artefact « build » pour un job suivant
       # (release.yml l'attache à la GitHub Release)
       upload-artifact:
         type: boolean
@@ -42,9 +43,16 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: build
-          # Racine commune « apps/ » : l'artefact contient api/dist et web/dist
+          # Racine commune : le dépôt. Le lockfile et les package.json des espaces de travail
+          # permettent d'installer à l'identique les dépendances de production de l'API
+          # (`npm ci --omit=dev --ignore-scripts --workspace=@lootopia/api`)
           path: |
+            package.json
+            package-lock.json
             apps/api/dist/
+            apps/api/migrations/
+            apps/api/package.json
+            apps/web/package.json
             apps/web/dist/
           if-no-files-found: error
           retention-days: 1

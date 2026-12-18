@@ -1,5 +1,5 @@
-# Jest unit tests against an ephemeral PostgreSQL, after checking that the Prisma migrations
-# apply to an empty database and match schema.prisma (no drift).
+# Jest unit tests against an ephemeral PostgreSQL, after checking that the SQL migrations
+# (apps/api/migrations) apply to an empty database.
 # The job id stays `test`: it is the check name and pre-release.yml calls it.
 name: Unit tests and DB migrations
 on:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Lecture seule : le job exécute des scripts d'installation (Prisma)
+    # Lecture seule : le job exécute des scripts d'installation (npm ci)
     permissions:
       contents: read
     timeout-minutes: 15
@@ -49,15 +49,12 @@ jobs:
         run: npm install -g "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
       - name: npm ci
         run: npm ci
-      # Client Prisma requis par le code de l'API et ses tests
-      - name: Prisma generate
-        run: npm run db:generate
-      # Vérifie que les migrations s'appliquent sur une base vierge
-      - name: Prisma migrate deploy
-        run: npm exec --workspace=@lootopia/api -- prisma migrate deploy
-      # Fails when schema.prisma was changed without a matching migration
-      - name: Prisma migration drift check
-        run: npm exec --workspace=@lootopia/api -- prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      # Compile l'API : le script de migration s'exécute depuis apps/api/dist
+      - name: Build the API
+        run: npm run build --workspace=@lootopia/api
+      # Vérifie que les migrations SQL s'appliquent sur une base vierge, avant les tests d'intégration
+      - name: Apply SQL migrations
+        run: npm run db:migrate
       - name: launch test
         run: npm run test -- --json --outputFile=coverage/test-results.json
       # Test report and coverage (lcov, html), kept even when the tests or the threshold fail

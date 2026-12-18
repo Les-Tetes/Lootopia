@@ -17,8 +17,6 @@
     "dev:api": "npm run dev --workspace=@lootopia/api",
     "dev:web": "npm run dev --workspace=@lootopia/web",
     "db:migrate": "npm run db:migrate --workspace=@lootopia/api",
-    "db:generate": "npm run db:generate --workspace=@lootopia/api",
-    "db:validate": "npm run db:validate --workspace=@lootopia/api",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint . --max-warnings=0",
@@ -61,14 +59,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0"
   },
-  "overrides": {
-    "@prisma/config": {
-      "effect": "3.22.1"
-    }
-  },
   "allowScripts": {
-    "prisma@7.10.1": true,
-    "@prisma/engines@7.10.1": true,
     "@parcel/watcher": false,
     "@scarf/scarf": false,
     "fsevents": false

@@ -7,9 +7,6 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 
-# Generated Prisma client
-apps/api/src/generated/
-
 # Lockfile
 package-lock.json
 

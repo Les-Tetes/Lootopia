@@ -2,7 +2,20 @@
 // without an end date lasts until an administrator lifts it.
 import { ForbiddenException } from '@nestjs/common';
 
-import type { AccountStatus } from '../generated/prisma/client';
+// utilisateur.statut_compte (cahier § 7.5): English names in the code, French codes in the database.
+export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'BANNED' | 'ANONYMIZED';
+
+const ACCOUNT_STATUS_BY_CODE = new Map<string, AccountStatus>([
+  ['ACTIF', 'ACTIVE'],
+  ['SUSPENDU', 'SUSPENDED'],
+  ['BANNI', 'BANNED'],
+  ['ANONYMISE', 'ANONYMIZED'],
+]);
+
+export function toAccountStatus(code: string): AccountStatus {
+  // An unknown code is refused like a ban (fail closed).
+  return ACCOUNT_STATUS_BY_CODE.get(code) ?? 'BANNED';
+}
 
 export interface AccountState {
   accountStatus: AccountStatus;

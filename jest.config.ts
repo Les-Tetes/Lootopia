@@ -17,15 +17,9 @@ const shared = {
 const config: Config = {
   collectCoverage: true,
   coverageDirectory: 'coverage',
-  // Generated Prisma Client is not our code.
-  coveragePathIgnorePatterns: ['/node_modules/', '/generated/'],
+  coveragePathIgnorePatterns: ['/node_modules/'],
   // Count every source file, tested or not: an untested module must lower the coverage.
-  collectCoverageFrom: [
-    'apps/*/src/**/*.{ts,tsx}',
-    '!**/*.{spec,test}.{ts,tsx}',
-    '!**/generated/**',
-    '!**/*.d.ts',
-  ],
+  collectCoverageFrom: ['apps/*/src/**/*.{ts,tsx}', '!**/*.{spec,test}.{ts,tsx}', '!**/*.d.ts'],
   coverageProvider: 'v8',
   // Line coverage of the API must stay at 70 % or more (cahier § 11.2); the test job fails below it.
   coverageThreshold: { './apps/api/src/': { lines: 70 } },
@@ -35,7 +29,7 @@ const config: Config = {
       displayName: 'api',
       rootDir: 'apps/api',
       testMatch: ['**/*.spec.ts'],
-      // The generated Prisma Client imports its TypeScript files with a `.js` extension.
+      // Integration tests load modules with `import('./x.js')` (the path of the compiled file).
       moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
       transform: {
         '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json', useESM: true }],

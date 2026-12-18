@@ -50,19 +50,6 @@ jobs:
       - name: Install dependencies
         # `npm ci` : installation stricte d'après package-lock.json
         run: npm ci --ignore-scripts
-      # Valide le schéma Prisma, seulement si un schema.prisma existe
-      - name: Prisma validate
-        if: hashFiles('**/schema.prisma') != ''
-        # DATABASE_URL factice : Prisma exige qu'elle existe, sans se connecter
-        env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/lootopia
-        run: npm run db:validate
-      # Génère le client Prisma, si schema.prisma existe
-      - name: Prisma generate
-        if: hashFiles('**/schema.prisma') != ''
-        env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/lootopia
-        run: npm run db:generate
       # Analyse statique de tout le monorepo (api + web), 0 warning toléré
       - name: ESLint
         run: npm run lint

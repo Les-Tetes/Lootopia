@@ -26,16 +26,24 @@ describe('POST /auth/register (CU1.1)', () => {
     // The test app is built with isRefreshCookieSecure: false, as in development.
     expect(cookie).not.toContain('Secure');
     expect(cookie).toContain('SameSite=Strict');
-    const user = await auth.prisma().user.findFirstOrThrow({
-      where: { email: body['email'] as string },
-      select: { passwordHash: true, termsAcceptedAt: true, roles: true, sessions: true },
-    });
-    expect(user.passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/u);
-    expect(user.passwordHash).not.toContain(PASSWORD);
-    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
-    expect(user.roles.map((role) => role.roleCode)).toEqual(['JOUEUR']);
-    expect(user.sessions).toHaveLength(1);
-    expect(cookie).not.toContain(user.sessions[0]?.tokenHash ?? 'no session');
+    const [user] = await auth.database().query<{
+      passwordHash: string;
+      termsAcceptedAt: Date;
+      roles: string[];
+      tokenHashes: string[];
+    }>(
+      `SELECT u.mdp_hash AS "passwordHash", u.cgu_acceptees_le AS "termsAcceptedAt",
+              ARRAY(SELECT code_role FROM posseder p WHERE p.id_utilisateur = u.id_utilisateur) AS "roles",
+              ARRAY(SELECT jeton_hash FROM session s WHERE s.id_utilisateur = u.id_utilisateur) AS "tokenHashes"
+       FROM utilisateur u WHERE u.email = $1`,
+      [body['email']],
+    );
+    expect(user?.passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/u);
+    expect(user?.passwordHash).not.toContain(PASSWORD);
+    expect(user?.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user?.roles).toEqual(['JOUEUR']);
+    expect(user?.tokenHashes).toHaveLength(1);
+    expect(cookie).not.toContain(user?.tokenHashes[0] ?? 'no session');
   });
 });
 
@@ -79,8 +87,8 @@ describe('POST /auth/register: invalid input (CU1.1, RG-01, RG-19)', () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ errors: [{ field: 'role' }] });
     await expect(
-      auth.prisma().user.count({ where: { email: body['email'] as string } }),
-    ).resolves.toBe(0);
+      auth.database().query('SELECT 1 FROM utilisateur WHERE email = $1', [body['email']]),
+    ).resolves.toHaveLength(0);
   });
 });
 
