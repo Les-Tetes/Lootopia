@@ -14,10 +14,10 @@ import {
 const database = useTestDatabase();
 
 describe('data model: schema created by the migrations', () => {
-  it('creates the 25 tables of § 7.2 and drops the technical table version_schema', async () => {
+  it('creates the 25 tables of § 7.2', async () => {
     const { rows } = await database.pool().query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_name NOT IN ('_prisma_migrations', 'migration_schema')
+       WHERE table_schema = 'public' AND table_name <> 'migration_schema'
        ORDER BY table_name`,
     );
 
@@ -64,7 +64,7 @@ describe('data model: schema created by the migrations', () => {
       .pool()
       .query<{ name: string }>('SELECT nom AS name FROM migration_schema ORDER BY nom');
 
-    expect(rows.map((row) => row.name)).toContain('0001_baseline');
+    expect(rows.map((row) => row.name)).toContain('0001_init');
   });
 });
 

@@ -1,7 +1,7 @@
--- Baseline of the Lootopia schema (specification § 7.2 and § 7.3): the state left by the two Prisma
--- migrations 20261215143945_init and 20261216105351_data_model, written as one SQL file.
--- A database already migrated by Prisma records this file as applied without running it
--- (see src/database/migration-runner.ts); an empty database runs it.
+-- Initial schema of Lootopia (specification § 7.2 and § 7.3), applied by `npm run db:migrate`.
+-- Until the first production deployment there is no data to keep: a schema change edits this file
+-- and local databases are recreated (`docker compose down -v`, then `npm run db:migrate`). After that
+-- deployment, this file is frozen and each change is an additive numbered migration (§ 8.9).
 
 -- CreateEnum
 CREATE TYPE "statut_compte" AS ENUM ('ACTIF', 'SUSPENDU', 'BANNI', 'ANONYMISE');
@@ -35,7 +35,7 @@ CREATE TABLE "role" (
 
 -- CreateTable
 CREATE TABLE "utilisateur" (
-    "id_utilisateur" UUID NOT NULL,
+    "id_utilisateur" UUID NOT NULL DEFAULT gen_random_uuid(),
     "email" VARCHAR(254),
     "mdp_hash" TEXT,
     "pseudo" TEXT,
@@ -61,7 +61,7 @@ CREATE TABLE "posseder" (
 
 -- CreateTable
 CREATE TABLE "session" (
-    "id_session" UUID NOT NULL,
+    "id_session" UUID NOT NULL DEFAULT gen_random_uuid(),
     "jeton_hash" TEXT NOT NULL,
     "agent_utilisateur" TEXT,
     "date_creation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -75,7 +75,7 @@ CREATE TABLE "session" (
 
 -- CreateTable
 CREATE TABLE "demande_orga" (
-    "id_demande" UUID NOT NULL,
+    "id_demande" UUID NOT NULL DEFAULT gen_random_uuid(),
     "motivation" TEXT NOT NULL,
     "statut" "statut_demande_orga" NOT NULL DEFAULT 'EN_ATTENTE',
     "date_demande" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -88,7 +88,7 @@ CREATE TABLE "demande_orga" (
 
 -- CreateTable
 CREATE TABLE "note_orga" (
-    "id_note" UUID NOT NULL,
+    "id_note" UUID NOT NULL DEFAULT gen_random_uuid(),
     "contenu" TEXT NOT NULL,
     "date_creation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "id_auteur" UUID NOT NULL,
@@ -99,7 +99,7 @@ CREATE TABLE "note_orga" (
 
 -- CreateTable
 CREATE TABLE "consentement" (
-    "id_consentement" UUID NOT NULL,
+    "id_consentement" UUID NOT NULL DEFAULT gen_random_uuid(),
     "type" TEXT NOT NULL,
     "accorde" BOOLEAN NOT NULL,
     "date_consentement" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -110,7 +110,7 @@ CREATE TABLE "consentement" (
 
 -- CreateTable
 CREATE TABLE "jeton" (
-    "id_jeton" UUID NOT NULL,
+    "id_jeton" UUID NOT NULL DEFAULT gen_random_uuid(),
     "type" TEXT NOT NULL,
     "jeton_hash" TEXT NOT NULL,
     "valeur_cible" TEXT,
@@ -123,7 +123,7 @@ CREATE TABLE "jeton" (
 
 -- CreateTable
 CREATE TABLE "demande_export" (
-    "id_export" UUID NOT NULL,
+    "id_export" UUID NOT NULL DEFAULT gen_random_uuid(),
     "statut" "statut_export" NOT NULL DEFAULT 'EN_COURS',
     "date_demande" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_generation" TIMESTAMPTZ(3),
@@ -137,7 +137,7 @@ CREATE TABLE "demande_export" (
 
 -- CreateTable
 CREATE TABLE "notification" (
-    "id_notification" UUID NOT NULL,
+    "id_notification" UUID NOT NULL DEFAULT gen_random_uuid(),
     "type" TEXT NOT NULL,
     "message" TEXT NOT NULL,
     "lien_cible" TEXT,
@@ -150,7 +150,7 @@ CREATE TABLE "notification" (
 
 -- CreateTable
 CREATE TABLE "journal_audit" (
-    "id_action" UUID NOT NULL,
+    "id_action" UUID NOT NULL DEFAULT gen_random_uuid(),
     "type_action" TEXT NOT NULL,
     "type_cible" TEXT NOT NULL,
     "id_cible" TEXT NOT NULL,
@@ -183,7 +183,7 @@ CREATE TABLE "blocage_connexion" (
 
 -- CreateTable
 CREATE TABLE "chasse" (
-    "id_chasse" UUID NOT NULL,
+    "id_chasse" UUID NOT NULL DEFAULT gen_random_uuid(),
     "titre" TEXT NOT NULL,
     "description" TEXT,
     "visuel_url" TEXT,
@@ -224,7 +224,7 @@ CREATE TABLE "filtrer" (
 
 -- CreateTable
 CREATE TABLE "signalement" (
-    "id_signalement" UUID NOT NULL,
+    "id_signalement" UUID NOT NULL DEFAULT gen_random_uuid(),
     "motif" TEXT NOT NULL,
     "commentaire" TEXT,
     "statut" "statut_signalement" NOT NULL DEFAULT 'OUVERT',
@@ -240,7 +240,7 @@ CREATE TABLE "signalement" (
 
 -- CreateTable
 CREATE TABLE "etape" (
-    "id_etape" UUID NOT NULL,
+    "id_etape" UUID NOT NULL DEFAULT gen_random_uuid(),
     "ordre" INTEGER NOT NULL,
     "titre" TEXT NOT NULL,
     "latitude" DOUBLE PRECISION NOT NULL,
@@ -261,7 +261,7 @@ CREATE TABLE "etape" (
 
 -- CreateTable
 CREATE TABLE "option_qcm" (
-    "id_option" UUID NOT NULL,
+    "id_option" UUID NOT NULL DEFAULT gen_random_uuid(),
     "ordre" INTEGER NOT NULL,
     "libelle" TEXT NOT NULL,
     "est_correcte" BOOLEAN NOT NULL,
@@ -272,7 +272,7 @@ CREATE TABLE "option_qcm" (
 
 -- CreateTable
 CREATE TABLE "indice" (
-    "id_indice" UUID NOT NULL,
+    "id_indice" UUID NOT NULL DEFAULT gen_random_uuid(),
     "ordre" INTEGER NOT NULL,
     "type" TEXT NOT NULL,
     "contenu" TEXT NOT NULL,
@@ -283,7 +283,7 @@ CREATE TABLE "indice" (
 
 -- CreateTable
 CREATE TABLE "participation" (
-    "id_participation" UUID NOT NULL,
+    "id_participation" UUID NOT NULL DEFAULT gen_random_uuid(),
     "statut" "statut_participation" NOT NULL,
     "date_inscription" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_debut" TIMESTAMPTZ(3),
@@ -316,7 +316,7 @@ CREATE TABLE "valider" (
 
 -- CreateTable
 CREATE TABLE "tentative" (
-    "id_tentative" UUID NOT NULL,
+    "id_tentative" UUID NOT NULL DEFAULT gen_random_uuid(),
     "date_tentative" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "reponse_texte" TEXT,
     "photo_url" TEXT,
@@ -340,7 +340,7 @@ CREATE TABLE "reveler" (
 
 -- CreateTable
 CREATE TABLE "badge" (
-    "id_badge" UUID NOT NULL,
+    "id_badge" UUID NOT NULL DEFAULT gen_random_uuid(),
     "nom" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "visuel_url" TEXT,
@@ -435,7 +435,14 @@ CREATE INDEX "signalement_id_utilisateur_signale_idx" ON "signalement"("id_utili
 CREATE INDEX "signalement_id_admin_idx" ON "signalement"("id_admin");
 
 -- CreateIndex
-CREATE INDEX "signalement_statut_idx" ON "signalement"("statut");
+-- Moderation queue (CU8.6, CU8.9, RG-24): the open reports, oldest first, one page at a time:
+--   SELECT ... FROM signalement WHERE statut = 'OUVERT' ORDER BY date_signalement, id_signalement LIMIT $1 OFFSET $2
+-- A partial index on the open reports gives the rows already sorted, in place of an index on statut
+-- (only the open reports are ever looked up by status). Measured on the representative dataset
+-- (apps/api/scripts/representative-dataset.sql, 5,000 reports, 5 % open): median 0.34 ms -> 0.09 ms.
+-- The query must repeat the predicate statut = 'OUVERT' for PostgreSQL to use this index.
+CREATE INDEX "signalement_ouvert_date_idx" ON "signalement" ("date_signalement", "id_signalement")
+WHERE "statut" = 'OUVERT';
 
 -- CreateIndex
 CREATE INDEX "etape_id_chasse_ordre_idx" ON "etape"("id_chasse", "ordre");
@@ -680,3 +687,38 @@ INSERT INTO "role" ("code_role", "libelle") VALUES
     ('ADMINISTRATEUR', 'Administrateur');
 
 INSERT INTO "parametre" ("code_parametre", "valeur") VALUES ('PLAFOND_COURONNES_CHASSE', '50');
+
+-- A setting is dated by the database at each change (RG-25: when the crown ceiling changed).
+CREATE FUNCTION "set_setting_modification_date"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW."date_modification" := CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER "setting_dated_now" BEFORE UPDATE ON "parametre"
+    FOR EACH ROW EXECUTE FUNCTION "set_setting_modification_date"();
+
+-- Closed lists of codes, taken from the specification, enforced by the database like the statuses
+-- (enum types above). A CHECK constraint is used rather than an enum type: adding a code later is
+-- a constraint swap, without rewriting the column. Codes still undefined in the specification
+-- (chasse.difficulte, notification.type) stay free text.
+ALTER TABLE "chasse" ADD CONSTRAINT "chasse_visibilite_code"
+    CHECK ("visibilite" IN ('PUBLIQUE', 'PRIVEE')); -- § 5.3: public or private hunt
+ALTER TABLE "chasse" ADD CONSTRAINT "chasse_type_acces_code"
+    CHECK ("type_acces" IN ('LIBRE', 'SUR_VALIDATION')); -- § 5.2: open or approved by the organiser (CU2.4)
+ALTER TABLE "etape" ADD CONSTRAINT "etape_mode_validation_code"
+    CHECK ("mode_validation" IN ('POSITION', 'CODE', 'REPONSE')); -- RG-06
+ALTER TABLE "etape" ADD CONSTRAINT "etape_type_reponse_code"
+    CHECK ("type_reponse" IN ('TEXTE', 'QCM', 'PHOTO')); -- RG-06 (empty outside the answer mode)
+ALTER TABLE "valider" ADD CONSTRAINT "valider_mode_code"
+    CHECK ("mode" IN ('POSITION', 'CODE', 'REPONSE')); -- RG-06, RG-07
+ALTER TABLE "indice" ADD CONSTRAINT "indice_type_code"
+    CHECK ("type" IN ('TEXTE', 'IMAGE', 'ZONE')); -- CU3.2: text, image or area on the map
+ALTER TABLE "filtrer" ADD CONSTRAINT "filtrer_type_liste_code"
+    CHECK ("type_liste" IN ('AUTORISE', 'BLOQUE')); -- § 5.3: whitelist and blacklist
+ALTER TABLE "badge" ADD CONSTRAINT "badge_portee_code"
+    CHECK ("portee" IN ('GLOBALE', 'CHASSE')); -- CU8.7 global badge, § 5.3 badge of a hunt
+ALTER TABLE "consentement" ADD CONSTRAINT "consentement_type_code"
+    CHECK ("type" IN ('GEOLOCALISATION', 'NOTIFICATIONS_EMAIL')); -- RG-05, RG-26, CU6.1
+ALTER TABLE "jeton" ADD CONSTRAINT "jeton_type_code"
+    CHECK ("type" IN ('REINITIALISATION_MDP', 'CHANGEMENT_EMAIL')); -- CU1.4, CU1.5, CU6.1

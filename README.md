@@ -38,24 +38,23 @@ repository functions (`apps/api/src/**/*.repository.ts`), through `DatabaseServi
 also runs transactions (`database.transaction(async (tx) => …)`). Tables and columns stay in French; each query renames
 them to English properties with `AS` (cahier § 7.7).
 
-The schema lives in numbered SQL files, `apps/api/migrations/0001_baseline.sql`, `0002_…`:
+The schema lives in numbered SQL files in `apps/api/migrations`:
 
 - `npm run db:migrate` (needs `DATABASE_URL`, read from `apps/api/.env` when present, and a compiled API: run
   `npm run build` first; it does not rebuild, so a running API keeps its `dist`): applies, in name order, the files
   not applied yet, each in its own transaction, and records their name and SHA-256 checksum in the table
   `migration_schema`. It refuses to run when an applied file was changed or removed, and stops at the first error
-  (non-zero exit code, the failing file rolled back). A `.sql` file whose name does not follow `0004_lowercase_words.sql`
+  (non-zero exit code, the failing file rolled back). A `.sql` file whose name does not follow `0002_lowercase_words.sql`
   also stops the run, instead of being skipped.
-- To change the schema, add a new file with the next number; never edit an applied one. There is no down migration:
-  to fix a deployed database, write a new forward migration; locally, `docker compose down -v` recreates the database.
-- Delivery runs `npm run db:migrate` before restarting the API (cahier § 8.9).
-
-**Database created by Prisma (before P001-082).** `npm run db:migrate` recognises it: when the table
-`_prisma_migrations` holds exactly the two migrations `20261215143945_init` and `20261216105351_data_model`, all
-finished and with the checksum of their final files (LF or CRLF checkout), the runner records `0001_baseline` as
-applied without running it (tables and rows are kept) and applies the next files. Any other Prisma history stops the run without touching the database. Procedure, local or deployed: back
-up the database (`pg_dump`), deploy the new code, build it, run `npm run db:migrate`, check `/health`. The table
-`_prisma_migrations` is no longer read afterwards; it can be dropped by hand (`DROP TABLE _prisma_migrations;`).
+- **Until the first production deployment** there is no data to keep: the whole schema is `0001_init.sql`, and a
+  schema change edits that file. Recreate your local database after pulling such a change:
+  `docker compose down -v`, `docker compose up -d`, `npm run build`, `npm run db:migrate` (the checksum check refuses a
+  database migrated with an older `0001_init.sql`). A database created by Prisma (before P001-082) is recreated the
+  same way.
+- **After that deployment**, `0001_init.sql` is frozen: each change is a new additive file with the next number
+  (`0002_…`), never an edit of an applied one. There is no down migration: a deployed database is fixed by a new
+  forward migration.
+- Delivery runs `npm run db:migrate` from the built API, before restarting it (cahier § 8.9).
 
 `apps/api/scripts/representative-dataset.sql` loads a large data set (20,000 accounts, 400 hunts…) into an empty local
 database for `EXPLAIN (ANALYZE, BUFFERS)` measures (CLAUDE.md, database review). Never load it into a shared database.
@@ -126,7 +125,8 @@ When the `develop` to `main` PR is merged, `.github/workflows/release.yml` runs 
 tag and creates the GitHub Release, with notes grouped by commit type. With no `feat`, `fix`, `perf`
 or breaking commit since the last tag, no release is created.
 
-The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`apps/api/dist`) and
+The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`dist/`, `migrations/` and
+`package.json` of `apps/api`: after `npm install --omit=dev`, `npm run db:migrate` and `npm start` run from it) and
 `lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). They are built by `.github/workflows/build.yaml`, not
 by the job that holds the write token.
 

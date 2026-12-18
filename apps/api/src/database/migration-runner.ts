@@ -2,6 +2,8 @@
 Applies the numbered SQL migrations of apps/api/migrations (cahier § 8.9): in name order, each one in
 its own transaction, recorded with its checksum in the table migration_schema. An applied file is never
 run again; an applied file changed afterwards stops the run (fix it with a new migration instead).
+Until the first production deployment, the schema is the single file 0001_init.sql, edited in place
+(local databases are recreated); the tracking and checksums matter from that deployment on.
 */
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
@@ -15,47 +17,11 @@ export interface Migration {
   checksum: string;
 }
 
-// 0001_baseline.sql, 0002_add_index.sql...: four digits, then lowercase words.
+// 0001_init.sql, 0002_add_index.sql...: four digits, then lowercase words.
 const MIGRATION_FILE = /^\d{4}_[\da-z_]+\.sql$/u;
 
 // One runner at a time per database (two deployments started together): any constant key works.
 const MIGRATION_LOCK_KEY = 8_216_082;
-
-// A database migrated by Prisma Migrate before the switch (P001-082) holds exactly these migrations,
-// whose result is 0001_baseline.sql. Prisma recorded the SHA-256 of each file as read: LF in a Linux
-// checkout, CRLF in a Windows one. Another checksum means another version of the file (a draft).
-const BASELINE = '0001_baseline';
-const PRISMA_MIGRATIONS = [
-  {
-    name: '20261215143945_init',
-    checksums: [
-      'ac6dc38fdd4d3c9539edaab201d9de586147068019ca519cd7e11b187bd9f1f5',
-      '3892f4d82841954b13cfa22c8ecae9a10fc8952f1a1400068b9f268f67ff87be',
-    ],
-  },
-  {
-    name: '20261216105351_data_model',
-    checksums: [
-      '58676f5a1eb30e73bf2c423348f30b52ce8127bd63f597e3c51176a8e1a77679',
-      'ae89cb13245ca12c7b635692a6c2306c615153dd843078d56f625696bcf670e2',
-    ],
-  },
-];
-
-interface PrismaMigration {
-  name: string;
-  checksum: string;
-  finished: boolean;
-}
-
-function isPrismaBaseline(rows: PrismaMigration[]): boolean {
-  return (
-    rows.length === PRISMA_MIGRATIONS.length &&
-    PRISMA_MIGRATIONS.every(({ name, checksums }) =>
-      rows.some((row) => row.name === name && row.finished && checksums.includes(row.checksum)),
-    )
-  );
-}
 
 const CREATE_TRACKING_TABLE = `
   CREATE TABLE IF NOT EXISTS migration_schema (
@@ -111,32 +77,6 @@ async function record(client: PoolClient, migration: Migration): Promise<void> {
   ]);
 }
 
-/*
-A database migrated by Prisma (table _prisma_migrations, nothing recorded yet) gets the baseline
-recorded without running it: its tables and data stay as they are. Any other Prisma history (a
-migration missing, failed, unknown or with another checksum) stops the run.
-*/
-async function adoptPrismaHistory(client: PoolClient, migrations: Migration[]): Promise<void> {
-  const { rows } = await client.query<PrismaMigration>(
-    `SELECT migration_name AS name, checksum, finished_at IS NOT NULL AS finished
-     FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY migration_name`,
-  );
-  const baseline = migrations.find((migration) => migration.name === BASELINE);
-  if (baseline === undefined || !isPrismaBaseline(rows)) {
-    throw new Error(
-      `The Prisma migrations of this database do not match ${BASELINE}: expected ${PRISMA_MIGRATIONS.map(({ name }) => name).join(', ')}, finished, with their final content.`,
-    );
-  }
-  await record(client, baseline);
-}
-
-async function hasPrismaHistory(client: PoolClient): Promise<boolean> {
-  const { rows } = await client.query<{ present: boolean }>(
-    "SELECT to_regclass('_prisma_migrations') IS NOT NULL AS present",
-  );
-  return rows[0]?.present === true;
-}
-
 // Every recorded migration must still exist with the same content.
 function checkApplied(migrations: Migration[], applied: Map<string, string>): void {
   const byName = new Map(migrations.map((migration) => [migration.name, migration.checksum]));
@@ -167,12 +107,7 @@ async function migrateLocked(
   log: (message: string) => void,
 ): Promise<string[]> {
   await client.query(CREATE_TRACKING_TABLE);
-  let applied = await appliedChecksums(client);
-  if (applied.size === 0 && (await hasPrismaHistory(client))) {
-    await adoptPrismaHistory(client, migrations);
-    log(`Prisma history found: ${BASELINE} recorded as applied`);
-    applied = await appliedChecksums(client);
-  }
+  const applied = await appliedChecksums(client);
   checkApplied(migrations, applied);
   const pending = migrations.filter((migration) => !applied.has(migration.name));
   for (const migration of pending) {

@@ -91,7 +91,7 @@ Avant de livrer, l'agent relit son propre changement sous cet angle et vérifie 
 - **Colonnes lues** : seules les colonnes utiles sont sélectionnées, en particulier jamais les empreintes de mot de passe ou de jeton.
 - **Listes** : toute liste est paginée (cahier § 8.6) et triée sur une colonne indexée.
 - **Transactions** : les écritures qui doivent réussir ou échouer ensemble sont dans une seule transaction, la plus courte possible.
-- **Migrations** : additives pendant le prototype (cahier § 8.9) ; pas de verrou long ni de réécriture de table évitable.
+- **Migrations** : jusqu'à la première mise en production, tout le schéma est dans `apps/api/migrations/0001_init.sql`, modifié sur place (bases locales recréées) ; ensuite, migrations numérotées et additives (cahier § 8.9), sans verrou long ni réécriture de table évitable.
 
 **Mesurer avant d'appliquer.** Une correction de performance issue de cette revue (index, réécriture de requête, chargement groupé) n'est gardée que si son gain est mesuré :
 

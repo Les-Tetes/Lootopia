@@ -14,14 +14,17 @@ function write(message: string): void {
 }
 
 // A server error names the statement that failed (never a row value: those are in its `detail`,
-// which is not printed). Any other error prints its class and code only: a connection error can name
-// the host or the user.
+// which is not printed), and an error of the runner itself (no code) says what to fix. A connection
+// error prints its class and code only: its message can name the host or the user.
 function describe(error: unknown): string {
   if (!(error instanceof Error)) {
     return 'unknown error';
   }
   const { code, severity } = error as { code?: unknown; severity?: unknown };
-  const label = typeof code === 'string' ? `${error.name} ${code}` : error.name;
+  if (typeof code !== 'string') {
+    return `${error.name}: ${error.message}`;
+  }
+  const label = `${error.name} ${code}`;
   return typeof severity === 'string' ? `${label}: ${error.message}` : label;
 }
 
