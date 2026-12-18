@@ -2,8 +2,6 @@
 // on a real PostgreSQL server, plus a protected test route. Needs DATABASE_URL: from the environment
 // (CI) or from apps/api/.env (`docker compose up -d`).
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { parseEnv } from 'node:util';
 
 import { afterAll, beforeAll } from '@jest/globals';
 import { Controller, Get, Module, Req } from '@nestjs/common';
@@ -11,8 +9,8 @@ import { Test } from '@nestjs/testing';
 
 import { createTestEnvironment } from '../../config/testing/test-environment';
 import { configureApp } from '../../configure-app';
-import { PrismaService } from '../../prisma/prisma.service';
-import { isLocalDatabaseUrl } from '../../prisma/testing/local-database-url';
+import { DatabaseService } from '../../database/database.service';
+import { readTestDatabaseUrl } from '../../database/testing/test-database-url';
 
 import type { Environment } from '../../config/environment';
 import type { AuthenticatedUser } from '../auth.guard';
@@ -38,21 +36,10 @@ class TestProtectedController {
 @Module({ controllers: [TestProtectedController] })
 class TestProtectedModule {}
 
-async function readDatabaseUrl(): Promise<string> {
-  let url = process.env['DATABASE_URL'];
-  if (url === undefined || url === '') {
-    url = parseEnv(await readFile('apps/api/.env', 'utf8'))['DATABASE_URL'];
-  }
-  if (url === undefined || !isLocalDatabaseUrl(url)) {
-    throw new Error('DATABASE_URL must point to a local database to run the integration tests.');
-  }
-  return url;
-}
-
 async function startApp(overrides: Partial<Environment>): Promise<INestApplication> {
   const { AppModule } = await appModule;
   const environment = createTestEnvironment({
-    databaseUrl: await readDatabaseUrl(),
+    databaseUrl: await readTestDatabaseUrl(),
     ...overrides,
   });
   const moduleReference = await Test.createTestingModule({
@@ -72,7 +59,7 @@ export interface RegisteredPlayer {
 }
 
 export interface AuthTestApp {
-  prisma: () => PrismaService;
+  database: () => DatabaseService;
   url: (path: string) => string;
   // A unique e-mail, whose account is deleted after the tests of the file.
   uniqueEmail: () => string;
@@ -83,17 +70,17 @@ export interface AuthTestApp {
   registeredPlayer: () => Promise<RegisteredPlayer>;
 }
 
-async function deleteAccounts(prisma: PrismaService, emails: string[]): Promise<void> {
-  const users = await prisma.user.findMany({
-    where: { email: { in: emails } },
-    select: { id: true },
+async function deleteAccounts(database: DatabaseService, emails: string[]): Promise<void> {
+  await database.transaction(async (transaction) => {
+    const users = await transaction.query<{ id: string }>(
+      'SELECT id_utilisateur AS id FROM utilisateur WHERE email = ANY($1)',
+      [emails],
+    );
+    const ids = users.map((user) => user.id);
+    await transaction.query('DELETE FROM session WHERE id_utilisateur = ANY($1)', [ids]);
+    await transaction.query('DELETE FROM posseder WHERE id_utilisateur = ANY($1)', [ids]);
+    await transaction.query('DELETE FROM utilisateur WHERE id_utilisateur = ANY($1)', [ids]);
   });
-  const ids = users.map((user) => user.id);
-  await prisma.$transaction([
-    prisma.session.deleteMany({ where: { userId: { in: ids } } }),
-    prisma.userRole.deleteMany({ where: { userId: { in: ids } } }),
-    prisma.user.deleteMany({ where: { id: { in: ids } } }),
-  ]);
 }
 
 // Starts the API before the tests of the calling file, deletes their accounts and stops it after.
@@ -111,14 +98,14 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     if (state.app === undefined) {
       return;
     }
-    await deleteAccounts(state.app.get(PrismaService), state.emails);
+    await deleteAccounts(state.app.get(DatabaseService), state.emails);
     await state.app.close();
   });
-  const prisma = (): PrismaService => {
+  const database = (): DatabaseService => {
     if (state.app === undefined) {
       throw new Error('The test API is only available inside a test.');
     }
-    return state.app.get(PrismaService);
+    return state.app.get(DatabaseService);
   };
   const url = (path: string): string => `${state.baseUrl}${path}`;
   const uniqueEmail = (): string => {
@@ -154,5 +141,5 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     const json = (await response.json()) as { accessToken: string; user: { id: string } };
     return { id: json.user.id, email: String(body['email']), accessToken: json.accessToken };
   };
-  return { prisma, url, uniqueEmail, registration, post, getProtected, registeredPlayer };
+  return { database, url, uniqueEmail, registration, post, getProtected, registeredPlayer };
 }

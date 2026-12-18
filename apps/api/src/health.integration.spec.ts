@@ -1,15 +1,12 @@
 // Integration test of GET /health against a real PostgreSQL server.
 // Needs DATABASE_URL: from the environment (CI) or from apps/api/.env (`docker compose up -d`).
-import { readFile } from 'node:fs/promises';
-import { parseEnv } from 'node:util';
-
 import { afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 
 import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
-import { PrismaService } from './prisma/prisma.service';
-import { isLocalDatabaseUrl } from './prisma/testing/local-database-url';
+import { DatabaseService } from './database/database.service';
+import { readTestDatabaseUrl } from './database/testing/test-database-url';
 
 import type { INestApplication } from '@nestjs/common';
 
@@ -24,29 +21,6 @@ beforeAll(async () => {
 
 // Port 1 is never a PostgreSQL server: the connection is refused at once.
 const UNREACHABLE_DATABASE_URL = 'postgresql://user:password@127.0.0.1:1/lootopia';
-
-async function readDatabaseUrl(): Promise<string> {
-  let databaseUrl = process.env['DATABASE_URL'];
-  if (databaseUrl === undefined || databaseUrl === '') {
-    try {
-      databaseUrl = parseEnv(await readFile('apps/api/.env', 'utf8'))['DATABASE_URL'];
-    } catch {
-      // No .env file: the error below explains what to do.
-    }
-  }
-  if (databaseUrl === undefined || databaseUrl === '') {
-    throw new Error(
-      'DATABASE_URL is required: start `docker compose up -d` and create apps/api/.env.',
-    );
-  }
-  // These tests write to the database: never run them against a remote (shared) server.
-  if (!isLocalDatabaseUrl(databaseUrl)) {
-    throw new Error(
-      'DATABASE_URL must point to a local database (localhost) to run the integration tests.',
-    );
-  }
-  return databaseUrl;
-}
 
 async function startApp(databaseUrl: string): Promise<INestApplication> {
   const environment = createTestEnvironment({ databaseUrl });
@@ -74,7 +48,7 @@ describe('GET /health (integration)', () => {
   });
 
   it('returns 200 when the database is reachable', async () => {
-    app = await startApp(await readDatabaseUrl());
+    app = await startApp(await readTestDatabaseUrl());
 
     const response = await getHealth(app);
 
@@ -111,9 +85,11 @@ describe('GET /health (integration)', () => {
   });
 
   it('cancels a statement running longer than the statement timeout', async () => {
-    app = await startApp(await readDatabaseUrl());
-    const prisma = app.get(PrismaService);
+    app = await startApp(await readTestDatabaseUrl());
+    const database = app.get(DatabaseService);
 
-    await expect(prisma.$queryRaw`SELECT pg_sleep(15)`).rejects.toThrow();
+    await expect(database.query('SELECT pg_sleep(15)')).rejects.toThrow(
+      'canceling statement due to statement timeout',
+    );
   }, 20_000);
 });

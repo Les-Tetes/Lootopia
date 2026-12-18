@@ -16,7 +16,7 @@ describe('numeric domains', () => {
       const userId = await createUser(tx);
 
       await expect(
-        tx.user.update({ where: { id: userId }, data: { crownBalance: -1 } }),
+        tx.query('UPDATE utilisateur SET solde_couronnes = -1 WHERE id_utilisateur = $1', [userId]),
       ).rejects.toThrow(/utilisateur_solde_couronnes_positif/u);
     });
   });
@@ -26,14 +26,14 @@ describe('numeric domains', () => {
       const { huntId } = await createPlayerAndHunt(tx);
 
       await expect(
-        tx.hunt.update({ where: { id: huntId }, data: { rewardCrowns: -1 } }),
+        tx.query('UPDATE chasse SET recompense_couronnes = -1 WHERE id_chasse = $1', [huntId]),
       ).rejects.toThrow(/chasse_valeurs_positives/u);
     });
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
 
       await expect(
-        tx.hunt.update({ where: { id: huntId }, data: { maxPlaces: 0 } }),
+        tx.query('UPDATE chasse SET nb_places_max = 0 WHERE id_chasse = $1', [huntId]),
       ).rejects.toThrow(/chasse_valeurs_positives/u);
     });
   });
@@ -43,7 +43,7 @@ describe('numeric domains', () => {
       const { huntId } = await createPlayerAndHunt(tx);
 
       await expect(
-        tx.hunt.update({ where: { id: huntId }, data: { startZoneLatitude: 91 } }),
+        tx.query('UPDATE chasse SET zone_depart_latitude = 91 WHERE id_chasse = $1', [huntId]),
       ).rejects.toThrow(/chasse_zone_depart_coordonnees/u);
     });
   });
@@ -55,14 +55,14 @@ describe('numeric domains of the game', () => {
       const { stepId } = await createParticipationAndStep(tx);
 
       await expect(
-        tx.step.update({ where: { id: stepId }, data: { latitude: 200 } }),
+        tx.query('UPDATE etape SET latitude = 200 WHERE id_etape = $1', [stepId]),
       ).rejects.toThrow(/etape_coordonnees/u);
     });
     await database.inRolledBackTransaction(async (tx) => {
       const { stepId } = await createParticipationAndStep(tx);
 
       await expect(
-        tx.step.update({ where: { id: stepId }, data: { validationRadiusM: 0 } }),
+        tx.query('UPDATE etape SET rayon_validation_m = 0 WHERE id_etape = $1', [stepId]),
       ).rejects.toThrow(/etape_valeurs_positives/u);
     });
   });
@@ -72,14 +72,18 @@ describe('numeric domains of the game', () => {
       const { participationId } = await createParticipationAndStep(tx);
 
       await expect(
-        tx.participation.update({ where: { id: participationId }, data: { score: -1 } }),
+        tx.query('UPDATE participation SET score = -1 WHERE id_participation = $1', [
+          participationId,
+        ]),
       ).rejects.toThrow(/participation_valeurs_positives/u);
     });
     await database.inRolledBackTransaction(async (tx) => {
       const { participationId } = await createParticipationAndStep(tx);
 
       await expect(
-        tx.participation.update({ where: { id: participationId }, data: { arrivalRank: 0 } }),
+        tx.query('UPDATE participation SET rang_arrivee = 0 WHERE id_participation = $1', [
+          participationId,
+        ]),
       ).rejects.toThrow(/participation_valeurs_positives/u);
     });
   });

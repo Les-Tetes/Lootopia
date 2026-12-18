@@ -13,8 +13,8 @@ Requires Node.js >= 24.15 (see `.nvmrc`), npm 11.19.1 exactly (`packageManager` 
 npm install
 docker compose up -d                      # PostgreSQL (port 5432) and Mailpit (http://localhost:8025)
 cp apps/api/.env.example apps/api/.env    # local settings, never committed
-npm run db:migrate                        # apply the Prisma migrations to the local database
-npm run db:generate                       # generate the Prisma Client (after each schema change)
+npm run build                             # compile the API (db:migrate runs from apps/api/dist)
+npm run db:migrate                        # apply the SQL migrations to the local database
 npm run dev:api   # http://localhost:3000/health
 npm run dev:web   # http://localhost:5173
 ```
@@ -31,15 +31,33 @@ Host ports can be changed through environment variables (`POSTGRES_PORT`, `MAILP
 `MAILPIT_UI_PORT`), for example to run a second checkout side by side:
 `POSTGRES_PORT=55432 docker compose -p lootopia-2 up -d`, with the same port in `DATABASE_URL`.
 
-### Database (Prisma)
+### Database (PostgreSQL, SQL migrations)
 
-The schema and the migrations live in `apps/api/prisma/` (configuration: `apps/api/prisma.config.ts`).
+The API talks to PostgreSQL with the `pg` driver: parameterized SQL queries (`$1`, `$2`…) written in typed
+repository functions (`apps/api/src/**/*.repository.ts`), through `DatabaseService` (`apps/api/src/database`), which
+also runs transactions (`database.transaction(async (tx) => …)`). Tables and columns stay in French; each query renames
+them to English properties with `AS` (cahier § 7.7).
 
-- `npm run db:migrate`: create and apply a development migration (`prisma migrate dev`)
-- `npm run db:generate`: generate the Prisma Client into `apps/api/src/generated/` (not committed)
-- `npm run db:validate`: validate the Prisma schema
+The schema lives in numbered SQL files in `apps/api/migrations`:
 
-Prisma Migrate has no down migration: to undo a migration locally, run `npx prisma migrate reset` in `apps/api` (drops and recreates the database); to fix a deployed database, write a new forward migration. A database that already holds the tables (created by hand) must be baselined once with `npx prisma migrate resolve --applied <migration>` before `migrate deploy`.
+- `npm run db:migrate` (needs `DATABASE_URL`, read from `apps/api/.env` when present, and a compiled API: run
+  `npm run build` first; it does not rebuild, so a running API keeps its `dist`): applies, in name order, the files
+  not applied yet, each in its own transaction, and records their name and SHA-256 checksum in the table
+  `migration_schema`. It refuses to run when an applied file was changed or removed, and stops at the first error
+  (non-zero exit code, the failing file rolled back). A `.sql` file whose name does not follow `0002_lowercase_words.sql`
+  also stops the run, instead of being skipped.
+- **Until the first production deployment** there is no data to keep: the whole schema is `0001_init.sql`, and a
+  schema change edits that file. Recreate your local database after pulling such a change:
+  `docker compose down -v`, `docker compose up -d`, `npm run build`, `npm run db:migrate` (the checksum check refuses a
+  database migrated with an older `0001_init.sql`). A database created by Prisma (before P001-082) is recreated the
+  same way.
+- **After that deployment**, `0001_init.sql` is frozen: each change is a new additive file with the next number
+  (`0002_…`), never an edit of an applied one. There is no down migration: a deployed database is fixed by a new
+  forward migration.
+- Delivery runs `npm run db:migrate` from the built API, before restarting it (cahier § 8.9).
+
+`apps/api/scripts/representative-dataset.sql` loads a large data set (20,000 accounts, 400 hunts…) into an empty local
+database for `EXPLAIN (ANALYZE, BUFFERS)` measures (CLAUDE.md, database review). Never load it into a shared database.
 
 ## Front-end structure (`apps/web`)
 
@@ -107,8 +125,20 @@ When the `develop` to `main` PR is merged, `.github/workflows/release.yml` runs 
 tag and creates the GitHub Release, with notes grouped by commit type. With no `feat`, `fix`, `perf`
 or breaking commit since the last tag, no release is created.
 
-The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`apps/api/dist`) and
-`lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). They are built by `.github/workflows/build.yaml`, not
+The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` and
+`lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). The API zip keeps the repository layout: root
+`package.json` and `package-lock.json`, `apps/api/dist`, `apps/api/migrations`, `apps/api/package.json`
+and `apps/web/package.json` (no `.env`, tests, TypeScript sources or source maps). Install and run it
+from the unzipped folder:
+
+```bash
+npm ci --omit=dev --ignore-scripts --workspace=@lootopia/api   # the versions tested in CI, checked against the lockfile hashes, no install script
+npm run db:migrate                                              # DATABASE_URL in the environment
+npm start --workspace=@lootopia/api
+```
+
+Use a database role that owns the schema for `db:migrate` and a less privileged one for the API (see
+[docs/securite.md](docs/securite.md)). They are built by `.github/workflows/build.yaml`, not
 by the job that holds the write token.
 
 Merge the `develop` to `main` PR with a **merge commit**, not a squash: `main` then gets every

@@ -17,8 +17,7 @@ const shared = {
 const config: Config = {
   collectCoverage: true,
   coverageDirectory: 'coverage',
-  // Generated Prisma Client is not our code.
-  coveragePathIgnorePatterns: ['/node_modules/', '/generated/'],
+  coveragePathIgnorePatterns: ['/node_modules/'],
   coverageProvider: 'v8',
   projects: [
     {
@@ -26,7 +25,7 @@ const config: Config = {
       displayName: 'api',
       rootDir: 'apps/api',
       testMatch: ['**/*.spec.ts'],
-      // The generated Prisma Client imports its TypeScript files with a `.js` extension.
+      // Integration tests load modules with `import('./x.js')` (the path of the compiled file).
       moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
       transform: {
         '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json', useESM: true }],

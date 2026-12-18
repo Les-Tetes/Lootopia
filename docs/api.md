@@ -38,8 +38,8 @@ an HTML page:
   or not visible to the caller, 409 state conflict, 429 rate or attempt limit reached.
 - An unexpected error answers 500 with a generic `detail`: the message and the stack trace stay in
   the server logs and are never sent to the client. A 5xx `HttpException` shows only a `detail` given on purpose
-  in its body, never its `message` (which may wrap an internal error). A Prisma error is logged by its class, its
-  code and its stack frames only: its message may repeat the query values.
+  in its body, never its `message` (which may wrap an internal error). A database error (pg `DatabaseError`) is
+  logged by its class, its SQLSTATE code and its stack frames only: its message and detail may repeat row values.
 - Invalid JSON and a badly encoded path answer 400 with a fixed `detail`: the parser message, which quotes the
   request, is not sent back.
 
@@ -72,11 +72,12 @@ Lists accept `page` (1 to 1,000,000, default 1) and `limit` (1 to 100, default 2
 
 A `limit` above 100 (or a `page` beyond 1,000,000) answers 400. In a controller, take `@Query() query: PaginationQuery`
 and answer `findPage(query, fetchRows, countRows)` (`apps/api/src/http/pagination.ts`): it runs the page query
-(`fetchRows` gets `{ skip, take }` for Prisma) and the count at the same time, and builds the answer.
+(`fetchRows` gets `{ limit, offset }` for `LIMIT $n OFFSET $m`) and the count at the same time, and builds the answer.
+`countRows` returns a number: write `count(*)::int`, since pg returns a `bigint` as a string.
 Sort the page query on an indexed column. A deep page makes PostgreSQL skip every earlier row: keyset pagination is
 the later option if a list needs it. The two queries run outside a transaction, on two pool connections: under
-concurrent writes `total` may differ by a few rows from the page. A list that needs an exact total passes both
-queries to `prisma.$transaction([...])` instead.
+concurrent writes `total` may differ by a few rows from the page. A list that needs an exact total reads the page
+and the count in one SQL statement instead (the count as a sub-select): a statement reads one snapshot.
 
 ## OpenAPI and Swagger
 

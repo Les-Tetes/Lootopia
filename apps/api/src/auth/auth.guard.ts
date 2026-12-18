@@ -3,9 +3,8 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
-import { PrismaService } from '../prisma/prisma.service';
-
 import { isAccountActive } from './account-status';
+import { AuthRepository } from './auth.repository';
 import { PUBLIC_ROUTE_KEY } from './public.decorator';
 import { AccessTokenService } from './session-tokens';
 
@@ -45,7 +44,7 @@ export class AuthGuard implements CanActivate {
   public constructor(
     private readonly reflector: Reflector,
     private readonly accessTokens: AccessTokenService,
-    private readonly prisma: PrismaService,
+    private readonly repository: AuthRepository,
   ) {}
 
   /*
@@ -60,21 +59,13 @@ export class AuthGuard implements CanActivate {
     if (claims === undefined || !UUID.test(claims.sid)) {
       return undefined;
     }
-    const session = await this.prisma.session.findUnique({
-      where: { id: claims.sid },
-      select: {
-        userId: true,
-        revokedAt: true,
-        expiresAt: true,
-        user: { select: { accountStatus: true, suspensionEndsAt: true } },
-      },
-    });
+    const session = await this.repository.findSessionAccount(claims.sid);
     const now = new Date();
     const isValid =
       session?.userId === claims.sub &&
       session.revokedAt === null &&
       session.expiresAt.getTime() > now.getTime() &&
-      isAccountActive(session.user, now);
+      isAccountActive(session, now);
     return isValid ? { id: claims.sub, roles: claims.roles, sessionId: claims.sid } : undefined;
   }
 

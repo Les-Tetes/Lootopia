@@ -13,6 +13,7 @@ import {
   MAX_LOGIN_ATTEMPTS_PER_IP,
   MAX_LOGIN_FAILURES,
 } from './login-throttle';
+import { LoginThrottleRepository } from './login-throttle.repository';
 import { PASSWORD, useAuthTestApp, WRONG_PASSWORD } from './testing/auth-test-app';
 
 import type { ThrottlerStorage } from '@nestjs/throttler';
@@ -172,10 +173,12 @@ describe('POST /auth/login: storage of the failures (RG-18)', () => {
     await failTimes(email, 1);
 
     const key = loginPairKey(createTestEnvironment().jwtSecret, email, client.ip);
-    const row = await auth.prisma().loginThrottle.findUniqueOrThrow({ where: { key } });
+    const rows = await auth
+      .database()
+      .query('SELECT * FROM blocage_connexion WHERE cle = $1', [key]);
 
     expect(key).toMatch(/^[\da-f]{64}$/u);
-    expect(row).toMatchObject({ failures: 1, lockedUntil: null });
+    expect(rows).toMatchObject([{ cle: key, echecs: 1, bloque_jusqu_au: null }]);
   });
 });
 
@@ -214,9 +217,14 @@ async function wrongPassword(): Promise<undefined> {
   await Promise.resolve();
 }
 
+function throttleWithoutIpLimit(): LoginThrottle {
+  const repository = new LoginThrottleRepository(auth.database());
+  return new LoginThrottle(repository, 'test-secret', UNLIMITED_IP);
+}
+
 describe('LoginThrottle.attempt', () => {
   it('attempt_blockedPair_doesNotCheckThePassword', async () => {
-    const throttle = new LoginThrottle(auth.prisma(), 'test-secret', UNLIMITED_IP);
+    const throttle = throttleWithoutIpLimit();
     const email = unknownEmail();
     for (let attempt = 0; attempt < MAX_LOGIN_FAILURES; attempt += 1) {
       await throttle.attempt(email, client.ip, wrongPassword);
@@ -230,7 +238,7 @@ describe('LoginThrottle.attempt', () => {
   });
 
   it('attempt_passwordNotChecked_isNotCountedAsAFailure', async () => {
-    const throttle = new LoginThrottle(auth.prisma(), 'test-secret', UNLIMITED_IP);
+    const throttle = throttleWithoutIpLimit();
     const email = unknownEmail();
     for (let attempt = 0; attempt < MAX_LOGIN_FAILURES - 1; attempt += 1) {
       await throttle.attempt(email, client.ip, wrongPassword);

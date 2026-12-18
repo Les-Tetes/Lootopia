@@ -64,8 +64,8 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
 ## Configuration validée au démarrage
 
 L'API refuse de démarrer (message clair, code de sortie 1) si une variable obligatoire manque ou est invalide :
-`DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `RATE_LIMIT`, `RATE_LIMIT_WINDOW_SECONDS` et `TRUSTED_PROXY_HOPS` sont
-facultatives, mais une valeur invalide arrête aussi l'API : elles n'acceptent que des chiffres (`1e1`, `0x1` ou `1.0`
+`DATABASE_URL`, `PWA_ORIGIN`, `MAP_TILE_ORIGIN`. `DATABASE_POOL_MAX` (taille du pool de connexions, 10 par défaut), `RATE_LIMIT`,
+`RATE_LIMIT_WINDOW_SECONDS` et `TRUSTED_PROXY_HOPS` sont facultatives, mais une valeur invalide arrête aussi l'API : elles n'acceptent que des chiffres (`1e1`, `0x1` ou `1.0`
 sont refusés) et `TRUSTED_PROXY_HOPS` vaut au plus 5. Avec `NODE_ENV=production`, `PWA_ORIGIN` et `MAP_TILE_ORIGIN`
 doivent être en https ; un modèle d'URL de tuiles dans l'hôte (`https://{s}.tile…`) est refusé, car une CSP ne peut pas
 le contenir. Les variables sont décrites dans `apps/api/.env.example`.
@@ -93,7 +93,34 @@ Limites, à connaître :
 - Les journaux JSON (Pino) et l'identifiant de corrélation relèvent
   de P001-071 (#86) : ils reprendront ce masquage.
 
-Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P001-003).
+Une erreur de base de données (`DatabaseError` du pilote `pg`) n'est journalisée que par sa classe, son code SQLSTATE et sa pile (P001-003, P001-082) : son message et son détail peuvent reprendre des valeurs de la ligne.
+
+## Rôles de base de données
+
+Le code ne fixe aucun rôle : chaque commande lit `DATABASE_URL`. Le déploiement (P001-069, #84) doit en donner deux,
+au moindre privilège :
+
+- **migration** (`npm run db:migrate`) : propriétaire du schéma, seul à pouvoir créer ou modifier les tables et à
+  écrire dans `migration_schema` (nom et empreinte SHA-256 de chaque fichier appliqué) ;
+- **API** (`npm start`) : `SELECT`, `INSERT`, `UPDATE`, `DELETE` sur les tables de l'application et `USAGE` sur le
+  schéma, sans droit de DDL ni aucun droit sur `migration_schema`. Une injection SQL ou un hôte d'API compromis ne
+  peut alors ni supprimer une table ni réécrire une empreinte pour faire passer un fichier de migration modifié.
+
+En développement local, un seul rôle (celui de `docker-compose.yml`) sert aux deux. Les `GRANT` du rôle de l'API ne
+sont pas dans `0001_init.sql` : ils dépendent des noms de rôles de la plateforme, choisis au déploiement (décision de
+l'équipe). TLS se règle dans `DATABASE_URL` (`?sslmode=verify-full`, avec le certificat de l'autorité si besoin), jamais
+dans le code.
+
+Chaque connexion de l'API s'ouvre avec `statement_timeout` (10 s) et `idle_in_transaction_session_timeout` (15 s) en
+paramètres de démarrage : une requête bloquée ou une transaction abandonnée libère sa connexion. Derrière PgBouncer,
+ajouter ces deux paramètres à `ignore_startup_parameters` et poser les mêmes valeurs sur le rôle de l'API
+(`ALTER ROLE … SET statement_timeout = '10s'`), seul réglage qui tienne en mode transaction.
+
+`npm run db:migrate` n'applique que les fichiers `NNNN_nom.sql` du dossier `migrations` livré avec le script (chemin
+résolu depuis le script, pas depuis le dossier courant), chacun dans sa transaction, sous verrou consultatif ; un
+fichier qui contient lui-même `BEGIN`, `COMMIT`, `ROLLBACK` ou `CONCURRENTLY` est refusé avant toute connexion. En
+cas d'échec, il n'affiche que la classe et le code SQLSTATE d'une erreur de connexion ou d'authentification, et le
+message d'une erreur SQL du fichier (jamais son détail, qui peut reprendre des valeurs de ligne).
 
 ## Revue OWASP Top 10:2025
 
@@ -118,7 +145,7 @@ Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P00
 | | Jetons, liens et clés de blocage stockés sous forme d'empreinte | Fait dans le modèle (colonnes d'empreinte, P001-002) ; usage : P001-010, P001-011, P001-015 (#25, #26, #30) |
 | | Secrets hors du dépôt (Gitleaks) | `.env` non versionné : fait ; Gitleaks en CI : P001-067 (#82) |
 | A05 – Injection | Validation des entrées par liste blanche (DTO / class-validator) | Fait (P001-003) |
-| | Requêtes paramétrées (Prisma) | Fait (P001-001, P001-002) |
+| | Requêtes SQL paramétrées (pilote `pg`, aucune valeur concaténée au texte SQL) | Fait (P001-001, P001-002, P001-082) |
 | | Échappement par React et CSP | React : fait ; CSP : ce ticket |
 | | Contrôle du type réel des fichiers reçus | Fait : P001-007 (#22, PR #107) |
 | A06 – Insecure Design | Validations vérifiées par le serveur, non-divulgation du parcours (RG-15) | Ticket futur : P001-046 à P001-050 (#61 à #65) |
@@ -132,7 +159,7 @@ Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P00
 | A08 – Software or Data Integrity Failures | Branche protégée, relecture obligatoire avant fusion | Fait (§ 11.1, réglages du dépôt) |
 | | Pipeline obligatoire | Fait (workflows de qualité et de tests) |
 | | Images construites par la CI | Ticket futur : P001-069 (#84) |
-| | Migrations versionnées | Fait (Prisma Migrate, P001-001) |
+| | Migrations versionnées (fichiers SQL numérotés, empreinte SHA-256 vérifiée, P001-082) | Fait (P001-001, P001-082) |
 | A09 – Security Logging & Alerting Failures | Journal d'audit des actions d'administration | Table : fait (P001-002) ; écriture : tickets d'administration (#40 à #43, #73) |
 | | Journaux structurés sans donnée personnelle en clair | Masquage : ce ticket ; journaux JSON (Pino) : P001-071 (#86) |
 | | Alerte en cas d'indisponibilité ou de pic d'échecs de connexion | Ticket futur : P001-071 (#86) |

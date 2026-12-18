@@ -6,7 +6,7 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 
 import { rateLimitKey } from '../http/rate-limit-key';
 
-import type { PrismaService } from '../prisma/prisma.service';
+import type { LoginThrottleRepository } from './login-throttle.repository';
 import type { ThrottlerStorage } from '@nestjs/throttler';
 
 export const MAX_LOGIN_FAILURES = 5;
@@ -36,7 +36,7 @@ export function loginPairKey(secret: string, email: string, ip: string): string 
 // Built by a factory in AuthModule, which gives the in-memory counters of @nestjs/throttler.
 export class LoginThrottle {
   public constructor(
-    private readonly prisma: PrismaService,
+    private readonly repository: LoginThrottleRepository,
     private readonly secret: string,
     private readonly ipCounters: ThrottlerStorage,
   ) {}
@@ -55,48 +55,24 @@ export class LoginThrottle {
     }
   }
 
-  // Counts the attempt as a failure before the password is checked, in one atomic statement: requests sent
-  // together cannot all read a counter that is still low. The fifth one sets the block. Failures are
-  // counted over 15 minutes from the first one; an expired block is always older than that.
+  // Counts the attempt as a failure before the password is checked: requests sent together cannot all read a
+  // counter that is still low. The fifth one sets the block. Failures are counted over 15 minutes from the
+  // first one.
   private async reserveAttempt(key: string): Promise<void> {
     const now = new Date();
-    const windowStart = new Date(now.getTime() - LOGIN_THROTTLE_WINDOW_MS);
-    const blockEnd = new Date(now.getTime() + LOGIN_THROTTLE_WINDOW_MS);
-    const reserved = await this.prisma.$executeRaw`
-      INSERT INTO blocage_connexion AS b (cle, echecs, premier_echec_le)
-      VALUES (${key}, 1, ${now}::timestamptz)
-      ON CONFLICT (cle) DO UPDATE SET
-        echecs = CASE WHEN b.premier_echec_le <= ${windowStart}::timestamptz THEN 1 ELSE b.echecs + 1 END,
-        premier_echec_le = CASE WHEN b.premier_echec_le <= ${windowStart}::timestamptz
-          THEN ${now}::timestamptz ELSE b.premier_echec_le END,
-        bloque_jusqu_au = CASE WHEN b.premier_echec_le > ${windowStart}::timestamptz
-          AND b.echecs + 1 >= ${MAX_LOGIN_FAILURES} THEN ${blockEnd}::timestamptz END
-      WHERE b.bloque_jusqu_au IS NULL OR b.bloque_jusqu_au <= ${now}::timestamptz`;
-    if (reserved === 0) {
-      throw new LoginBlockedException(await this.secondsUntilUnblocked(key, now));
+    const isReserved = await this.repository.reserveAttempt(key, {
+      now,
+      windowStart: new Date(now.getTime() - LOGIN_THROTTLE_WINDOW_MS),
+      blockEnd: new Date(now.getTime() + LOGIN_THROTTLE_WINDOW_MS),
+      maxFailures: MAX_LOGIN_FAILURES,
+    });
+    if (isReserved) {
+      return;
     }
-  }
-
-  private async secondsUntilUnblocked(key: string, now: Date): Promise<number> {
-    const row = await this.prisma.loginThrottle.findUnique({
-      where: { key },
-      select: { lockedUntil: true },
-    });
-    // At least 1: the block may have been lifted since it was read.
-    const remainingMs = (row?.lockedUntil ?? now).getTime() - now.getTime();
-    return Math.max(1, Math.ceil(remainingMs / 1000));
-  }
-
-  private async reset(key: string): Promise<void> {
-    await this.prisma.loginThrottle.deleteMany({ where: { key } });
-  }
-
-  // The password was not checked (hashing queue full, database error): this is not a failure.
-  private async cancelAttempt(key: string): Promise<void> {
-    await this.prisma.loginThrottle.updateMany({
-      where: { key, failures: { gt: 0 } },
-      data: { failures: { decrement: 1 }, lockedUntil: null },
-    });
+    const blockEnd = await this.repository.findBlockEnd(key);
+    // At least 1 second: the block may have been lifted since the attempt was refused.
+    const remainingMs = (blockEnd ?? now).getTime() - now.getTime();
+    throw new LoginBlockedException(Math.max(1, Math.ceil(remainingMs / 1000)));
   }
 
   // Runs `checkPassword` unless the attempt is blocked (429). Its result is undefined for a wrong password,
@@ -113,11 +89,12 @@ export class LoginThrottle {
     try {
       result = await checkPassword();
     } catch (error: unknown) {
-      await this.cancelAttempt(key);
+      // The password was not checked (hashing queue full, database error): this is not a failure.
+      await this.repository.cancelAttempt(key);
       throw error;
     }
     if (result !== undefined) {
-      await this.reset(key);
+      await this.repository.reset(key);
     }
     return result;
   }

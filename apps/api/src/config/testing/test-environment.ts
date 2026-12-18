@@ -9,6 +9,7 @@ export function createTestEnvironment(overrides: Partial<Environment> = {}): Env
     port: 0,
     // Port 1 is never a PostgreSQL server: a test that needs the database gives its own URL.
     databaseUrl: 'postgresql://user@127.0.0.1:1/unused',
+    databasePoolMax: 10,
     isApiDocumentationServed: false,
     pwaOrigin: TEST_PWA_ORIGIN,
     mapTileOrigin: TEST_MAP_TILE_ORIGIN,

@@ -1,0 +1,175 @@
+// Source Graphviz de la figure 3 du cahier des charges (§ 7.1), avec le type PostgreSQL de chaque
+// attribut (§ 7.2). Regénérer : dot -Tsvg docs/figures/src/mcd-jeu.dot -o docs/figures/mcd-jeu.svg
+// SVG généré avec Graphviz 16.1.3 et la police Inter installée (les figures d'origine venaient de
+// Graphviz 2.43 : la disposition diffère).
+graph G {
+  graph [fontname="Inter", rankdir=LR, nodesep=0.2, ranksep=0.5];
+  // Trois colonnes (rank=same en bas) : les comptes, les chasses et participations, le contenu des
+  // étapes ; une arête s'écrit de la colonne de gauche vers celle de droite.
+  node [fontname="Inter", fontsize=8, fontcolor="#1a2233"];
+  edge [fontname="Inter", fontsize=8, fontcolor="#5b4a1a", color="#c8881a"];
+  node [shape=plain];
+
+  UTILISATEUR [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>UTILISATEUR</b></font></td></tr>
+    <tr><td align="left"><b><u>id_utilisateur</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">pseudo</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left" colspan="2">(détail en Figure 2)</td></tr>
+  </table>>];
+  CHASSE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>CHASSE</b></font></td></tr>
+    <tr><td align="left"><b><u>id_chasse</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">titre</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">description</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">visuel_url</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">theme_visuel</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">thematique</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">difficulte</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">duree_estimee</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">visibilite</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">type_acces</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">code_acces</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">statut</td><td align="left"><font color="#5b6780">statut_chasse</font></td></tr>
+    <tr><td align="left">zone_depart_libelle</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">zone_depart_latitude</td><td align="left"><font color="#5b6780">double precision</font></td></tr>
+    <tr><td align="left">zone_depart_longitude</td><td align="left"><font color="#5b6780">double precision</font></td></tr>
+    <tr><td align="left">date_apparition</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_debut</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_fin</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">nb_places_max</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">nb_gagnants_max</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">recompense_couronnes</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">penalite_indice_s</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">date_publication</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_depublication</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  ETAPE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>ETAPE</b></font></td></tr>
+    <tr><td align="left"><b><u>id_etape</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">ordre</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">titre</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">latitude</td><td align="left"><font color="#5b6780">double precision</font></td></tr>
+    <tr><td align="left">longitude</td><td align="left"><font color="#5b6780">double precision</font></td></tr>
+    <tr><td align="left">rayon_validation_m</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">est_cache_finale</td><td align="left"><font color="#5b6780">boolean</font></td></tr>
+    <tr><td align="left">mode_validation</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">type_reponse</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">code_qr</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">enigme_question</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">code_attendu</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">essais_max</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">delai_blocage_min</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+  </table>>];
+  INDICE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>INDICE</b></font></td></tr>
+    <tr><td align="left"><b><u>id_indice</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">ordre</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">type</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">contenu</td><td align="left"><font color="#5b6780">text</font></td></tr>
+  </table>>];
+  OPTION_QCM [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>OPTION_QCM</b></font></td></tr>
+    <tr><td align="left"><b><u>id_option</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">ordre</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">libelle</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">est_correcte</td><td align="left"><font color="#5b6780">boolean</font></td></tr>
+  </table>>];
+  PARTICIPATION [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>PARTICIPATION</b></font></td></tr>
+    <tr><td align="left"><b><u>id_participation</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">statut</td><td align="left"><font color="#5b6780">statut_participation</font></td></tr>
+    <tr><td align="left">date_inscription</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_debut</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_fin</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">score</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">temps_total_s</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">temps_neutralise_s</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">rang_arrivee</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">recompense_attribuee</td><td align="left"><font color="#5b6780">boolean</font></td></tr>
+    <tr><td align="left">consentement_gps</td><td align="left"><font color="#5b6780">boolean</font></td></tr>
+    <tr><td align="left">consentement_gps_le</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  TENTATIVE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>TENTATIVE</b></font></td></tr>
+    <tr><td align="left"><b><u>id_tentative</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">date_tentative</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">reponse_texte</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">photo_url</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">statut</td><td align="left"><font color="#5b6780">statut_tentative</font></td></tr>
+  </table>>];
+  BADGE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>BADGE</b></font></td></tr>
+    <tr><td align="left"><b><u>id_badge</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">nom</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">description</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">visuel_url</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">portee</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">condition_obtention</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_retrait</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  SIGNALEMENT [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>SIGNALEMENT</b></font></td></tr>
+    <tr><td align="left"><b><u>id_signalement</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">motif</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">commentaire</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">statut</td><td align="left"><font color="#5b6780">statut_signalement</font></td></tr>
+    <tr><td align="left">date_signalement</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_traitement</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  node [shape=ellipse, style=filled, fillcolor="#fcf3df", color="#c8881a", fontcolor="#5b4a1a"];
+
+  organiser [label="ORGANISER"];
+  filtrer [label="FILTRER\ntype_liste : text\ndate_ajout : timestamptz(3)"];
+  inscrire [label="S'INSCRIRE"];
+  obtenir [label="OBTENIR\ndate_obtention : timestamptz(3)\ndate_revocation : timestamptz(3)"];
+  deposer [label="DÉPOSER"];
+  traiter2 [label="TRAITER (admin)"];
+  relever [label="RELEVER DE"];
+  composer [label="COMPOSER"];
+  proposer [label="PROPOSER"];
+  viser [label="VISER"];
+  contenir [label="CONTENIR"];
+  comporter [label="COMPORTER"];
+  valider [label="VALIDER\ndate_validation : timestamptz(3)\nlatitude : double precision\nlongitude : double precision\nmode : text\nhors_ligne : boolean"];
+  porter [label="PORTER SUR"];
+  reveler [label="RÉVÉLER\ndate_revelation : timestamptz(3)\npenalite_s : integer"];
+  choisir [label="CHOISIR"];
+  effectuer [label="EFFECTUER"];
+  UTILISATEUR -- organiser [label="0,n"];
+  UTILISATEUR -- filtrer [label="0,n"];
+  UTILISATEUR -- inscrire [label="0,n"];
+  UTILISATEUR -- obtenir [label="0,n"];
+  UTILISATEUR -- deposer [label="0,n"];
+  UTILISATEUR -- traiter2 [label="0,n"];
+  organiser -- CHASSE [label="1,1"];
+  filtrer -- CHASSE [label="0,n"];
+  CHASSE -- relever [label="0,n"];
+  CHASSE -- composer [label="0,n"];
+  proposer -- CHASSE [label="0,n"];
+  viser -- CHASSE [label="0,n"];
+  composer -- ETAPE [label="1,1"];
+  ETAPE -- contenir [label="0,n"];
+  ETAPE -- comporter [label="0,n"];
+  valider -- ETAPE [label="0,n"];
+  ETAPE -- porter [label="0,n"];
+  contenir -- INDICE [label="1,1"];
+  reveler -- INDICE [label="0,n"];
+  comporter -- OPTION_QCM [label="1,1"];
+  OPTION_QCM -- choisir [label="0,n"];
+  inscrire -- PARTICIPATION [label="1,1"];
+  relever -- PARTICIPATION [label="1,1"];
+  PARTICIPATION -- valider [label="0,n"];
+  PARTICIPATION -- reveler [label="0,n"];
+  PARTICIPATION -- effectuer [label="0,n"];
+  effectuer -- TENTATIVE [label="1,1"];
+  porter -- TENTATIVE [label="1,1"];
+  choisir -- TENTATIVE [label="0,1"];
+  BADGE -- proposer [label="0,1"];
+  obtenir -- BADGE [label="0,n"];
+  deposer -- SIGNALEMENT [label="1,1"];
+  SIGNALEMENT -- viser [label="1,1"];
+  traiter2 -- SIGNALEMENT [label="0,1"];
+  { rank=same; UTILISATEUR BADGE SIGNALEMENT obtenir deposer traiter2; }
+  { rank=same; CHASSE PARTICIPATION relever; }
+  { rank=same; ETAPE TENTATIVE INDICE OPTION_QCM contenir comporter porter choisir; }
+}

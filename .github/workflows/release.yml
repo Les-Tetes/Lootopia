@@ -68,11 +68,15 @@ jobs:
           path: build
 
       # Zips joints à la GitHub Release par semantic-release (« assets » dans .releaserc.json),
-      # renommés lootopia-api-vX.Y.Z.zip et lootopia-web-vX.Y.Z.zip
+      # renommés lootopia-api-vX.Y.Z.zip et lootopia-web-vX.Y.Z.zip. L'API garde la disposition du
+      # dépôt avec le lockfile : `npm ci --omit=dev --ignore-scripts --workspace=@lootopia/api`
+      # installe les versions testées en CI (empreintes d'intégrité vérifiées, aucun script
+      # d'installation), puis `npm run db:migrate` et `npm start --workspace=@lootopia/api`.
+      # Ni .env, ni tests, ni sources TypeScript, ni cartes de sources.
       - name: Zip build
         run: |
-          (cd build/api/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-api.zip" .)
-          (cd build/web/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-web.zip" .)
+          (cd build && zip -qr "$GITHUB_WORKSPACE/lootopia-api.zip" package.json package-lock.json apps/api/dist apps/api/migrations apps/api/package.json apps/web/package.json -x "*.map")
+          (cd build/apps/web/dist && zip -qr "$GITHUB_WORKSPACE/lootopia-web.zip" .)
 
       # Calcule la version, pousse le tag vX.Y.Z et crée la GitHub Release
       - name: Release

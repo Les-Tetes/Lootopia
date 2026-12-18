@@ -3,22 +3,33 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  countRows,
   createPlayerAndHunt,
   createUser,
+  one,
   UNIQUE_VIOLATION,
   useTestDatabase,
 } from './testing/data-model-fixtures';
 
-import type { Prisma } from '../generated/prisma/client';
 import type { Transaction } from './testing/data-model-fixtures';
 
 const database = useTestDatabase();
 
-function report(
-  authorId: string,
-  target: Pick<Prisma.ReportUncheckedCreateInput, 'huntId' | 'reportedUserId' | 'status'>,
-): Prisma.ReportUncheckedCreateInput {
-  return { reason: 'Other', authorId, ...target };
+interface ReportTarget {
+  huntId?: string;
+  reportedUserId?: string;
+  status?: 'OUVERT' | 'TRAITE';
+}
+
+// Inserts a report of the author ('Other' reason) and returns its status.
+async function report(tx: Transaction, authorId: string, target: ReportTarget): Promise<string> {
+  const created = await one<{ status: string }>(
+    tx,
+    `INSERT INTO signalement (motif, id_auteur, id_chasse, id_utilisateur_signale, statut)
+     VALUES ('Other', $1, $2, $3, COALESCE($4::statut_signalement, 'OUVERT')) RETURNING statut AS status`,
+    [authorId, target.huntId ?? null, target.reportedUserId ?? null, target.status ?? null],
+  );
+  return created.status;
 }
 
 // An open report of a user about another user.
@@ -27,7 +38,7 @@ async function openReportOnUser(
 ): Promise<{ authorId: string; reportedUserId: string }> {
   const authorId = await createUser(tx);
   const reportedUserId = await createUser(tx);
-  await tx.report.create({ data: report(authorId, { reportedUserId }) });
+  await report(tx, authorId, { reportedUserId });
   return { authorId, reportedUserId };
 }
 
@@ -36,9 +47,7 @@ describe('report target (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const authorId = await createUser(tx);
 
-      await expect(tx.report.create({ data: report(authorId, {}) })).rejects.toThrow(
-        /signalement_une_seule_cible/u,
-      );
+      await expect(report(tx, authorId, {})).rejects.toThrow(/signalement_une_seule_cible/u);
     });
   });
 
@@ -47,9 +56,9 @@ describe('report target (RG-24)', () => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
       const reportedUserId = await createUser(tx);
 
-      await expect(
-        tx.report.create({ data: report(playerId, { huntId, reportedUserId }) }),
-      ).rejects.toThrow(/signalement_une_seule_cible/u);
+      await expect(report(tx, playerId, { huntId, reportedUserId })).rejects.toThrow(
+        /signalement_une_seule_cible/u,
+      );
     });
   });
 
@@ -57,9 +66,13 @@ describe('report target (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
 
-      const created = await tx.report.create({ data: report(playerId, { huntId }) });
-
-      expect(created.status).toBe('OPEN');
+      await expect(
+        one(
+          tx,
+          "INSERT INTO signalement (motif, id_auteur, id_chasse) VALUES ('Other', $1, $2) RETURNING statut AS status",
+          [playerId, huntId],
+        ),
+      ).resolves.toEqual({ status: 'OUVERT' });
     });
   });
 });
@@ -68,11 +81,9 @@ describe('one open report per author and target (RG-24)', () => {
   it('rejects a second open report of the same author on the same hunt', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
-      await tx.report.create({ data: report(playerId, { huntId }) });
+      await report(tx, playerId, { huntId });
 
-      await expect(tx.report.create({ data: report(playerId, { huntId }) })).rejects.toMatchObject(
-        UNIQUE_VIOLATION,
-      );
+      await expect(report(tx, playerId, { huntId })).rejects.toMatchObject(UNIQUE_VIOLATION);
     });
   });
 
@@ -80,20 +91,18 @@ describe('one open report per author and target (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { authorId, reportedUserId } = await openReportOnUser(tx);
 
-      await expect(
-        tx.report.create({ data: report(authorId, { reportedUserId }) }),
-      ).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expect(report(tx, authorId, { reportedUserId })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
     });
   });
 
   it('accepts a new open report once the previous one is processed', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
-      await tx.report.create({ data: report(playerId, { huntId, status: 'PROCESSED' }) });
+      await report(tx, playerId, { huntId, status: 'TRAITE' });
 
-      const created = await tx.report.create({ data: report(playerId, { huntId }) });
-
-      expect(created.status).toBe('OPEN');
+      await expect(report(tx, playerId, { huntId })).resolves.toBe('OUVERT');
     });
   });
 });
@@ -103,9 +112,11 @@ describe('deletion of the target of a report (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { reportedUserId } = await openReportOnUser(tx);
 
-      await tx.user.delete({ where: { id: reportedUserId } });
+      await tx.query('DELETE FROM utilisateur WHERE id_utilisateur = $1', [reportedUserId]);
 
-      await expect(tx.report.count({ where: { reportedUserId } })).resolves.toBe(0);
+      await expect(
+        countRows(tx, 'FROM signalement WHERE id_utilisateur_signale = $1', [reportedUserId]),
+      ).resolves.toBe(0);
     });
   });
 });
@@ -115,9 +126,9 @@ describe('report author (RG-24)', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const authorId = await createUser(tx);
 
-      await expect(
-        tx.report.create({ data: report(authorId, { reportedUserId: authorId }) }),
-      ).rejects.toThrow(/signalement_pas_auto_signalement/u);
+      await expect(report(tx, authorId, { reportedUserId: authorId })).rejects.toThrow(
+        /signalement_pas_auto_signalement/u,
+      );
     });
   });
 });
