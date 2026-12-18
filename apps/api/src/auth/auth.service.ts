@@ -4,8 +4,9 @@ import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/co
 import { isUniqueViolation } from '../database/database-errors';
 
 import { sanctionError } from './account-status';
-import { AuthRepository, PLAYER_ROLE } from './auth.repository';
+import { AuthRepository } from './auth.repository';
 import { PasswordHasher } from './password-hasher';
+import { Role } from './roles';
 import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
   AccessTokenService,
@@ -22,7 +23,7 @@ const MAX_USER_AGENT_LENGTH = 512;
 export interface SessionUser {
   id: string;
   nickname: string;
-  roles: string[];
+  role: Role;
 }
 
 // What the controller sends back: the body, and the refresh token for the cookie.
@@ -100,7 +101,7 @@ export class AuthService {
     return {
       accessToken: await this.accessTokens.sign({
         sub: user.id,
-        roles: user.roles,
+        role: user.role,
         sid: sessionId,
       }),
       expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
@@ -133,7 +134,7 @@ export class AuthService {
       }
       throw error;
     }
-    const user = { id: created.userId, nickname: input.nickname, roles: [PLAYER_ROLE] };
+    const user = { id: created.userId, nickname: input.nickname, role: Role.Player };
     return await this.openedSession(user, created.sessionId, refreshToken);
   }
 
@@ -154,12 +155,12 @@ export class AuthService {
       throw sanction;
     }
     const refreshToken = createRefreshToken(now);
-    const { sessionId, roles } = await this.repository.openSession(
+    const { sessionId, role } = await this.repository.openSession(
       candidate.id,
       now,
       this.sessionData(refreshToken, userAgent),
     );
-    const user = { id: candidate.id, nickname: candidate.nickname ?? '', roles };
+    const user = { id: candidate.id, nickname: candidate.nickname ?? '', role };
     return await this.openedSession(user, sessionId, refreshToken);
   }
 }

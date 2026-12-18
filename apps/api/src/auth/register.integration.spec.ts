@@ -1,6 +1,7 @@
 // Integration test of the sign-up (issue #24, CU1.1) on the whole API and a real database.
 import { describe, expect, it } from '@jest/globals';
 
+import { Role } from './roles';
 import { PASSWORD, useAuthTestApp } from './testing/auth-test-app';
 
 const auth = useAuthTestApp();
@@ -15,7 +16,7 @@ describe('POST /auth/register (CU1.1)', () => {
     const json = (await response.json()) as Record<string, unknown>;
     expect(json).toMatchObject({
       expiresIn: 900,
-      user: { nickname: body['nickname'], roles: ['JOUEUR'] },
+      user: { nickname: body['nickname'], role: Role.Player },
     });
     expect(typeof json['accessToken']).toBe('string');
     expect(JSON.stringify(json)).not.toContain('refresh');
@@ -29,11 +30,11 @@ describe('POST /auth/register (CU1.1)', () => {
     const [user] = await auth.database().query<{
       passwordHash: string;
       termsAcceptedAt: Date;
-      roles: string[];
+      role: number;
       tokenHashes: string[];
     }>(
       `SELECT u.mdp_hash AS "passwordHash", u.cgu_acceptees_le AS "termsAcceptedAt",
-              ARRAY(SELECT code_role FROM posseder p WHERE p.id_utilisateur = u.id_utilisateur) AS "roles",
+              u.role AS "role",
               ARRAY(SELECT jeton_hash FROM session s WHERE s.id_utilisateur = u.id_utilisateur) AS "tokenHashes"
        FROM utilisateur u WHERE u.email = $1`,
       [body['email']],
@@ -41,7 +42,7 @@ describe('POST /auth/register (CU1.1)', () => {
     expect(user?.passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/u);
     expect(user?.passwordHash).not.toContain(PASSWORD);
     expect(user?.termsAcceptedAt).toBeInstanceOf(Date);
-    expect(user?.roles).toEqual(['JOUEUR']);
+    expect(user?.role).toBe(Role.Player);
     expect(user?.tokenHashes).toHaveLength(1);
     expect(cookie).not.toContain(user?.tokenHashes[0] ?? 'no session');
   });

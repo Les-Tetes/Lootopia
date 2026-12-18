@@ -13,14 +13,15 @@ import { render, screen, within } from '@testing-library/react';
 
 import { startSession } from '@/features/auth/auth-session';
 import { setAccessToken } from '@/lib/access-token';
+import { Role } from '@/lib/roles';
 
 import { BackOfficeLayout } from './BackOfficeLayout';
 
-async function renderLayoutFor(roles: string[]): Promise<string[]> {
+async function renderLayoutFor(role: number): Promise<string[]> {
   startSession({
     accessToken: 'token',
     expiresIn: 900,
-    user: { id: 'user-1', nickname: 'Kim', roles },
+    user: { id: 'user-1', nickname: 'Kim', role },
   });
   const rootRoute = createRootRoute({ component: BackOfficeLayout });
   const otherRoutes = ['/', '/organizer', '/admin', '/home'].map((path) =>
@@ -43,21 +44,15 @@ afterEach(() => {
 
 describe('BackOfficeLayout menu', () => {
   it('render_organizer_showsTheOrganizerAndPlayerSpaces', async () => {
-    expect(await renderLayoutFor(['JOUEUR', 'ORGANISATEUR'])).toEqual([
-      'Organisateur',
-      'Espace joueur',
-    ]);
+    expect(await renderLayoutFor(Role.Organizer)).toEqual(['Organisateur', 'Espace joueur']);
   });
 
   it('render_administratorWithoutOrganizer_showsAdministrationAndPlayerSpace', async () => {
-    expect(await renderLayoutFor(['ADMINISTRATEUR', 'JOUEUR'])).toEqual([
-      'Administration',
-      'Espace joueur',
-    ]);
+    expect(await renderLayoutFor(Role.Administrator)).toEqual(['Administration', 'Espace joueur']);
   });
 
   it('render_administratorAndOrganizer_showsEverySpace', async () => {
-    expect(await renderLayoutFor(['ADMINISTRATEUR', 'JOUEUR', 'ORGANISATEUR'])).toEqual([
+    expect(await renderLayoutFor(Role.Administrator)).toEqual([
       'Organisateur',
       'Administration',
       'Espace joueur',

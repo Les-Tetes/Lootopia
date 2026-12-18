@@ -82,7 +82,7 @@ describe('PlayerHomePage', () => {
     startSession({
       accessToken: 'token',
       expiresIn: 900,
-      user: { id: 'user-1', nickname: 'Kim', roles: ['JOUEUR'] },
+      user: { id: 'user-1', nickname: 'Kim', role: 0 },
     });
 
     await renderPage(PlayerHomePage);
@@ -97,7 +97,7 @@ describe('PlayerHomePage', () => {
     startSession({
       accessToken: 'token',
       expiresIn: 900,
-      user: { id: 'user-1', nickname, roles: ['JOUEUR'] },
+      user: { id: 'user-1', nickname, role: 0 },
     });
 
     await renderPage(PlayerHomePage);

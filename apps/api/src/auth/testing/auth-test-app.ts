@@ -82,7 +82,6 @@ async function deleteAccounts(database: DatabaseService, emails: string[]): Prom
     );
     const ids = users.map((user) => user.id);
     await transaction.query('DELETE FROM session WHERE id_utilisateur = ANY($1)', [ids]);
-    await transaction.query('DELETE FROM posseder WHERE id_utilisateur = ANY($1)', [ids]);
     await transaction.query('DELETE FROM utilisateur WHERE id_utilisateur = ANY($1)', [ids]);
   });
 }

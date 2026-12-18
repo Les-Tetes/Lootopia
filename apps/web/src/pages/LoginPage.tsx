@@ -17,7 +17,7 @@ export function LoginPage(): JSX.Element {
   const onSubmit = async (values: LoginValues): Promise<void> => {
     const session = await logIn(values);
     startSession(session);
-    await navigate({ to: homePathFor(session.user.roles) });
+    await navigate({ to: homePathFor(session.user.role) });
   };
   return (
     <>

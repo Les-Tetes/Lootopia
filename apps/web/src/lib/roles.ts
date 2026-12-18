@@ -1,14 +1,19 @@
 /**
-Role codes of the API (cahier § 4.2), as the access token and `user.roles` carry them. Cumulative but given separately:
-an administrator only sees the organizer space if the Organizer role was given too.
+Role of an account (cahier § 4.2), as the access token and `user.role` carry it: one integer, hierarchical. An
+administrator can do everything an organizer can, an organizer everything a player can.
 */
 export const Role = {
-  Player: 'JOUEUR',
-  Organizer: 'ORGANISATEUR',
-  Administrator: 'ADMINISTRATEUR',
+  Player: 0,
+  Organizer: 1,
+  Administrator: 2,
 } as const;
 
-export type RoleCode = (typeof Role)[keyof typeof Role];
+export type RoleValue = (typeof Role)[keyof typeof Role];
+
+// True when `role` is at least `minimum` (a route or a menu entry open from that role up).
+export function hasRole(role: number, minimum: RoleValue): boolean {
+  return role >= minimum;
+}
 
 /**
 Space a user was sent back from (`?denied=` on their home): the notice names it, no silent jump.

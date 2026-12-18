@@ -7,11 +7,11 @@ import { setAccessToken } from '@/lib/access-token';
 import { Role } from './roles';
 import { redirectSignedInUser, requireRole, requireSignedInUser } from './route-guards';
 
-function signIn(roles: string[]): void {
+function signIn(role: number): void {
   startSession({
     accessToken: 'token',
     expiresIn: 900,
-    user: { id: 'user-1', nickname: 'Kim', roles },
+    user: { id: 'user-1', nickname: 'Kim', role },
   });
 }
 
@@ -35,13 +35,13 @@ describe('redirectSignedInUser', () => {
   });
 
   it('redirectSignedInUser_signedInPlayer_redirectsToTheirHome', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
 
     expect(redirectOf(redirectSignedInUser)).toBe('/home');
   });
 
   it('redirectSignedInUser_signedInOrganizer_redirectsToTheOrganizerSpace', () => {
-    signIn(['JOUEUR', 'ORGANISATEUR']);
+    signIn(Role.Organizer);
 
     expect(redirectOf(redirectSignedInUser)).toBe('/organizer');
   });
@@ -53,7 +53,7 @@ describe('requireSignedInUser', () => {
   });
 
   it('requireSignedInUser_signedInPlayer_letsThePageOpen', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
 
     expect(redirectOf(requireSignedInUser)).toBeNull();
   });
@@ -65,31 +65,31 @@ describe('requireRole', () => {
   });
 
   it('requireRole_playerOnAdministration_redirectsToTheirHome', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
 
     expect(redirectOf(requireRole(Role.Administrator))).toBe('/home');
   });
 
   it('requireRole_playerOnOrganizerSpace_redirectsToTheirHome', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
 
     expect(redirectOf(requireRole(Role.Organizer))).toBe('/home');
   });
 
   it('requireRole_organizerOnAdministration_redirectsToTheOrganizerSpace', () => {
-    signIn(['JOUEUR', 'ORGANISATEUR']);
+    signIn(Role.Organizer);
 
     expect(redirectOf(requireRole(Role.Administrator))).toBe('/organizer');
   });
 
-  it('requireRole_administratorWithoutOrganizerOnOrganizerSpace_redirectsToAdministration', () => {
-    signIn(['ADMINISTRATEUR', 'JOUEUR']);
+  it('requireRole_administratorOnOrganizerSpace_letsThePageOpen', () => {
+    signIn(Role.Administrator);
 
-    expect(redirectOf(requireRole(Role.Organizer))).toBe('/admin');
+    expect(redirectOf(requireRole(Role.Organizer))).toBeNull();
   });
 
   it('requireRole_userWithTheRole_letsThePageOpen', () => {
-    signIn(['JOUEUR', 'ORGANISATEUR']);
+    signIn(Role.Organizer);
 
     expect(redirectOf(requireRole(Role.Organizer))).toBeNull();
   });
@@ -106,12 +106,12 @@ function searchOf(guard: () => void): unknown {
 
 describe('requireRole denied notice', () => {
   it('requireRole_playerOnAdministration_namesTheAdministrationSpace', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
     expect(searchOf(requireRole(Role.Administrator))).toEqual({ denied: 'admin' });
   });
 
   it('requireRole_playerOnOrganizerSpace_namesTheOrganizerSpace', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
     expect(searchOf(requireRole(Role.Organizer))).toEqual({ denied: 'organizer' });
   });
 });

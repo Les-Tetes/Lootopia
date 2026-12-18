@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { logInWithRoles, openInApp } from './sign-in';
+import { logInWithRole, openInApp } from './sign-in';
 
 /*
 Roles of the PWA (issue #29, cahier § 4.3). The API refuses the routes of a missing role (403, its integration tests);
@@ -9,7 +9,7 @@ the PWA sends the user back to their own home.
 test('CR-1 : un joueur qui ouvre une URL d’administration revient à son accueil', async ({
   page,
 }) => {
-  await logInWithRoles(page, ['JOUEUR'], '/home');
+  await logInWithRole(page, 0, '/home');
 
   await openInApp(page, '/admin');
 
@@ -20,7 +20,7 @@ test('CR-1 : un joueur qui ouvre une URL d’administration revient à son accue
 });
 
 test('un joueur qui ouvre l’espace organisateur revient à son accueil', async ({ page }) => {
-  await logInWithRoles(page, ['JOUEUR'], '/home');
+  await logInWithRole(page, 0, '/home');
 
   await openInApp(page, '/organizer');
 
@@ -36,22 +36,26 @@ test('un visiteur qui ouvre une URL d’administration est renvoyé à la connex
   await expect(page).toHaveURL('/login');
 });
 
-test('un administrateur arrive sur l’administration et ne voit pas l’espace organisateur', async ({
+test('un administrateur arrive sur l’administration et peut ouvrir l’espace organisateur', async ({
   page,
 }) => {
-  await logInWithRoles(page, ['ADMINISTRATEUR', 'JOUEUR'], '/admin');
+  await logInWithRole(page, 2, '/admin');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
 
   await expect(page.getByRole('heading', { level: 1, name: 'Administration' })).toBeVisible();
-  await expect(navigation.getByRole('link')).toHaveText(['Administration', 'Espace joueur']);
+  await expect(navigation.getByRole('link')).toHaveText([
+    'Organisateur',
+    'Administration',
+    'Espace joueur',
+  ]);
 
   await openInApp(page, '/organizer');
-  await expect(page).toHaveURL('/admin?denied=organizer');
-  await expect(page.getByRole('status')).toContainText('réservé aux organisateurs');
+  await expect(page).toHaveURL('/organizer');
+  await expect(page.getByRole('status')).toHaveCount(0);
 });
 
 test('un organisateur arrive sur son espace et ne voit pas l’administration', async ({ page }) => {
-  await logInWithRoles(page, ['JOUEUR', 'ORGANISATEUR'], '/organizer');
+  await logInWithRole(page, 1, '/organizer');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
 
   await expect(page.getByRole('heading', { level: 1, name: 'Espace organisateur' })).toBeVisible();
@@ -62,10 +66,8 @@ test('un organisateur arrive sur son espace et ne voit pas l’administration', 
   await expect(page.getByRole('status')).toContainText('réservé aux administrateurs');
 });
 
-test('un administrateur organisateur passe de l’espace joueur aux deux espaces et revient', async ({
-  page,
-}) => {
-  await logInWithRoles(page, ['ADMINISTRATEUR', 'JOUEUR', 'ORGANISATEUR'], '/admin');
+test('un administrateur passe de l’espace joueur aux deux espaces et revient', async ({ page }) => {
+  await logInWithRole(page, 2, '/admin');
   await page.getByRole('link', { name: 'Espace joueur' }).click();
   await expect(page).toHaveURL('/home');
   const bar = page.getByRole('navigation', { name: 'Navigation principale' });
@@ -82,7 +84,7 @@ test('un administrateur organisateur passe de l’espace joueur aux deux espaces
 test('un joueur simple ne voit aucune entrée vers les espaces organisateur et administration', async ({
   page,
 }) => {
-  await logInWithRoles(page, ['JOUEUR'], '/home');
+  await logInWithRole(page, 0, '/home');
   const bar = page.getByRole('navigation', { name: 'Navigation principale' });
 
   await expect(bar.getByRole('link')).toHaveText(['Mes chasses', 'Chasses', 'Profil']);

@@ -9,6 +9,7 @@ import { DatabaseService } from '../database/database.service';
 import { readTestDatabaseUrl } from '../database/testing/test-database-url';
 
 import { AuthRepository } from './auth.repository';
+import { Role } from './roles';
 
 import type { NewPlayer } from './auth.repository';
 
@@ -50,11 +51,10 @@ function newPlayer(email: string, nickname: string): NewPlayer {
   };
 }
 
-// The foreign keys of the account are RESTRICT: its sessions and roles go first.
+// The foreign keys of the account are RESTRICT: its sessions go first.
 async function deleteAccount(userId: string): Promise<void> {
   const { database } = connected();
   await database.query('DELETE FROM session WHERE id_utilisateur = $1', [userId]);
-  await database.query('DELETE FROM posseder WHERE id_utilisateur = $1', [userId]);
   await database.query('DELETE FROM utilisateur WHERE id_utilisateur = $1', [userId]);
 }
 
@@ -68,7 +68,7 @@ async function count(table: string, column: string, value: string): Promise<numb
 }
 
 describe('AuthRepository.createPlayer (integration)', () => {
-  it('createPlayer_newAccount_storesAccountRoleAndSessionTogether', async () => {
+  it('createPlayer_newAccount_storesAccountAndSessionTogether', async () => {
     const { database, repository } = connected();
     const id = randomUUID();
     const player = newPlayer(`${id}@example.test`, id.slice(0, 20));
@@ -78,11 +78,11 @@ describe('AuthRepository.createPlayer (integration)', () => {
     try {
       const account = await repository.findSessionAccount(sessionId);
       expect(account).toMatchObject({ userId, accountStatus: 'ACTIVE' });
-      const roles = await database.query<{ code: string }>(
-        'SELECT code_role AS code FROM posseder WHERE id_utilisateur = $1',
+      const [row] = await database.query<{ role: number }>(
+        'SELECT role FROM utilisateur WHERE id_utilisateur = $1',
         [userId],
       );
-      expect(roles).toEqual([{ code: 'JOUEUR' }]);
+      expect(row?.role).toBe(Role.Player);
     } finally {
       await deleteAccount(userId);
     }
@@ -98,7 +98,7 @@ describe('AuthRepository.createPlayer (integration)', () => {
     try {
       await expect(repository.createPlayer(second)).rejects.toMatchObject(UNIQUE_VIOLATION);
 
-      // One statement is atomic: the failed attempt wrote no session and no role.
+      // One statement is atomic: the failed attempt wrote no session and no account.
       expect(await count('session', 'jeton_hash', second.session.tokenHash)).toBe(0);
       expect(await count('utilisateur', 'pseudo', second.nickname)).toBe(0);
     } finally {
@@ -108,27 +108,27 @@ describe('AuthRepository.createPlayer (integration)', () => {
 });
 
 describe('AuthRepository.openSession (integration)', () => {
-  it('openSession_knownAccount_datesTheLoginOpensTheSessionAndReturnsTheRoles', async () => {
+  it('openSession_knownAccount_datesTheLoginOpensTheSessionAndReturnsTheRole', async () => {
     const { database, repository } = connected();
     const id = randomUUID();
     const { userId } = await repository.createPlayer(
       newPlayer(`${id}@example.test`, id.slice(0, 20)),
     );
-    await database.query(
-      "INSERT INTO posseder (id_utilisateur, code_role) VALUES ($1, 'ORGANISATEUR')",
-      [userId],
-    );
+    await database.query('UPDATE utilisateur SET role = $2 WHERE id_utilisateur = $1', [
+      userId,
+      Role.Organizer,
+    ]);
     const loggedInAt = new Date('2026-12-19T08:30:00Z');
     const tokenHash = randomUUID();
 
     try {
-      const { sessionId, roles } = await repository.openSession(userId, loggedInAt, {
+      const { sessionId, role } = await repository.openSession(userId, loggedInAt, {
         tokenHash,
         userAgent: 'jest',
         expiresAt: new Date('2027-12-19T08:30:00Z'),
       });
 
-      expect(roles).toEqual(['JOUEUR', 'ORGANISATEUR']);
+      expect(role).toBe(Role.Organizer);
       expect(await repository.findSessionAccount(sessionId)).toMatchObject({ userId });
       const [account] = await database.query<{ lastLogin: Date }>(
         'SELECT derniere_connexion_le AS "lastLogin" FROM utilisateur WHERE id_utilisateur = $1',

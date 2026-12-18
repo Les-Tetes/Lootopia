@@ -7,10 +7,8 @@ import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@
 
 import { Public, PUBLIC_ROUTE_KEY } from './public.decorator';
 import { Role } from './roles';
-import { requiredRoleLevels, Roles } from './roles.decorator';
+import { MinRole, minimumRoles } from './roles.decorator';
 import { PASSWORD, useAuthTestApp } from './testing/auth-test-app';
-
-import type { RoleCode } from './roles';
 
 // Stand for the route families of the cahier (§ 8.6): GET /me comes with P001-017, the organizer and
 // administration routes with their tickets.
@@ -22,7 +20,7 @@ class TestMeController {
   }
 }
 
-@Roles(Role.Organizer)
+@MinRole(Role.Organizer)
 @Controller('organizer')
 class TestOrganizerController {
   @Get()
@@ -31,7 +29,7 @@ class TestOrganizerController {
   }
 }
 
-@Roles(Role.Administrator)
+@MinRole(Role.Administrator)
 @Controller('admin')
 class TestAdminController {
   @Get()
@@ -40,22 +38,22 @@ class TestAdminController {
   }
 }
 
-// A mistake: @Public() and @Roles() on the same route. The role wins.
+// A mistake: @Public() and @MinRole() on the same route. The role wins.
 @Controller('test-public-with-role')
 class TestPublicWithRoleController {
   @Public()
-  @Roles(Role.Administrator)
+  @MinRole(Role.Administrator)
   @Get()
   public read(): { family: string } {
     return { family: 'public-with-role' };
   }
 }
 
-// A handler cannot loosen the role of its controller: both @Roles() apply.
-@Roles(Role.Administrator)
+// A handler cannot loosen the role of its controller: both @MinRole() apply.
+@MinRole(Role.Administrator)
 @Controller('test-class-and-handler-roles')
 class TestClassAndHandlerRolesController {
-  @Roles(Role.Player)
+  @MinRole(Role.Player)
   @Get()
   public read(): { family: string } {
     return { family: 'class-and-handler-roles' };
@@ -76,13 +74,10 @@ class TestRoleRoutesModule {}
 
 const auth = useAuthTestApp({}, [TestRoleRoutesModule]);
 
-async function grantRoles(userId: string, roles: RoleCode[]): Promise<void> {
+async function grantRole(userId: string, role: Role): Promise<void> {
   await auth
     .database()
-    .query(
-      'INSERT INTO posseder (id_utilisateur, code_role) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING',
-      [userId, roles],
-    );
+    .query('UPDATE utilisateur SET role = $2 WHERE id_utilisateur = $1', [userId, role]);
 }
 
 async function logIn(email: string): Promise<string> {
@@ -91,10 +86,10 @@ async function logIn(email: string): Promise<string> {
   return body.accessToken;
 }
 
-// A new account holding the Player role plus `extraRoles`, and the access token of a login made after.
-async function accessTokenWithRoles(extraRoles: RoleCode[]): Promise<string> {
+// A new account with the given role, and the access token of a login made after.
+async function accessTokenWithRole(role: Role): Promise<string> {
   const player = await auth.registeredPlayer();
-  await grantRoles(player.id, extraRoles);
+  await grantRole(player.id, role);
   return await logIn(player.email);
 }
 
@@ -107,7 +102,7 @@ async function statusOf(path: string, accessToken?: string): Promise<number> {
 
 describe('role matrix (cahier § 4.3, CR-1)', () => {
   it('matrix_player_reachesMeOnly', async () => {
-    const token = await accessTokenWithRoles([]);
+    const token = await accessTokenWithRole(Role.Player);
 
     expect(await statusOf('/me', token)).toBe(200);
     expect(await statusOf('/organizer', token)).toBe(403);
@@ -115,23 +110,15 @@ describe('role matrix (cahier § 4.3, CR-1)', () => {
   });
 
   it('matrix_organizer_reachesMeAndOrganizer', async () => {
-    const token = await accessTokenWithRoles([Role.Organizer]);
+    const token = await accessTokenWithRole(Role.Organizer);
 
     expect(await statusOf('/me', token)).toBe(200);
     expect(await statusOf('/organizer', token)).toBe(200);
     expect(await statusOf('/admin', token)).toBe(403);
   });
 
-  it('matrix_administratorWithoutOrganizer_gets403OnOrganizer', async () => {
-    const token = await accessTokenWithRoles([Role.Administrator]);
-
-    expect(await statusOf('/me', token)).toBe(200);
-    expect(await statusOf('/organizer', token)).toBe(403);
-    expect(await statusOf('/admin', token)).toBe(200);
-  });
-
-  it('matrix_administratorAndOrganizer_reachesEveryFamily', async () => {
-    const token = await accessTokenWithRoles([Role.Organizer, Role.Administrator]);
+  it('matrix_administrator_reachesEveryFamily_organizerRoutesIncluded', async () => {
+    const token = await accessTokenWithRole(Role.Administrator);
 
     expect(await statusOf('/me', token)).toBe(200);
     expect(await statusOf('/organizer', token)).toBe(200);
@@ -149,7 +136,7 @@ describe('role matrix (cahier § 4.3, CR-1)', () => {
   });
 
   it('forbidden_playerOnAdmin_answersProblemJsonInsufficientRole', async () => {
-    const token = await accessTokenWithRoles([]);
+    const token = await accessTokenWithRole(Role.Player);
 
     const response = await fetch(auth.url('/api/v1/admin'), {
       headers: { Authorization: `Bearer ${token}` },
@@ -164,26 +151,26 @@ describe('role matrix (cahier § 4.3, CR-1)', () => {
     });
   });
 
-  it('roles_grantedAfterLogin_takeEffectWithTheNextToken', async () => {
+  it('role_grantedAfterLogin_takeEffectWithTheNextToken', async () => {
     const player = await auth.registeredPlayer();
-    await grantRoles(player.id, [Role.Administrator]);
+    await grantRole(player.id, Role.Administrator);
 
     expect(await statusOf('/admin', player.accessToken)).toBe(403);
     expect(await statusOf('/admin', await logIn(player.email))).toBe(200);
   });
 
-  it('roles_publicAndRolesOnTheSameRoute_stillRequireTheRole', async () => {
-    const playerToken = await accessTokenWithRoles([]);
+  it('role_publicAndMinRoleOnTheSameRoute_stillRequireTheRole', async () => {
+    const playerToken = await accessTokenWithRole(Role.Player);
 
     expect(await statusOf('/test-public-with-role')).toBe(401);
     expect(await statusOf('/test-public-with-role', playerToken)).toBe(403);
   });
 });
 
-describe('roles on a controller and on its handler', () => {
-  it('roles_handlerRoleUnderAController_bothRolesApply', async () => {
-    const playerToken = await accessTokenWithRoles([]);
-    const administratorToken = await accessTokenWithRoles([Role.Administrator]);
+describe('minimum role on a controller and on its handler', () => {
+  it('role_handlerRoleUnderAController_bothMinimumsApply', async () => {
+    const playerToken = await accessTokenWithRole(Role.Player);
+    const administratorToken = await accessTokenWithRole(Role.Administrator);
 
     expect(await statusOf('/test-class-and-handler-roles', playerToken)).toBe(403);
     expect(await statusOf('/test-class-and-handler-roles', administratorToken)).toBe(200);
@@ -193,7 +180,7 @@ describe('roles on a controller and on its handler', () => {
 interface RouteAccess {
   route: string;
   isPublic: boolean;
-  roleLevels: RoleCode[][];
+  minimums: Role[];
 }
 
 type Handler = (...arguments_: never[]) => unknown;
@@ -238,7 +225,7 @@ function listRoutes(): RouteAccess[] {
         .flatMap((handler) => {
           const method: string =
             RequestMethod[reflector.get<RequestMethod>(METHOD_METADATA, handler)];
-          const roleLevels = requiredRoleLevels(reflector, [handler, metatype]);
+          const minimums = minimumRoles(reflector, [handler, metatype]);
           const isPublic = reflector.getAllAndOverride<boolean | undefined>(PUBLIC_ROUTE_KEY, [
             handler,
             metatype,
@@ -246,8 +233,8 @@ function listRoutes(): RouteAccess[] {
           return controllerPaths.flatMap((controllerPath) =>
             pathsOf(reflector.get<unknown>(PATH_METADATA, handler)).map((handlerPath) => ({
               route: `${method} ${joinPath(controllerPath, handlerPath)}`,
-              isPublic: isPublic === true && roleLevels.length === 0,
-              roleLevels,
+              isPublic: isPublic === true && minimums.length === 0,
+              minimums,
             })),
           );
         });
@@ -272,11 +259,9 @@ function listServedRoutes(): string[] {
   );
 }
 
-// Exactly the role of the family on one level: @Roles(Role.Organizer, Role.Administrator) on /admin would let organizers in.
-function requiresOnly(roleLevels: RoleCode[][], role: RoleCode): boolean {
-  return roleLevels.some(
-    (roles) => roles.length > 0 && roles.every((required) => required === role),
-  );
+// The highest minimum of the route: @MinRole(Role.Player) on /admin would let players in.
+function requiresAtLeast(minimums: Role[], role: Role): boolean {
+  return minimums.some((minimum) => minimum >= role);
 }
 
 describe('route inventory (deny by default)', () => {
@@ -289,11 +274,11 @@ describe('route inventory (deny by default)', () => {
     expect(publicRoutes).toEqual(['GET /health', 'POST /auth/login', 'POST /auth/register']);
   });
 
-  it('inventory_organizerAndAdminRoutes_requireTheirRole', () => {
+  it('inventory_organizerAndAdminRoutes_requireTheirMinimumRole', () => {
     const misprotected = listRoutes().filter(
-      ({ route, roleLevels }) =>
-        (/^\w+ \/organizer(?:\/|$)/u.test(route) && !requiresOnly(roleLevels, Role.Organizer)) ||
-        (/^\w+ \/admin(?:\/|$)/u.test(route) && !requiresOnly(roleLevels, Role.Administrator)),
+      ({ route, minimums }) =>
+        (/^\w+ \/organizer(?:\/|$)/u.test(route) && !requiresAtLeast(minimums, Role.Organizer)) ||
+        (/^\w+ \/admin(?:\/|$)/u.test(route) && !requiresAtLeast(minimums, Role.Administrator)),
     );
 
     expect(listRoutes().map((access) => access.route)).toContain('GET /admin');

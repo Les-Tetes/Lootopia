@@ -4,7 +4,7 @@ import { AppHeader } from '@/components/AppHeader';
 import { bottomNavLinkClass } from '@/components/nav-link-class';
 import { PlayerNavigation } from '@/components/PlayerNavigation';
 import { getSessionUser } from '@/features/auth/auth-session';
-import { Role } from '@/lib/roles';
+import { hasRole, Role } from '@/lib/roles';
 import { useIsVisitor } from '@/lib/use-is-visitor';
 
 import type { JSX } from 'react';
@@ -15,12 +15,12 @@ Player template, mobile first (mockup J03): header on top, content, navigation b
 export function PlayerLayout(): JSX.Element {
   // The catalogue is open to visitors: they get a login link and only the entries that work for them.
   const isVisitor = useIsVisitor();
-  const roles = getSessionUser()?.roles ?? [];
+  const role = getSessionUser()?.role ?? Role.Player;
   const spaces = [
-    ...(roles.includes(Role.Organizer)
+    ...(hasRole(role, Role.Organizer)
       ? [{ to: '/organizer', label: 'Organisateur' } as const]
       : []),
-    ...(roles.includes(Role.Administrator)
+    ...(hasRole(role, Role.Administrator)
       ? [{ to: '/admin', label: 'Administration' } as const]
       : []),
   ];

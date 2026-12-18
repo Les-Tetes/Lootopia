@@ -39,9 +39,7 @@ describe('data model: schema created by the migrations', () => {
       'option_qcm',
       'parametre',
       'participation',
-      'posseder',
       'reveler',
-      'role',
       'session',
       'signalement',
       'tentative',
@@ -94,8 +92,6 @@ describe('data model: secret columns', () => {
       'notification.lien_cible', // in-app link, not a secret
       'parametre.code_parametre',
       'parametre.valeur',
-      'posseder.code_role',
-      'role.code_role',
       'session.jeton_hash',
       'tentative.photo_url', // photo sent as an answer, not a secret
       'utilisateur.avatar_url',
@@ -105,16 +101,17 @@ describe('data model: secret columns', () => {
 });
 
 describe('data model: reference data inserted by the migrations', () => {
-  it('inserts the three roles', async () => {
-    const { rows } = await database
-      .pool()
-      .query('SELECT code_role AS code, libelle AS label FROM role ORDER BY code_role');
-
-    expect(rows).toEqual([
-      { code: 'ADMINISTRATEUR', label: 'Administrateur' },
-      { code: 'JOUEUR', label: 'Joueur' },
-      { code: 'ORGANISATEUR', label: 'Organisateur' },
-    ]);
+  it('gives a new account the player role and refuses a role other than 0, 1 and 2', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const created = await tx.query<{ role: number }>(
+        `INSERT INTO utilisateur (email, mdp_hash, pseudo, cgu_acceptees_le)
+         VALUES ('role-default@example.test', 'hash', 'role_default', now()) RETURNING role`,
+      );
+      expect(created.rows[0]?.role).toBe(0);
+      await expect(tx.query('UPDATE utilisateur SET role = 3')).rejects.toMatchObject({
+        code: '23514',
+      });
+    });
   });
 
   it('inserts the crown reward ceiling of a hunt, set to 50 (RG-25)', async () => {

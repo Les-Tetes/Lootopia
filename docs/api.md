@@ -144,17 +144,18 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
   (`Authorization: Bearer <token>`, scheme in any case), then reads the session by its id: it must not be revoked nor expired, it must
   belong to the user of the token, and the account must be active (not banned, not suspended until a later date).
   Otherwise: 401 with the code `UNAUTHENTICATED`. A revoked session is therefore refused at the next request. The
-  controllers read the caller in `request.user`: `{ id, roles, sessionId }`.
-- **Roles.** After the session, the same guard checks the roles a route asks for with `@Roles()`
-  (`apps/api/src/auth/roles.decorator.ts`, codes in `roles.ts`: `JOUEUR`, `ORGANISATEUR`, `ADMINISTRATEUR`). The caller
-  needs one of the listed roles, otherwise 403 with the code `INSUFFICIENT_ROLE` (an anonymous caller still gets 401
-  first). Roles are cumulative but given separately (cahier § 4.2): an administrator without the Organizer role gets 403
-  on the organizer routes. The roles are read from the access token (claim `roles`), not from the database on each
-  call: a role given or removed takes effect with the next access token (next login, or the renewal of P001-011), at
-  most 15 minutes later. A route that has both `@Public()` and `@Roles()` requires the role. A `@Roles()` on a
-  controller and another on one of its handlers both apply: a handler cannot loosen the role of its controller.
+  controllers read the caller in `request.user`: `{ id, role, sessionId }`.
+- **Roles.** After the session, the same guard checks the minimum role a route asks for with `@MinRole()`
+  (`apps/api/src/auth/roles.decorator.ts`, values in `roles.ts`: `Role.Player` 0, `Role.Organizer` 1,
+  `Role.Administrator` 2, column `utilisateur.role`). Roles are hierarchical (cahier § 4.2): an administrator passes
+  the organizer routes, an organizer the player routes. A caller below the minimum gets 403 with the code
+  `INSUFFICIENT_ROLE` (an anonymous caller still gets 401 first). The role is read from the access token (claim
+  `role`), not from the database on each call: a role given or removed takes effect with the next access token (next
+  login, or the renewal of P001-011), at most 15 minutes later. A route that has both `@Public()` and `@MinRole()`
+  requires the role. A `@MinRole()` on a controller and another on one of its handlers both apply: a handler cannot
+  loosen the role of its controller.
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
-  `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id), issuer `lootopia-api` and audience `lootopia-pwa`
+  `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `role` and `sid` (session id), issuer `lootopia-api` and audience `lootopia-pwa`
   (another JWT signed with the same secret is refused). The
   refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`,
   `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` unless `NODE_ENV` is `development` or `test`, so that a phone
@@ -171,8 +172,8 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
 | `POST /auth/register` | `email`, `nickname` (3 to 30 letters, digits, `.`, `-`, `_`, no space), `password`, `acceptTerms: true`, `confirmMinimumAge: true` | 201 | 400 `VALIDATION_FAILED` (also for any other field, such as `role`); 409 `REGISTRATION_REFUSED`; 409 `NICKNAME_TAKEN`; 503 `AUTH_BUSY` |
 | `POST /auth/login` | `email`, `password` | 200 | 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_SUSPENDED` (`reason`, `suspensionEndsAt`) or `ACCOUNT_BANNED` (`reason`); 503 `AUTH_BUSY` |
 
-Both answer `{ accessToken, expiresIn: 900, user: { id, nickname, roles } }` and set the refresh cookie. The account is
-created with the Player role only (`JOUEUR`); `cgu_acceptees_le` records when the terms and the age (RG-19) were
+Both answer `{ accessToken, expiresIn: 900, user: { id, nickname, role } }` and set the refresh cookie. The account is
+created with the Player role only (`role` 0); `cgu_acceptees_le` records when the terms and the age (RG-19) were
 accepted; the login updates `derniere_connexion_le`.
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
@@ -199,23 +200,23 @@ accepted; the login updates `derniere_connexion_le`.
 
 ### Protect a new route
 
-1. **Do nothing for a signed-in route.** Every route requires a session by default (any role, `JOUEUR` included):
-   for example `GET /me`. The caller is in `request.user` (`{ id, roles, sessionId }`).
-2. **Organizer route:** a controller under `/organizer` takes `@Roles(Role.Organizer)` on the class; one under
-   `/admin` takes `@Roles(Role.Administrator)`. Put it on the class, so that a route added later is covered too:
+1. **Do nothing for a signed-in route.** Every route requires a session by default (any role, player included):
+   for example `GET /me`. The caller is in `request.user` (`{ id, role, sessionId }`).
+2. **Organizer route:** a controller under `/organizer` takes `@MinRole(Role.Organizer)` on the class; one under
+   `/admin` takes `@MinRole(Role.Administrator)`. Put it on the class, so that a route added later is covered too:
 
    ```ts
-   @Roles(Role.Organizer)
+   @MinRole(Role.Organizer)
    @Controller('organizer/hunts')
    export class OrganizerHuntsController {}
    ```
 
-   `@Roles()` also documents the bearer token, the 401 and the 403 in OpenAPI.
+   `@MinRole()` also documents the bearer token, the 401 and the 403 in OpenAPI.
 3. **Public route:** `@Public()` on the handler, never on the class (a later route of the controller would be open).
    The test `roles.integration.spec.ts` lists the public routes: adding one means updating its list on purpose.
-4. **Test it:** that test also fails if a route under `/organizer` or `/admin` does not require exactly its role, or if
+4. **Test it:** that test also fails if a route under `/organizer` or `/admin` does not require at least its role, or if
    Express serves a route it does not list (a module prefix added with `RouterModule`, for example).
-   Add the 401 (no token) and 403 (wrong role) cases of the new route to its integration tests. The rights on a
+   Add the 401 (no token) and 403 (role too low) cases of the new route to its integration tests. The rights on a
    resource (owner of a hunt, RG-16) are checked in the service, after the role.
 
 The PWA hides the screens of a missing role (`requireRole` in `apps/web/src/lib/route-guards.ts`: a visitor goes to

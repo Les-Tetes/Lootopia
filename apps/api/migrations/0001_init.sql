@@ -26,14 +26,6 @@ CREATE TYPE "statut_tentative" AS ENUM ('EN_ATTENTE', 'CORRECTE', 'INCORRECTE');
 
 
 -- CreateTable
-CREATE TABLE "role" (
-    "code_role" TEXT NOT NULL,
-    "libelle" TEXT NOT NULL,
-
-    CONSTRAINT "role_pkey" PRIMARY KEY ("code_role")
-);
-
--- CreateTable
 CREATE TABLE "utilisateur" (
     "id_utilisateur" UUID NOT NULL DEFAULT gen_random_uuid(),
     "email" VARCHAR(254),
@@ -42,21 +34,16 @@ CREATE TABLE "utilisateur" (
     "avatar_url" TEXT,
     "solde_couronnes" INTEGER NOT NULL DEFAULT 0,
     "statut_compte" "statut_compte" NOT NULL DEFAULT 'ACTIF',
+    -- Role of the account, hierarchical (cahier § 4.2): 0 player, 1 organiser, 2 administrator.
+    "role" SMALLINT NOT NULL DEFAULT 0,
     "fin_suspension" TIMESTAMPTZ(3),
     "motif_sanction" TEXT,
     "cgu_acceptees_le" TIMESTAMPTZ(3) NOT NULL,
     "derniere_connexion_le" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_creation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "utilisateur_pkey" PRIMARY KEY ("id_utilisateur")
-);
-
--- CreateTable
-CREATE TABLE "posseder" (
-    "id_utilisateur" UUID NOT NULL,
-    "code_role" TEXT NOT NULL,
-
-    CONSTRAINT "posseder_pkey" PRIMARY KEY ("id_utilisateur","code_role")
+    CONSTRAINT "utilisateur_pkey" PRIMARY KEY ("id_utilisateur"),
+    CONSTRAINT "utilisateur_role_check" CHECK ("role" IN (0, 1, 2))
 );
 
 -- CreateTable
@@ -363,7 +350,6 @@ CREATE TABLE "obtenir" (
 );
 
 -- CreateIndex
-CREATE INDEX "posseder_code_role_idx" ON "posseder"("code_role");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "session_jeton_hash_key" ON "session"("jeton_hash");
@@ -490,10 +476,8 @@ CREATE INDEX "badge_id_chasse_idx" ON "badge"("id_chasse");
 CREATE INDEX "obtenir_id_badge_idx" ON "obtenir"("id_badge");
 
 -- AddForeignKey
-ALTER TABLE "posseder" ADD CONSTRAINT "posseder_id_utilisateur_fkey" FOREIGN KEY ("id_utilisateur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "posseder" ADD CONSTRAINT "posseder_code_role_fkey" FOREIGN KEY ("code_role") REFERENCES "role"("code_role") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "session" ADD CONSTRAINT "session_id_utilisateur_fkey" FOREIGN KEY ("id_utilisateur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -686,12 +670,7 @@ CREATE UNIQUE INDEX "signalement_ouvert_auteur_utilisateur_key" ON "signalement"
 CREATE UNIQUE INDEX "demande_export_en_cours_utilisateur_key" ON "demande_export"("id_utilisateur")
     WHERE "statut" = 'EN_COURS';
 
--- Reference data: the three roles and the crown reward ceiling of a hunt (RG-25).
-INSERT INTO "role" ("code_role", "libelle") VALUES
-    ('JOUEUR', 'Joueur'),
-    ('ORGANISATEUR', 'Organisateur'),
-    ('ADMINISTRATEUR', 'Administrateur');
-
+-- Reference data: the crown reward ceiling of a hunt (RG-25).
 INSERT INTO "parametre" ("code_parametre", "valeur") VALUES ('PLAFOND_COURONNES_CHASSE', '50');
 
 -- A setting is dated by the database at each change (RG-25: when the crown ceiling changed).

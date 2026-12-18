@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { logInWithRoles } from './sign-in';
+import { logInWithRole } from './sign-in';
 
-// The back office requires its roles (P001-014): an account holding both opens both spaces.
-const BOTH_SPACES = ['ADMINISTRATEUR', 'JOUEUR', 'ORGANISATEUR'];
+// The back office requires its roles (P001-014): an administrator opens both spaces.
+const ADMINISTRATOR = 2;
 
 test('naviguer met à jour le titre et déplace le focus sur le contenu', async ({ page }) => {
-  await logInWithRoles(page, BOTH_SPACES, '/admin');
+  await logInWithRole(page, ADMINISTRATOR, '/admin');
   await page.getByRole('link', { name: 'Organisateur' }).click();
   await expect(page).toHaveTitle('Espace organisateur - Lootopia');
 
@@ -51,7 +51,7 @@ test('la page de démonstration du design system est absente en production', asy
 });
 
 test("les pages de l'espace organisateur se chargent à la demande", async ({ page }) => {
-  await logInWithRoles(page, ['JOUEUR', 'ORGANISATEUR'], '/organizer');
+  await logInWithRole(page, 1, '/organizer');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Espace organisateur' })).toBeVisible();
 });

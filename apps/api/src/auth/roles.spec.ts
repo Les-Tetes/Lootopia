@@ -1,23 +1,31 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { hasRequiredRole, Role } from './roles';
+import { hasMinimumRole, isRole, Role } from './roles';
 
-describe('hasRequiredRole', () => {
-  it('hasRequiredRole_noRequiredRoles_returnsTrue', () => {
-    expect(hasRequiredRole([Role.Player], [])).toBe(true);
+describe('hasMinimumRole', () => {
+  it('hasMinimumRole_sameRole_returnsTrue', () => {
+    expect(hasMinimumRole(Role.Organizer, Role.Organizer)).toBe(true);
   });
 
-  it('hasRequiredRole_callerHasOneOfTheRoles_returnsTrue', () => {
-    expect(
-      hasRequiredRole([Role.Player, Role.Organizer], [Role.Administrator, Role.Organizer]),
-    ).toBe(true);
+  it('hasMinimumRole_higherRole_returnsTrue', () => {
+    expect(hasMinimumRole(Role.Administrator, Role.Organizer)).toBe(true);
+    expect(hasMinimumRole(Role.Administrator, Role.Player)).toBe(true);
   });
 
-  it('hasRequiredRole_callerLacksEveryRole_returnsFalse', () => {
-    expect(hasRequiredRole([Role.Player, Role.Administrator], [Role.Organizer])).toBe(false);
+  it('hasMinimumRole_lowerRole_returnsFalse', () => {
+    expect(hasMinimumRole(Role.Player, Role.Organizer)).toBe(false);
+    expect(hasMinimumRole(Role.Organizer, Role.Administrator)).toBe(false);
+  });
+});
+
+describe('isRole', () => {
+  it('isRole_knownIntegers_returnsTrue', () => {
+    expect([0, 1, 2].every((value) => isRole(value))).toBe(true);
   });
 
-  it('hasRequiredRole_emptyCallerRoles_returnsFalse', () => {
-    expect(hasRequiredRole([], [Role.Player])).toBe(false);
+  it('isRole_otherValues_returnsFalse', () => {
+    expect([3, -1, 1.5, '1', null, undefined, ['JOUEUR']].some((value) => isRole(value))).toBe(
+      false,
+    );
   });
 });

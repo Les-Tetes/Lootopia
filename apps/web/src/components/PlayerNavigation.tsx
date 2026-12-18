@@ -22,7 +22,7 @@ const NO_SPACES: readonly { to: '/admin' | '/organizer'; label: string }[] = [];
 Bottom bar of the player screens (mockup J03): « Mes chasses », « Chasses » (catalogue) and « Profil ».
 The « Boutique » entry of the mockup waits for its screen (J09, not validated yet).
 `visitor`: only « Chasses » (the catalogue is the one entry open without a session).
-`spaces`: back-office spaces the account's roles open (« Organisateur », « Administration »), the way back of the « Espace joueur » entry of the back-office menu.
+`spaces`: back-office spaces the account's role opens (« Organisateur », « Administration »), the way back of the « Espace joueur » entry of the back-office menu.
 `children`: extra entries (the design system page in development).
 */
 export function PlayerNavigation({

@@ -1665,9 +1665,7 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 
 | **Relation** | **Attributs** |
 |-------------|------------------------------------------------------------------|
-| **ROLE** | [code_role]{.underline} `text`, libelle `text` |
-| **UTILISATEUR** | [id_utilisateur]{.underline} `uuid`, email `varchar(254)`, mdp_hash `text`, pseudo `text`, avatar_url `text`, solde_couronnes `integer`, statut_compte `statut_compte`, fin_suspension `timestamptz(3)`, motif_sanction `text`, cgu_acceptees_le `timestamptz(3)`, derniere_connexion_le `timestamptz(3)`, date_creation `timestamptz(3)` |
-| **POSSEDER** | [#id_utilisateur]{.underline} `uuid`, [#code_role]{.underline} `text` |
+| **UTILISATEUR** | [id_utilisateur]{.underline} `uuid`, email `varchar(254)`, mdp_hash `text`, pseudo `text`, avatar_url `text`, solde_couronnes `integer`, statut_compte `statut_compte`, role `smallint` (0 joueur, 1 organisateur, 2 administrateur), fin_suspension `timestamptz(3)`, motif_sanction `text`, cgu_acceptees_le `timestamptz(3)`, derniere_connexion_le `timestamptz(3)`, date_creation `timestamptz(3)` |
 | **SESSION** | [id_session]{.underline} `uuid`, jeton_hash `text`, agent_utilisateur `text`, date_creation `timestamptz(3)`, date_derniere_utilisation `timestamptz(3)`, date_expiration `timestamptz(3)`, date_revocation `timestamptz(3)` (facultatif), #id_utilisateur `uuid` |
 | **DEMANDE_ORGA** | [id_demande]{.underline} `uuid`, motivation `text`, statut `statut_demande_orga`, date_demande `timestamptz(3)`, date_traitement `timestamptz(3)`, #id_demandeur `uuid`, #id_admin `uuid` (facultatif) |
 | **NOTE_ORGA** | [id_note]{.underline} `uuid`, contenu `text`, date_creation `timestamptz(3)`, #id_auteur `uuid`, #id_joueur `uuid` |
@@ -1695,7 +1693,7 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 
 | **Règle** | **Traduction dans le modèle** |
 |---------|------------------------------------------------------------------|
-| **Rôles** | ROLE et UTILISATEUR sont liés par une relation n-n (POSSEDER) : un administrateur n'est pas nécessairement organisateur. |
+| **Rôles** | UTILISATEUR.role : un entier (0 joueur, 1 organisateur, 2 administrateur), contrainte `CHECK` sur ces trois valeurs. Les rôles sont hiérarchiques : un administrateur dispose des droits d'un organisateur, qui dispose de ceux d'un joueur. |
 | **RG-01** | UTILISATEUR.mdp_hash : mot de passe stocké haché avec Argon2id ; complexité contrôlée par l'API. |
 | **RG-02** | DEMANDE_ORGA.statut : EN_ATTENTE, puis APPROUVEE ou REFUSEE ; administrateur traitant tracé (#id_admin). |
 | **RG-03** | statut_compte = ANONYMISE ; données nominatives vidées, coordonnées de VALIDER et contenu de TENTATIVE effacés, participations conservées pour le classement. |
@@ -1740,7 +1738,7 @@ Les clés primaires sont soulignées ; les clés étrangères sont précédées 
 | **Validation hors-ligne et resynchronisation (RG-07)** | VALIDER.hors_ligne, VALIDER.latitude, VALIDER.longitude, VALIDER.date_validation | Horodatage local lors de la validation terrain sans réseau (IndexedDB), puis revalidation systématique côté serveur (rayon GPS, ordre d'étape, unicité) lors de la synchronisation. |
 | **Cloisonnement des notes d'organisation (RG-11, RG-16)** | NOTE_ORGA.id_auteur, NOTE_ORGA.id_joueur | Filtrage strict par id_auteur = currentUser.id dans le service NestJS ; aucun endpoint ne les expose au joueur, aux autres organisateurs ou aux administrateurs. |
 | **Anonymisation et droit à l'oubli (RGPD) (RG-03, RG-11)** | UTILISATEUR.statut_compte, PARTICIPATION, NOTE_ORGA | Passage à ANONYMISE, effacement des champs nominatifs (email, pseudo, avatar_url, mdp_hash), suppression ou anonymisation des notes associées tout en conservant l'historique statistique de classement. |
-| **Gouvernance RBAC et moindre privilège (RG-02, RG-16)** | ROLE, POSSEDER, DEMANDE_ORGA.statut | Guards NestJS (@Roles()) vérifiant les rôles à chaque appel API ; un ADMIN ne dispose pas des droits ORGANISATEUR par défaut ; traçabilité de l'administrateur traitant sur DEMANDE_ORGA. |
+| **Gouvernance RBAC et moindre privilège (RG-02, RG-16)** | UTILISATEUR.role, DEMANDE_ORGA.statut | Guards NestJS (@MinRole()) vérifiant le rôle minimum à chaque appel API (rôles hiérarchiques : un ADMIN dispose des droits ORGANISATEUR) ; traçabilité de l'administrateur traitant sur DEMANDE_ORGA. |
 | **Sessions révocables et limitation des tentatives (RG-17, RG-18)** | SESSION, BLOCAGE_CONNEXION | Guard d'authentification : jeton d'accès valide et session non révoquée à chaque appel ; rotation du jeton de rafraîchissement à chaque renouvellement ; compteur d'échecs consulté avant toute vérification de mot de passe. |
 | **Cycle de vie et modération d'une chasse (RG-14, RG-22, RG-23, RG-27)** | CHASSE.statut, CHASSE.date_apparition, CHASSE.date_fin, JOURNAL_AUDIT | Transitions de statut réservées au rôle prévu (Figure 4) ; inscriptions, validations et révélations d'indice refusées hors du statut PUBLIEE ou après date_fin ; chasse absente des réponses faites aux joueurs avant date_apparition ; chaque action de modération écrit une ligne d'audit. |
 
@@ -1822,8 +1820,7 @@ const rows = await database.query<HuntRow>(
 | **Table** | **Type TypeScript** | **Table** | **Type TypeScript** |
 |-------------------|-------------------|-------------------|-------------------|
 | UTILISATEUR | `User` | CHASSE | `Hunt` |
-| ROLE | `Role` | FILTRER | `AccessListEntry` |
-| POSSEDER | `UserRole` | SIGNALEMENT | `Report` |
+| SIGNALEMENT | `Report` | FILTRER | `AccessListEntry` |
 | SESSION | `Session` | ETAPE | `Step` |
 | DEMANDE_ORGA | `OrganizerRequest` | OPTION_QCM | `ChoiceOption` |
 | NOTE_ORGA | `OrganizerNote` | INDICE | `Hint` |

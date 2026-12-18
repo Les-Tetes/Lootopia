@@ -17,7 +17,7 @@ export function RegisterPage(): JSX.Element {
   const onSubmit = async (values: RegisterValues): Promise<void> => {
     const session = await registerAccount(values);
     startSession(session);
-    await navigate({ to: homePathFor(session.user.roles) });
+    await navigate({ to: homePathFor(session.user.role) });
   };
   return (
     <>

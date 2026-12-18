@@ -4,20 +4,16 @@ import type { Page } from '@playwright/test';
 
 /*
 Shared steps of the E2E scenarios that need a session. The E2E job serves the built PWA without the API: the login
-answer is stubbed with the body of the real route (apps/api/src/auth), with the given roles.
+answer is stubbed with the body of the real route (apps/api/src/auth), with the given role.
 */
-export async function logInWithRoles(
-  page: Page,
-  roles: string[],
-  expectedHome: string,
-): Promise<void> {
+export async function logInWithRole(page: Page, role: number, expectedHome: string): Promise<void> {
   await page.route('**/api/v1/auth/login', async (route) => {
     await route.fulfill({
       status: 200,
       json: {
         accessToken: 'header.payload.signature',
         expiresIn: 900,
-        user: { id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', nickname: 'Kim', roles },
+        user: { id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', nickname: 'Kim', role },
       },
     });
   });

@@ -1,5 +1,5 @@
 import { getAccessToken, setAccessToken } from '@/lib/access-token';
-import { Role } from '@/lib/roles';
+import { hasRole, Role } from '@/lib/roles';
 
 /**
 User of the open session, as the API returns it after a sign-up or a login.
@@ -7,7 +7,7 @@ User of the open session, as the API returns it after a sign-up or a login.
 export interface SessionUser {
   id: string;
   nickname: string;
-  roles: readonly string[];
+  role: number;
 }
 
 /**
@@ -36,9 +36,9 @@ export function getSessionUser(): SessionUser | null {
 /**
 Home of the highest role (CU1.2); the player lands on their home (mockup J03).
 */
-export function homePathFor(roles: readonly string[]): '/admin' | '/organizer' | '/home' {
-  if (roles.includes(Role.Administrator)) {
+export function homePathFor(role: number): '/admin' | '/organizer' | '/home' {
+  if (hasRole(role, Role.Administrator)) {
     return '/admin';
   }
-  return roles.includes(Role.Organizer) ? '/organizer' : '/home';
+  return hasRole(role, Role.Organizer) ? '/organizer' : '/home';
 }

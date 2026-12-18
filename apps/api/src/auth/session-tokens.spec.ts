@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
 import { JwtService } from '@nestjs/jwt';
 
+import { Role } from './roles';
 import {
   ACCESS_TOKEN_AUDIENCE,
   ACCESS_TOKEN_ISSUER,
@@ -14,7 +15,7 @@ import {
 } from './session-tokens';
 
 const SECRET = 'test-secret-of-at-least-32-chars!';
-const CLAIMS = { sub: 'user-id', roles: ['JOUEUR'], sid: 'session-id' };
+const CLAIMS = { sub: 'user-id', role: Role.Player, sid: 'session-id' };
 
 function encode(part: object): string {
   return Buffer.from(JSON.stringify(part)).toString('base64url');
@@ -68,7 +69,16 @@ describe('AccessTokenService', () => {
 
   it('verify_tokenWithoutSessionId_returnsUndefined', async () => {
     const jwt = new JwtService({ secret: SECRET });
-    const token = await jwt.signAsync({ sub: 'user-id', roles: ['JOUEUR'] });
+    const token = await jwt.signAsync({ sub: 'user-id', role: Role.Player });
+
+    await expect(service().verify(token)).resolves.toBeUndefined();
+  });
+
+  it('verify_tokenWithAnUnknownRole_returnsUndefined', async () => {
+    const token = await new JwtService(accessTokenJwtOptions(SECRET)).signAsync({
+      ...CLAIMS,
+      role: 3,
+    });
 
     await expect(service().verify(token)).resolves.toBeUndefined();
   });

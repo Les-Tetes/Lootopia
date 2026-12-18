@@ -5,6 +5,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
+import { isRole } from './roles';
+
+import type { Role } from './roles';
 import type { JwtModuleOptions } from '@nestjs/jwt';
 
 export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
@@ -26,10 +29,10 @@ export function accessTokenJwtOptions(secret: string): JwtModuleOptions {
   };
 }
 
-// Claims of the access token: user id (sub), role codes and session id (sid).
+// Claims of the access token: user id (sub), role (0, 1 or 2) and session id (sid).
 export interface AccessTokenClaims {
   sub: string;
-  roles: string[];
+  role: Role;
   sid: string;
 }
 
@@ -71,7 +74,7 @@ export class AccessTokenService {
       return undefined;
     }
     return isAccessTokenClaims(payload)
-      ? { sub: payload.sub, roles: payload.roles, sid: payload.sid }
+      ? { sub: payload.sub, role: payload.role, sid: payload.sid }
       : undefined;
   }
 }
@@ -80,11 +83,6 @@ function isAccessTokenClaims(payload: unknown): payload is AccessTokenClaims {
   if (typeof payload !== 'object' || payload === null) {
     return false;
   }
-  const { sub, roles, sid } = payload as Record<string, unknown>;
-  return (
-    typeof sub === 'string' &&
-    typeof sid === 'string' &&
-    Array.isArray(roles) &&
-    roles.every((role) => typeof role === 'string')
-  );
+  const { sub, role, sid } = payload as Record<string, unknown>;
+  return typeof sub === 'string' && typeof sid === 'string' && isRole(role);
 }

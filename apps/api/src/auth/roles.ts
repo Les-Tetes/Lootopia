@@ -1,17 +1,20 @@
-// Role codes of the ROLE table (cahier § 4.2, § 7.4). They are cumulative but given separately: an
-// administrator is not an organizer unless the Organizer role was given too (least privilege).
+// Roles of an account (UTILISATEUR.role, cahier § 4.2, § 7.4). One integer per account, hierarchical:
+// an administrator can do everything an organizer can, an organizer everything a player can.
 export const Role = {
-  Player: 'JOUEUR',
-  Organizer: 'ORGANISATEUR',
-  Administrator: 'ADMINISTRATEUR',
+  Player: 0,
+  Organizer: 1,
+  Administrator: 2,
 } as const;
 
-export type RoleCode = (typeof Role)[keyof typeof Role];
+export type Role = (typeof Role)[keyof typeof Role];
 
-// True when the route asks for no role, or when the caller holds at least one of the roles it lists.
-export function hasRequiredRole(
-  callerRoles: readonly string[],
-  requiredRoles: readonly RoleCode[],
-): boolean {
-  return requiredRoles.length === 0 || requiredRoles.some((role) => callerRoles.includes(role));
+const ROLE_VALUES = new Set<number>([Role.Player, Role.Organizer, Role.Administrator]);
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'number' && ROLE_VALUES.has(value);
+}
+
+// True when the caller's role is at least the minimum the route asks for.
+export function hasMinimumRole(callerRole: Role, minimumRole: Role): boolean {
+  return callerRole >= minimumRole;
 }
