@@ -25,6 +25,7 @@ export interface Environment {
   // Number of reverse proxies in front of the API (Caddy, cahier § 8.9) whose X-Forwarded-For is trusted
   // to find the client IP address; 0 when the API is reached directly.
   readonly trustedProxyHops: number;
+  readonly mail: MailSettings;
 }
 
 export interface RateLimit {
@@ -32,9 +33,27 @@ export interface RateLimit {
   readonly windowMs: number;
 }
 
+// SMTP server and sender of the e-mails (cahier § 8.1). Defaults match the local Mailpit of compose.yaml.
+export interface MailSettings {
+  readonly host: string;
+  readonly port: number;
+  // true: TLS from the start (port 465); false: STARTTLS when the server offers it.
+  readonly secure: boolean;
+  // Both set or both absent (Mailpit needs no authentication).
+  readonly auth?: { readonly user: string; readonly password: string };
+  // Sender shown to the recipient, for example "Lootopia <no-reply@lootopia.fr>".
+  readonly from: string;
+}
+
 const DEFAULT_PORT = 3000;
 const DATABASE_PROTOCOLS = new Set(['postgresql:', 'postgres:']);
 const DEVELOPMENT_ENVIRONMENTS = new Set(['development', 'test']);
+const DEFAULT_SMTP_HOST = 'localhost';
+const DEFAULT_SMTP_PORT = 1025;
+const MAX_PORT = 65_535;
+const DEFAULT_MAIL_FROM = 'Lootopia <no-reply@lootopia.local>';
+// A sender must contain an address: "name@domain" alone or "Name <name@domain>".
+const MAIL_FROM_PATTERN = /^(?:[^<>@\s]+@[^<>@\s]+|[^<>]*<[^<>@\s]+@[^<>@\s]+>)$/u;
 const ORIGIN_PROTOCOLS = new Set(['http:', 'https:']);
 const DEFAULT_RATE_LIMIT = 60;
 const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
@@ -89,6 +108,67 @@ function validateDatabaseUrl(rawUrl: string | undefined): string {
     );
   }
   return url;
+}
+
+// An unset or blank variable reads as undefined, so that its default applies.
+function readOptional(rawValue: string | undefined): string | undefined {
+  const value = rawValue?.trim() ?? '';
+  return value === '' ? undefined : value;
+}
+
+function validateSmtpPort(rawPort: string | undefined): number {
+  if (rawPort === undefined) {
+    return DEFAULT_SMTP_PORT;
+  }
+  const port = Number(rawPort);
+  if (!Number.isSafeInteger(port) || port < 1 || port > MAX_PORT) {
+    throw new Error('Invalid configuration: SMTP_PORT must be an integer between 1 and 65535.');
+  }
+  return port;
+}
+
+function isSmtpSecure(rawSecure: string | undefined): boolean {
+  if (rawSecure === undefined || rawSecure === 'false') {
+    return false;
+  }
+  if (rawSecure === 'true') {
+    return true;
+  }
+  throw new Error('Invalid configuration: SMTP_SECURE must be true or false.');
+}
+
+// The messages never include the password.
+function validateSmtpAuth(variables: NodeJS.ProcessEnv): MailSettings['auth'] {
+  const user = readOptional(variables['SMTP_USER']);
+  const password = readOptional(variables['SMTP_PASSWORD']);
+  if (user === undefined && password === undefined) {
+    return undefined;
+  }
+  if (user === undefined || password === undefined) {
+    throw new Error('Invalid configuration: SMTP_USER and SMTP_PASSWORD must be set together.');
+  }
+  return { user, password };
+}
+
+function validateMailFrom(rawFrom: string | undefined): string {
+  const from = rawFrom ?? DEFAULT_MAIL_FROM;
+  if (!MAIL_FROM_PATTERN.test(from)) {
+    throw new Error(
+      'Invalid configuration: MAIL_FROM must contain an e-mail address, such as Lootopia <no-reply@example.org>.',
+    );
+  }
+  return from;
+}
+
+function validateMailSettings(variables: NodeJS.ProcessEnv): MailSettings {
+  const auth = validateSmtpAuth(variables);
+  return {
+    host: readOptional(variables['SMTP_HOST']) ?? DEFAULT_SMTP_HOST,
+    port: validateSmtpPort(readOptional(variables['SMTP_PORT'])),
+    secure: isSmtpSecure(readOptional(variables['SMTP_SECURE'])?.toLowerCase()),
+    ...(auth !== undefined && { auth }),
+    from: validateMailFrom(readOptional(variables['MAIL_FROM'])),
+  };
 }
 
 // The message never includes the secret itself.
@@ -176,6 +256,7 @@ export function validateEnvironment(variables: NodeJS.ProcessEnv): Environment {
         ) * MS_PER_SECOND,
     },
     trustedProxyHops: validateTrustedProxyHops(variables['TRUSTED_PROXY_HOPS']),
+    mail: validateMailSettings(variables),
     filesDirectory: resolveFilesDirectory(variables['FILES_DIRECTORY']),
     jwtSecret: validateJwtSecret(variables['JWT_SECRET']),
     isRefreshCookieSecure: !DEVELOPMENT_ENVIRONMENTS.has(nodeEnvironment),

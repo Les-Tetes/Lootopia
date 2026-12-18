@@ -18,6 +18,12 @@ export function createTestEnvironment(overrides: Partial<Environment> = {}): Env
     // Test value only, never used to sign a real token.
     jwtSecret: 'test-secret-of-at-least-32-chars!',
     isRefreshCookieSecure: false,
+    mail: {
+      host: 'localhost',
+      port: 1025,
+      secure: false,
+      from: 'Lootopia <no-reply@lootopia.local>',
+    },
     ...overrides,
   };
 }

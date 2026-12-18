@@ -23,6 +23,7 @@ const environment: Environment = {
   // Never signs a token here: only the length is checked.
   jwtSecret: 'unused-openapi-generation-placeholder',
   isRefreshCookieSecure: false,
+  mail: { host: 'localhost', port: 1025, secure: false, from: 'openapi@localhost' },
 };
 
 async function writeOpenApiDocument(): Promise<void> {

@@ -35,9 +35,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Serveur SMTP de test : reçoit les e-mails des tests d'intégration (cahier § 8.9)
+      mailpit:
+        image: axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+        ports:
+          - 127.0.0.1:1025:1025
+          - 127.0.0.1:8025:8025
     env:
       # Identifiants du conteneur éphémère ci-dessus : pas un secret
       DATABASE_URL: postgresql://lootopia:lootopia@localhost:5432/lootopia_test
+      # Mailpit ci-dessus : SMTP sur le port 1025 (valeur par défaut de l'API), API web sur le port 8025
+      MAILPIT_URL: http://localhost:8025
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4

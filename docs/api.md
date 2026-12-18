@@ -187,3 +187,99 @@ accepted; the login updates `derniere_connexion_le`.
 - **Extension members.** A module can add RFC 9457 extension members to a problem with
   `extensions: { reason: '...' }` in the exception body: flat values only (text, number, boolean, null), never a standard
   member, and never on a 5xx.
+
+## Background jobs
+
+A pg-boss queue runs inside the API process (cahier § 8.1, § 8.9). Its jobs are kept in PostgreSQL, in the
+`pgboss` schema, which pg-boss creates and migrates at startup: no Prisma migration is needed. It connects with
+`DATABASE_URL`, so the database user of the API needs the `CREATE` privilege on the database (to create the schema
+at the first start) and owns the `pgboss` schema; a user limited to reading and writing rows cannot start the API.
+The code lives in `apps/api/src/jobs/job-queue.service.ts`. The API refuses to start when the queue cannot start (database
+unreachable at startup). The queue has its own pool of 5 connections, on top of Prisma's (10): count them in the
+`max_connections` budget of PostgreSQL. Each worker polls every 5 seconds, and takes the next job at once while jobs
+wait. pg-boss deletes the finished jobs every hour. On shutdown, running jobs get 30 seconds to finish (an SMTP call
+is bounded by 30 s of inactivity): the deployment must wait longer than that before killing the process (for
+example `stop_grace_period: 40s` in Docker Compose); an interrupted job is retried.
+
+- **Job on demand**: in the service of the feature, declare the queue and its worker in `onModuleInit()` (the
+  queue starts on first use), then add jobs from anywhere. The options (retries, retention) are applied again at
+  each start, so a change takes effect at the next deployment:
+
+  ```ts
+  public async onModuleInit(): Promise<void> {
+    await this.jobQueue.addWorker<ExportRequest>('data-export', { retryLimit: 3 }, async (job) => {
+      await this.buildArchive(job.data.userId);
+    });
+  }
+
+  await this.jobQueue.send('data-export', { userId });
+  ```
+
+  The handler throws to have the job retried; after `retryLimit` retries the job stays `failed`. Put only
+  identifiers in the job data, not personal data: by default pg-boss keeps a job 7 days in the database after it
+  is completed or failed (`deleteAfterSeconds`).
+- **Scheduled job (cron)**: same place, one call. The cron expression is read in Paris time, and each occurrence
+  runs on one API instance only:
+
+  ```ts
+  await this.jobQueue.schedule('expired-sessions-purge', '0 3 * * *', async () => {
+    await this.purgeExpiredSessions();
+  });
+  ```
+
+  A queue name is unique: letters, digits, `-`, `_` or `.`. Log through the Nest `Logger`, never with an e-mail
+  address or other personal data in clear: log an identifier (user id, job id); if an address must appear, mask it
+  with `maskEmail()` (`c***@***.org`, in `apps/api/src/mail/`); log errors with `describeError()`
+  (`apps/api/src/logging/`).
+
+## E-mails
+
+`MailService.send(message)` (`apps/api/src/mail/`) puts the e-mail on the `mail` queue and returns at once. A worker
+sends it by SMTP with Nodemailer. A failed sending is retried 5 times, 1 minute apart then doubling (about half an
+hour of SMTP outage covered), then the job is left `failed`. Each SMTP call is bounded (connection and greeting
+10 s, inactivity 30 s); a job still active after 10 minutes is retried. A mail job holds the whole e-mail: it is
+deleted about 1 day after it is sent or abandoned (1 day plus up to 1 hour for the maintenance). The SMTP connection
+is kept open between two e-mails. With `SMTP_SECURE=false`, the API requires STARTTLS (the e-mails and the
+credentials never travel in clear), except towards a server on the same machine without credentials (`localhost`,
+`127.0.0.1` or `::1`, the local Mailpit): a relay without STARTTLS on another host (another container,
+`host.docker.internal`) is refused and its e-mails end `failed`. The logs name the mail job by its id, never the
+recipient, and the error by its class and code only; the job output keeps only that description too, never the
+SMTP error (it quotes the address). The recipient must be one bare address (`camille@example.org`): a list
+(`a@x.fr, b@y.fr`), a display name (`Camille <camille@example.org>`) or a line break is refused by `send()` with a
+400 error, so that an e-mail with a one-time link cannot reach a second person.
+
+The queue does not limit the number of e-mails: a route that sends one (registration, password reset) must keep its
+rate limit, and, when the e-mail can be asked for someone else's address, limit the sendings per recipient (for
+example one password reset e-mail per address every few minutes), so that nobody can flood a mailbox.
+
+The job data holds the whole message, links included, for about 1 day in the `pgboss.job` table: a link carrying a
+one-time token (password reset, address verification) can be read there by anyone with access to the database or
+its backups while the token is still valid. Give such tokens a short lifetime.
+
+- **SMTP settings**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` / `SMTP_PASSWORD`, `MAIL_FROM`
+  (`apps/api/.env.example`). By default the e-mails go to the Mailpit of `compose.yaml`: read them on
+  http://localhost:8025. In production only these variables change; the credentials stay in the environment file
+  of the server, never in the repository.
+- **Adding an e-mail**: write a function that builds the message in French, with a plain text version **and** an
+  HTML version, and pass every value inserted in the HTML through `escapeHtml()` (a pseudo may contain `<`). A link
+  (`href`) is built by the server from `PWA_ORIGIN`, never taken from a user value: `escapeHtml()` does not stop a
+  `javascript:` URL:
+
+  ```ts
+  export function passwordResetEmail(to: string, pseudo: string, link: string): MailMessage {
+    return {
+      to,
+      subject: 'Réinitialisation de votre mot de passe',
+      text: `Bonjour ${pseudo},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien : ${link}\n\nL’équipe Lootopia`,
+      html: htmlLayout(
+        'Réinitialisation de votre mot de passe',
+        `<p>Bonjour ${escapeHtml(pseudo)},</p><p><a href="${escapeHtml(link)}">Choisir un nouveau mot de passe</a></p>`,
+      ),
+    };
+  }
+
+  await this.mailService.send(passwordResetEmail(user.email, user.pseudo, link));
+  ```
+
+- **Tests**: `apps/api/src/mail/mail.integration.spec.ts` sends through the real queue to Mailpit (`MAILPIT_URL`,
+  default http://localhost:8025) and checks the retries on an SMTP failure; it needs `docker compose up -d`.

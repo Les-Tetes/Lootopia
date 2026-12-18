@@ -34,6 +34,12 @@ describe('validateEnvironment', () => {
       trustedProxyHops: 0,
       jwtSecret: JWT_SECRET,
       isRefreshCookieSecure: true,
+      mail: {
+        host: 'localhost',
+        port: 1025,
+        secure: false,
+        from: 'Lootopia <no-reply@lootopia.local>',
+      },
     });
   });
 

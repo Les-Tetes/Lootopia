@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 
 import { createTestEnvironment } from './config/testing/test-environment';
 import { configureApp } from './configure-app';
+import { JobQueueService } from './jobs/job-queue.service';
 import { PrismaService } from './prisma/prisma.service';
 import { isLocalDatabaseUrl } from './prisma/testing/local-database-url';
 
@@ -51,9 +52,17 @@ async function readDatabaseUrl(): Promise<string> {
 async function startApp(databaseUrl: string): Promise<INestApplication> {
   const environment = createTestEnvironment({ databaseUrl });
   const { AppModule } = await appModule;
+  // The job queue is tested in mail.integration.spec.ts; pg-boss could not start on the unreachable database.
   const moduleReference = await Test.createTestingModule({
     imports: [AppModule.forRoot(environment)],
-  }).compile();
+  })
+    .overrideProvider(JobQueueService)
+    .useValue({
+      addWorker: async () => {
+        await Promise.resolve();
+      },
+    })
+    .compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
   configureApp(app, environment);
