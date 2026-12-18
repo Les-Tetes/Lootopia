@@ -21,7 +21,7 @@ export interface Migration {
 const MIGRATION_FILE = /^\d{4}_[\da-z_]+\.sql$/u;
 
 // One runner at a time per database (two deployments started together): any constant key works.
-const MIGRATION_LOCK_KEY = 8_216_082;
+export const MIGRATION_LOCK_KEY = 8_216_082;
 
 const CREATE_TRACKING_TABLE = `
   CREATE TABLE IF NOT EXISTS migration_schema (
@@ -89,17 +89,34 @@ function checkApplied(migrations: Migration[], applied: Map<string, string>): vo
   }
 }
 
-// A new file numbered below an applied one (two branches adding the same number) would run in a
-// different order than on a fresh database: it stops the run.
-function checkOrder(pending: Migration[], applied: Map<string, string>): void {
+// Two files with the same number (two branches adding the next one) would run in the alphabetical
+// order of their suffixes: the run stops before any connection is opened. A file already applied
+// cannot be renamed (its name is recorded), so the one not yet applied takes the next number.
+function checkNumbers(migrations: Migration[]): void {
+  const owners = new Map<string, string>();
+  for (const { name } of migrations) {
+    const number = name.slice(0, 4);
+    const owner = owners.get(number);
+    if (owner !== undefined) {
+      throw new Error(
+        `Migrations ${owner} and ${name} have the same number: rename the one not yet applied to the next number (an applied file cannot be renamed).`,
+      );
+    }
+    owners.set(number, name);
+  }
+}
+
+// A number below an applied one would run in a different order than on a fresh database: it stops the run.
+function checkOrder(migrations: Migration[], applied: Map<string, string>): void {
   let last: string | undefined;
   for (const name of applied.keys()) {
     if (last === undefined || compareNames(name, last) > 0) {
       last = name;
     }
   }
-  const late = pending.find(
-    (migration) => last !== undefined && compareNames(migration.name, last) < 0,
+  const late = migrations.find(
+    (migration) =>
+      last !== undefined && !applied.has(migration.name) && compareNames(migration.name, last) < 0,
   );
   if (late !== undefined) {
     throw new Error(
@@ -108,18 +125,35 @@ function checkOrder(pending: Migration[], applied: Map<string, string>): void {
   }
 }
 
-// Runs a cleanup step whose failure (a lost connection) must not hide the error being reported.
-async function didSucceed(step: () => Promise<unknown>): Promise<boolean> {
+// What one run knows about its connection: a cleanup step that fails (or a lost connection) marks it
+// broken, so it is destroyed instead of going back to the pool.
+interface Run {
+  client: PoolClient;
+  logError: (message: string) => void;
+  markBroken: () => void;
+}
+
+// The class and the code of an error (ECONNRESET, 57P01...), never its message: it can name the host.
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return 'unknown error';
+  }
+  const { code } = error as { code?: unknown };
+  return typeof code === 'string' ? `${error.name} ${code}` : error.name;
+}
+
+// Runs a cleanup step whose failure must not hide the error being reported.
+async function cleanup(run: Run, step: string, values?: unknown[]): Promise<void> {
   try {
-    await step();
-    return true;
-  } catch {
-    // Ignored on purpose: the caller already has an error to report.
-    return false;
+    await run.client.query(step, values);
+  } catch (error: unknown) {
+    run.markBroken();
+    run.logError(`Cleanup step failed (${describeError(error)})`);
   }
 }
 
-async function apply(client: PoolClient, migration: Migration): Promise<void> {
+async function apply(run: Run, migration: Migration): Promise<void> {
+  const { client } = run;
   await client.query('BEGIN');
   try {
     await client.query(migration.sql);
@@ -127,48 +161,67 @@ async function apply(client: PoolClient, migration: Migration): Promise<void> {
     await client.query('COMMIT');
   } catch (error: unknown) {
     // A broken connection must not hide the statement that failed: its error is the one reported.
-    await didSucceed(async () => await client.query('ROLLBACK'));
+    await cleanup(run, 'ROLLBACK');
     throw error;
   }
 }
 
 async function migrateLocked(
-  client: PoolClient,
+  run: Run,
   migrations: Migration[],
   log: (message: string) => void,
 ): Promise<string[]> {
+  const { client } = run;
   await client.query(CREATE_TRACKING_TABLE);
   const applied = await appliedChecksums(client);
   checkApplied(migrations, applied);
+  checkOrder(migrations, applied);
   const pending = migrations.filter((migration) => !applied.has(migration.name));
-  checkOrder(pending, applied);
   for (const migration of pending) {
-    await apply(client, migration);
+    await apply(run, migration);
     log(`Applied ${migration.name}`);
   }
   return pending.map((migration) => migration.name);
 }
 
-// Returns the names of the migrations applied by this run; throws at the first failure.
+// Returns the names of the migrations applied by this run; throws at the first failure. Progress goes
+// to `log`, connection problems to `logError` (stderr for the script).
 export async function runMigrations(
   pool: Pool,
   migrations: Migration[],
   log: (message: string) => void,
+  logError: (message: string) => void = log,
 ): Promise<string[]> {
-  const client = await pool.connect();
-  // A connection that could not release the lock is destroyed: closing it frees the lock.
-  let isUnlocked = true;
+  checkNumbers(migrations);
+  let isBroken = false;
+  const markBroken = (): void => {
+    isBroken = true;
+  };
+  const run: Run = { client: await pool.connect(), logError, markBroken };
+  // A connection lost during the run emits 'error' on the client: without a listener the process
+  // dies on an uncaught exception. The running query rejects too, so only class and code are logged.
+  const onClientError = (error: Error): void => {
+    markBroken();
+    logError(`Database connection lost (${describeError(error)})`);
+  };
+  run.client.on('error', onClientError);
   try {
-    await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
     try {
-      return await migrateLocked(client, migrations, log);
+      // Waits for another runner, up to the lock_timeout of the connection (migrate.ts sets one).
+      await run.client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+    } catch (error: unknown) {
+      // The lock may have been granted although the answer was lost: closing the connection frees it.
+      markBroken();
+      throw error;
+    }
+    try {
+      return await migrateLocked(run, migrations, log);
     } finally {
       // A failing unlock (lost connection) must not hide the real error.
-      isUnlocked = await didSucceed(
-        async () => await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]),
-      );
+      await cleanup(run, 'SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
     }
   } finally {
-    client.release(!isUnlocked);
+    run.client.off('error', onClientError);
+    run.client.release(isBroken);
   }
 }

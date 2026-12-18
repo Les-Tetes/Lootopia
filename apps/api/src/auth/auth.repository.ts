@@ -126,7 +126,10 @@ export class AuthRepository {
               EXISTS (SELECT 1 FROM utilisateur WHERE lower(pseudo) = lower($2)) AS "nickname"`,
       [email, nickname],
     );
-    return row ?? { email: false, nickname: false };
+    if (row === undefined) {
+      throw new Error('EXISTS query returned no row');
+    }
+    return row;
   }
 
   // One transaction: the account, its Player role and its first session; returns their ids.

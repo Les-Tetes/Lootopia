@@ -252,6 +252,9 @@ describe('unique positions (RG-08)', () => {
 
       await tx.query('UPDATE etape SET ordre = 3 - ordre WHERE id_chasse = $1', [huntId]);
 
+      // Force the deferred check now: the transaction is rolled back, so it would never run otherwise.
+      await expect(tx.query('SET CONSTRAINTS ALL IMMEDIATE')).resolves.toBeDefined();
+
       const rows = await tx.query('SELECT titre FROM etape WHERE id_chasse = $1 ORDER BY ordre', [
         huntId,
       ]);

@@ -16,7 +16,7 @@ The project rules are in `CLAUDE.md` (role of the AI, Conventional Commits, bran
 - `gh` signed in with push rights on Les-Tetes/Lootopia and the `project` scope (`gh auth refresh -s project`, for the board status), Docker (Compose v2), Node.js from `.nvmrc`, Python 3 (YAML check), Playwright Chromium (`npx playwright install chromium`).
 - Agents `lootopia-worker` and `lootopia-worker-sonnet`: in `.claude/agents/` of the repo.
 - Plugin `unit-tests-skills` (skills `generate-test-cases`, `generate-tests`): declared in `.claude/settings.json`, Claude Code offers to install it when the folder is trusted.
-- Plugin `postgres-optimisation`: comes from the team's claude.ai plugin catalog (not a public marketplace); each member enables it from that catalog before running a database review cycle.
+- Plugins `postgres-optimisation` and `nosql-optimisation`: come from the team's claude.ai plugin catalog (not a public marketplace); each member enables them from that catalog before running a database review cycle.
 - `/code-review` is built into Claude Code.
 - `<repo>` below means the main checkout (first path of `git worktree list`), wherever it is on your machine.
 
@@ -35,6 +35,7 @@ The project rules are in `CLAUDE.md` (role of the AI, Conventional Commits, bran
 - An issue is **ready** when every issue it names after « Dépend de » is closed (merged into `develop`). `scripts/ready-issues.sh` computes it. Take the lowest ready number that has no open PR, no assignee other than the user, and no `vague-deps` tag. For a `vague-deps` issue (« dépend des modules… »), ask the user before starting it.
 - Never start an issue whose dependency is only in an unmerged PR (no stacked branches).
 - When you start an issue: `gh issue edit <n> --add-assignee @me` so the collaborators see it is taken, and `bash .claude/skills/lootopia-manager/scripts/set-status.sh <n> "In progress"` to move it on the « Lootopia » project board.
+- - A ticket you create (a follow-up found during a review, a split): French body in the format of `docs/tickets.md`, English title `P001-<NNN> <summary>`, then `bash .claude/skills/lootopia-manager/scripts/set-status.sh <n> "Backlog"` so it shows on the board.
 - One issue = one lot = one branch `<type>/P001-<NNN>-<short-desc>` (team convention, e.g. `feat/P001-009-email-signup`: Conventional Commits type, the ticket code, then a lowercase dashed description without accents) and one PR titled `<type>: P001-<NNN> <short description>` (e.g. `feat: P001-009 add email signup`) and one worktree `<repo>/.claude/worktrees/<branch with / replaced by ->`.
 
 ## 3. Lot pipeline
@@ -47,11 +48,11 @@ Agents (defined in `.claude/agents/`): `lootopia-worker` (Opus) for implementati
 2. **review cycles** — **one agent = one cycle of one review type**. Types, in this order, each only if relevant:
    - **UI/UX** if `apps/web` screens change;
    - **performance** if API hot paths, front bundle or rendering change;
-   - **database** if the SQL schema, migrations or queries change (with Skill `postgres-optimisation:postgres-optimisation`);
+   - **database** if the SQL schema, migrations or queries change (with Skill `postgres-optimisation:postgres-optimisation`), or MongoDB, Redis or a cache change (with Skill `nosql-optimisation:nosql-optimisation`); both skills if the issue touches both;
    - **legal** if personal data processing, consent, retention or legal texts change (RGPD);
    - **security** always for code, and always **last**.
    MAJOR = exploitable security or privacy hole, data loss or corruption, wrong result in a normal flow, crash, or a legal text made false, with a concrete scenario; everything else is minor. Cycle 1 reviews the whole branch, cycle k≥2 only the diff since the previous cycle. Every finding is fixed (majors and minors) with tests. A cycle with a major → you launch a fresh agent for the next cycle of the same type; no major → move to the next type. Max 4 cycles per type; a major at cycle 4 → report to the user.
-3. The **last** cycle opens the PR to `develop` (title Conventional Commits in English, body with `Closes #<n>`, what was done and why, the test plan, any « décision requise »), gets the GitHub checks green, then requests a review from every other team member (`gh pr edit --add-reviewer`, collaborators minus the author) so they are notified the PR is ready. It **never merges**.
+3. The **last** cycle opens the PR to `develop` (title Conventional Commits in English, body in French with `Closes #<n>`, what was done and why, the test plan, any « décision requise »), gets the GitHub checks green, then requests a review from every other team member (`gh pr edit --add-reviewer`, collaborators minus the author) so they are notified the PR is ready. It **never merges**.
 4. You: `bash .claude/skills/lootopia-manager/scripts/set-status.sh <n> "In review"` (the issue, not the PR); never set « Done », the merge does it. `mcp__ccd_pr__set_monitor` on the PR with `auto_fix=false, address_comments=false`, log it in `queue.md` and `plan.md`, report to the user in ≤ 5 lines, then **start the next ready issue** without waiting.
 
 ### While PRs wait for review
@@ -59,11 +60,12 @@ Agents (defined in `.claude/agents/`): `lootopia-worker` (Opus) for implementati
 - A collaborator's review (changes requested or comments) on one of your PRs: after the current agent finishes, resume the issue's last agent with `SendMessage` if it still has context, otherwise launch a **feedback** agent (template). It fixes, re-runs the local CI, pushes. It never posts on the PR and nobody on our side (agent or manager) ever resolves a review thread or hides a comment: only the comment's author does. Give the user a short summary of what changed so they can answer the reviewer.
 - Any PR you open (including manager-made ones): request a review from every other collaborator right away.
 - A PR approved but not merged: leave it, the collaborators merge.
-- A PR merged: clean up (worktree with `git worktree remove`, `git worktree prune`, local branch; remote branch if not auto-deleted), `git pull --ff-only` in the main checkout, re-run `ready-issues.sh`; newly unblocked issues join the queue.
+- A PR merged or closed: clean up the worktree (`git worktree remove`, `git worktree prune`), delete the local branch, and delete the remote branch (`git push origin --delete <branch>`) only if its head is still the PR's last head (`gh pr view <pr> --json headRefOid`); otherwise keep it and tell the user. Never delete a branch the user asked to keep (listed in memory). Then `git pull --ff-only` in the main checkout, re-run `ready-issues.sh`; newly unblocked issues join the queue.
 - `develop` moved while a branch is in progress: the agent merges `origin/develop` into it (no rebase, no force-push).
 
 ## 4. Talking to the user
 
+- Language on GitHub: PR and issue **bodies in French**; PR titles, issue titles and commits in **English**.
 - Reply in **English, terse**. When the user writes French, open with `> **Your message:** <English translation>`.
 - Decisions that are the team's (architecture, scope, product choices, legal wording, an ESLint or Sonar rule exception): batch them in one `AskUserQuestion` (≤ 4 questions, recommended option first). Record answers in `<lot>-decisions.md` and in memory when durable.
 - Agents never guess: they write « décision requise » in their notes; you ask the user.

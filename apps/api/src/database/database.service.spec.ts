@@ -104,6 +104,18 @@ describe('DatabaseService health check', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
+  it('constructor_always_sendsTheSessionTimeoutsToThePool', async () => {
+    const service = createService();
+
+    const { options } = (service as unknown as { pool: { options: Record<string, unknown> } }).pool;
+
+    expect(options).toMatchObject({
+      statement_timeout: 10_000,
+      idle_in_transaction_session_timeout: 15_000,
+    });
+    await service.onModuleDestroy();
+  });
+
   it('closes the pool when the module is destroyed', async () => {
     const service = createService();
     // Nothing connected: ending the pool really happens, without a server.

@@ -4,15 +4,10 @@ import { AuthRepository } from './auth.repository';
 
 import type { DatabaseService, Queryable } from '../database/database.service';
 
-// Typed as the generic query function: a jest.fn mock cannot be (TS2322).
-const queryReturningNoRow: Queryable['query'] = async () => {
-  await Promise.resolve();
-  return [];
-};
-
 // A database whose INSERT ... RETURNING gives no row, as a trigger hiding it would.
 function databaseReturningNoRow(): DatabaseService {
-  const queryable: Queryable = { query: queryReturningNoRow };
+  const query = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]);
+  const queryable = { query } as unknown as Queryable;
   return {
     query: queryable.query,
     transaction: jest.fn(
@@ -34,5 +29,15 @@ describe('AuthRepository.createPlayer', () => {
         session: { tokenHash: 'h', userAgent: null, expiresAt: new Date() },
       }),
     ).rejects.toThrow('INSERT returned no row');
+  });
+});
+
+describe('AuthRepository.findTakenIdentifiers', () => {
+  it('findTakenIdentifiers_queryReturnsNoRow_throwsInsteadOfReadingNotTaken', async () => {
+    const repository = new AuthRepository(databaseReturningNoRow());
+
+    await expect(repository.findTakenIdentifiers('a@example.test', 'a')).rejects.toThrow(
+      'EXISTS query returned no row',
+    );
   });
 });

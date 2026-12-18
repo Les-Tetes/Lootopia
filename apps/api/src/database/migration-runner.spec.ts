@@ -18,27 +18,56 @@ interface FakeDatabase {
   released: () => boolean;
   // True when the client was released with the destroy flag.
   wasDestroyed: () => boolean;
+  // Messages logged by the runner.
+  logs: string[];
+  // Number of 'error' listeners currently on the client, and a way to emit one.
+  errorListenerCount: () => number;
+  emitError: (error: Error) => void;
 }
 
 interface FakeOptions {
   recorded?: [string, string][];
   // Statements that fail whatever the migration, as when the connection is lost.
   failing?: string[];
+  // Called with every statement received, before it is answered.
+  onStatement?: (sql: string) => void;
+}
+
+// The 'error' listeners of a client, as an EventEmitter keeps them.
+function errorEmitter(): {
+  on: (event: string, listener: (error: Error) => void) => void;
+  off: (event: string, listener: (error: Error) => void) => void;
+  count: () => number;
+  emit: (error: Error) => void;
+} {
+  const listeners = new Set<(error: Error) => void>();
+  return {
+    on: (_event, listener): void => {
+      listeners.add(listener);
+    },
+    off: (_event, listener): void => {
+      listeners.delete(listener);
+    },
+    count: (): number => listeners.size,
+    emit: (error): void => {
+      for (const listener of listeners) {
+        listener(error);
+      }
+    },
+  };
 }
 
 // Answers the runner's queries from memory; a migration whose SQL contains FAIL throws.
-function fakeDatabase({ recorded = [], failing = [] }: FakeOptions = {}): FakeDatabase {
+function fakeDatabase({
+  recorded = [],
+  failing = [],
+  onStatement,
+}: FakeOptions = {}): FakeDatabase {
   const statements: string[] = [];
   const committed = new Map(recorded);
   let pendingRecord: [string, string] | undefined;
   let isReleased = false;
   let isDestroyed = false;
-  // Rows answered to a read, undefined for a write.
-  function rowsRead(sql: string): unknown[] | undefined {
-    return sql.startsWith('SELECT nom AS name')
-      ? [...committed].map(([name, checksum]) => ({ name, checksum }))
-      : undefined;
-  }
   function write(sql: string, values: string[]): void {
     if (sql.startsWith('INSERT INTO migration_schema')) {
       pendingRecord = [values[0] ?? '', values[1] ?? ''];
@@ -51,18 +80,22 @@ function fakeDatabase({ recorded = [], failing = [] }: FakeOptions = {}): FakeDa
   }
   async function query(sql: string, values: string[] = []): Promise<{ rows: unknown[] }> {
     statements.push(sql.trim());
+    onStatement?.(sql);
     await (sql.includes('FAIL') ? Promise.reject(new Error('syntax error')) : Promise.resolve());
     if (failing.some((statement) => sql.startsWith(statement))) {
       throw new Error('Connection terminated');
     }
-    const rows = rowsRead(sql);
-    if (rows === undefined) {
+    if (!sql.startsWith('SELECT nom AS name')) {
       write(sql, values);
+      return { rows: [] };
     }
-    return { rows: rows ?? [] };
+    return { rows: [...committed].map(([name, checksum]) => ({ name, checksum })) };
   }
+  const errors = errorEmitter();
   const client = {
     query,
+    on: errors.on,
+    off: errors.off,
     release: (shouldDestroy?: boolean): void => {
       isReleased = true;
       isDestroyed = shouldDestroy === true;
@@ -77,6 +110,9 @@ function fakeDatabase({ recorded = [], failing = [] }: FakeOptions = {}): FakeDa
     recorded: committed,
     released: () => isReleased,
     wasDestroyed: () => isDestroyed,
+    logs: [],
+    errorListenerCount: errors.count,
+    emitError: errors.emit,
   };
 }
 
@@ -88,8 +124,8 @@ const FIRST = migration('0001_init');
 const SECOND = migration('0002_second');
 
 async function run(database: FakeDatabase, migrations: Migration[]): Promise<string[]> {
-  return await runMigrations(database.pool, migrations, () => {
-    // Progress messages are not asserted here.
+  return await runMigrations(database.pool, migrations, (message) => {
+    database.logs.push(message);
   });
 }
 
@@ -242,6 +278,55 @@ describe('runMigrations: failure', () => {
       'Migration 0001_other is numbered before 0002_second, already applied',
     );
     expect(database.statements).not.toContain('BEGIN');
+  });
+});
+
+describe('runMigrations: broken connection', () => {
+  it('runMigrations_rollbackFailsButUnlockWorks_destroysTheConnection', async () => {
+    const database = fakeDatabase({ failing: ['ROLLBACK'] });
+
+    await expect(run(database, [migration('0001_failing', 'FAIL')])).rejects.toThrow(
+      'syntax error',
+    );
+    expect(database.wasDestroyed()).toBe(true);
+    expect(database.logs).toEqual(['Cleanup step failed (Error)']);
+  });
+
+  it('runMigrations_lockFails_destroysTheConnection', async () => {
+    const database = fakeDatabase({ failing: ['SELECT pg_advisory_lock'] });
+
+    await expect(run(database, [FIRST])).rejects.toThrow('Connection terminated');
+    expect(database.wasDestroyed()).toBe(true);
+  });
+
+  it('runMigrations_connectionLostDuringTheRun_logsTheClassOnlyAndDestroysTheConnection', async () => {
+    // The listener is attached before the first statement: the emit must not throw.
+    const database: FakeDatabase = fakeDatabase({
+      onStatement: (sql) => {
+        if (sql === 'BEGIN') {
+          database.emitError(
+            Object.assign(new Error('read ECONNRESET db.internal:5432'), { code: 'ECONNRESET' }),
+          );
+        }
+      },
+    });
+
+    await run(database, [FIRST]);
+
+    expect(database.logs).toContain('Database connection lost (Error ECONNRESET)');
+    expect(database.logs.join(' ')).not.toContain('db.internal');
+    expect(database.wasDestroyed()).toBe(true);
+    expect(database.errorListenerCount()).toBe(0);
+  });
+
+  it('runMigrations_twoFilesWithTheSameNumber_throwsAndAppliesNothing', async () => {
+    const database = fakeDatabase({ recorded: [[FIRST.name, FIRST.checksum]] });
+
+    await expect(run(database, [FIRST, migration('0002_a'), migration('0002_b')])).rejects.toThrow(
+      'Migrations 0002_a and 0002_b have the same number',
+    );
+    // Refused before any connection is used: no lock, no tracking table.
+    expect(database.statements).toEqual([]);
   });
 
   it('runMigrations_always_holdsTheAdvisoryLockFirst', async () => {

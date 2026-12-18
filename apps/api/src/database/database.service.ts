@@ -107,7 +107,8 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
 
   /*
   Runs the work in one transaction on one connection: committed if it resolves, rolled back if it
-  throws. Keep it short: the rows it writes stay locked until the end.
+  throws. Keep it short: the rows it writes stay locked until the end. Do no other work inside it
+  (hashing, files, HTTP): the server ends a session idle in a transaction for more than 15 s.
   */
   public async transaction<T>(work: (transaction: Queryable) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
