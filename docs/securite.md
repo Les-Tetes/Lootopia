@@ -52,7 +52,8 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
   Caddy (P001-069, #84), couvrirait aussi ce trafic.
 - Derrière Caddy, l'adresse vue par l'API est celle du proxy : `TRUSTED_PROXY_HOPS=1` fait lire l'adresse du client dans
   `X-Forwarded-For` (réglage `trust proxy` d'Express). À 0 (défaut, API jointe directement), cet en-tête est ignoré, car un
-  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler (au plus 5).
+  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler (au plus 5) : laissé à 0 derrière Caddy, tous
+  les joueurs partagent la même adresse, donc 20 connexions par quart d'heure pour tout le site (RG-18, ci-dessous).
 - `POST /auth/login` a en plus ses propres limites (RG-18, P001-012) : cinq échecs pour un même couple (adresse e-mail
   saisie, adresse IP) bloquent ce couple 15 minutes, et une adresse IP a droit à 20 tentatives par quart d'heure. Réponse
   `429` (`code: LOGIN_BLOCKED`), identique que l'adresse corresponde ou non à un compte. Détail :
