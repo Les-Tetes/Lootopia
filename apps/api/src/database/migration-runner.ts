@@ -21,7 +21,7 @@ export interface Migration {
 const MIGRATION_FILE = /^\d{4}_[\da-z_]+\.sql$/u;
 
 // One runner at a time per database (two deployments started together): any constant key works.
-const MIGRATION_LOCK_KEY = 8_216_082;
+export const MIGRATION_LOCK_KEY = 8_216_082;
 
 const CREATE_TRACKING_TABLE = `
   CREATE TABLE IF NOT EXISTS migration_schema (
@@ -90,20 +90,24 @@ function checkApplied(migrations: Migration[], applied: Map<string, string>): vo
 }
 
 // Two files with the same number (two branches adding the next one) would run in the alphabetical
-// order of their suffixes, and a number below an applied one would run in a different order than on a
-// fresh database: both stop the run.
-function checkOrder(migrations: Migration[], applied: Map<string, string>): void {
+// order of their suffixes: the run stops before any connection is opened. A file already applied
+// cannot be renamed (its name is recorded), so the one not yet applied takes the next number.
+function checkNumbers(migrations: Migration[]): void {
   const owners = new Map<string, string>();
   for (const { name } of migrations) {
     const number = name.slice(0, 4);
     const owner = owners.get(number);
     if (owner !== undefined) {
       throw new Error(
-        `Migrations ${owner} and ${name} have the same number: give one the next number.`,
+        `Migrations ${owner} and ${name} have the same number: rename the one not yet applied to the next number (an applied file cannot be renamed).`,
       );
     }
     owners.set(number, name);
   }
+}
+
+// A number below an applied one would run in a different order than on a fresh database: it stops the run.
+function checkOrder(migrations: Migration[], applied: Map<string, string>): void {
   let last: string | undefined;
   for (const name of applied.keys()) {
     if (last === undefined || compareNames(name, last) > 0) {
@@ -122,18 +126,20 @@ function checkOrder(migrations: Migration[], applied: Map<string, string>): void
 }
 
 // What one run knows about its connection: a cleanup step that fails (or a lost connection) marks it
-// broken, so it is destroyed instead of going back to the pool, and is logged by error class only.
-class Run {
-  public isBroken = false;
+// broken, so it is destroyed instead of going back to the pool.
+interface Run {
+  client: PoolClient;
+  logError: (message: string) => void;
+  markBroken: () => void;
+}
 
-  public constructor(
-    public readonly client: PoolClient,
-    public readonly log: (message: string) => void,
-  ) {}
-
-  public markBroken(): void {
-    this.isBroken = true;
+// The class and the code of an error (ECONNRESET, 57P01...), never its message: it can name the host.
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return 'unknown error';
   }
+  const { code } = error as { code?: unknown };
+  return typeof code === 'string' ? `${error.name} ${code}` : error.name;
 }
 
 // Runs a cleanup step whose failure must not hide the error being reported.
@@ -142,7 +148,7 @@ async function cleanup(run: Run, step: string, values?: unknown[]): Promise<void
     await run.client.query(step, values);
   } catch (error: unknown) {
     run.markBroken();
-    run.log(`Cleanup step failed (${error instanceof Error ? error.name : 'unknown error'})`);
+    run.logError(`Cleanup step failed (${describeError(error)})`);
   }
 }
 
@@ -160,8 +166,12 @@ async function apply(run: Run, migration: Migration): Promise<void> {
   }
 }
 
-async function migrateLocked(run: Run, migrations: Migration[]): Promise<string[]> {
-  const { client, log } = run;
+async function migrateLocked(
+  run: Run,
+  migrations: Migration[],
+  log: (message: string) => void,
+): Promise<string[]> {
+  const { client } = run;
   await client.query(CREATE_TRACKING_TABLE);
   const applied = await appliedChecksums(client);
   checkApplied(migrations, applied);
@@ -174,36 +184,44 @@ async function migrateLocked(run: Run, migrations: Migration[]): Promise<string[
   return pending.map((migration) => migration.name);
 }
 
-// Returns the names of the migrations applied by this run; throws at the first failure.
+// Returns the names of the migrations applied by this run; throws at the first failure. Progress goes
+// to `log`, connection problems to `logError` (stderr for the script).
 export async function runMigrations(
   pool: Pool,
   migrations: Migration[],
   log: (message: string) => void,
+  logError: (message: string) => void = log,
 ): Promise<string[]> {
-  const run = new Run(await pool.connect(), log);
+  checkNumbers(migrations);
+  let isBroken = false;
+  const markBroken = (): void => {
+    isBroken = true;
+  };
+  const run: Run = { client: await pool.connect(), logError, markBroken };
   // A connection lost during the run emits 'error' on the client: without a listener the process
-  // dies on an uncaught exception. The running query rejects too, so only the class is logged.
+  // dies on an uncaught exception. The running query rejects too, so only class and code are logged.
   const onClientError = (error: Error): void => {
-    run.markBroken();
-    log(`Database connection lost (${error.name})`);
+    markBroken();
+    logError(`Database connection lost (${describeError(error)})`);
   };
   run.client.on('error', onClientError);
   try {
     try {
+      // Waits for another runner, up to the lock_timeout of the connection (migrate.ts sets one).
       await run.client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
     } catch (error: unknown) {
       // The lock may have been granted although the answer was lost: closing the connection frees it.
-      run.markBroken();
+      markBroken();
       throw error;
     }
     try {
-      return await migrateLocked(run, migrations);
+      return await migrateLocked(run, migrations, log);
     } finally {
       // A failing unlock (lost connection) must not hide the real error.
       await cleanup(run, 'SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
     }
   } finally {
     run.client.off('error', onClientError);
-    run.client.release(run.isBroken);
+    run.client.release(isBroken);
   }
 }

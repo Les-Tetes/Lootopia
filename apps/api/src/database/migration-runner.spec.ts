@@ -304,14 +304,16 @@ describe('runMigrations: broken connection', () => {
     const database: FakeDatabase = fakeDatabase({
       onStatement: (sql) => {
         if (sql === 'BEGIN') {
-          database.emitError(new Error('read ECONNRESET db.internal:5432'));
+          database.emitError(
+            Object.assign(new Error('read ECONNRESET db.internal:5432'), { code: 'ECONNRESET' }),
+          );
         }
       },
     });
 
     await run(database, [FIRST]);
 
-    expect(database.logs).toContain('Database connection lost (Error)');
+    expect(database.logs).toContain('Database connection lost (Error ECONNRESET)');
     expect(database.logs.join(' ')).not.toContain('db.internal');
     expect(database.wasDestroyed()).toBe(true);
     expect(database.errorListenerCount()).toBe(0);
@@ -323,7 +325,8 @@ describe('runMigrations: broken connection', () => {
     await expect(run(database, [FIRST, migration('0002_a'), migration('0002_b')])).rejects.toThrow(
       'Migrations 0002_a and 0002_b have the same number',
     );
-    expect(database.statements).not.toContain('BEGIN');
+    // Refused before any connection is used: no lock, no tracking table.
+    expect(database.statements).toEqual([]);
   });
 
   it('runMigrations_always_holdsTheAdvisoryLockFirst', async () => {

@@ -6,8 +6,8 @@ import type { DatabaseService, Queryable } from '../database/database.service';
 
 // A database whose INSERT ... RETURNING gives no row, as a trigger hiding it would.
 function databaseReturningNoRow(): DatabaseService {
-  const query = jest.fn<Queryable['query']>().mockResolvedValue([]);
-  const queryable: Queryable = { query };
+  const query = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]);
+  const queryable = { query } as unknown as Queryable;
   return {
     query: queryable.query,
     transaction: jest.fn(

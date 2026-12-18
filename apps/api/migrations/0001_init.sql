@@ -446,17 +446,17 @@ WHERE "statut" = 'OUVERT';
 
 -- One position per parent (RG-08 relies on the order): the unique constraint is deferred so a reordering
 -- can swap positions inside one transaction; its index also serves the ordered reads.
--- Consequences of DEFERRABLE: a duplicate is reported by the COMMIT (or SET CONSTRAINTS ... IMMEDIATE),
--- not by the offending statement, so map SQLSTATE 23505 around the whole transaction; and
--- INSERT ... ON CONFLICT cannot use these constraints (PostgreSQL refuses a deferrable arbiter).
+-- Consequences of DEFERRABLE, for the three constraints below (etape, option_qcm, indice): a duplicate
+-- is reported by the COMMIT (or SET CONSTRAINTS ... IMMEDIATE), not by the offending statement, so the
+-- code that writes these tables must catch SQLSTATE 23505 around the whole database.transaction(...)
+-- call, not around a single tx.query; and INSERT ... ON CONFLICT cannot use these constraints
+-- (PostgreSQL refuses a deferrable arbiter).
 ALTER TABLE "etape" ADD CONSTRAINT "etape_id_chasse_ordre_key" UNIQUE ("id_chasse", "ordre") DEFERRABLE INITIALLY DEFERRED;
 
--- One position per parent (RG-08 relies on the order): the unique constraint is deferred so a reordering
--- can swap positions inside one transaction; its index also serves the ordered reads.
+-- Same deferred position constraint as etape (see the note above on 23505 at COMMIT).
 ALTER TABLE "option_qcm" ADD CONSTRAINT "option_qcm_id_etape_ordre_key" UNIQUE ("id_etape", "ordre") DEFERRABLE INITIALLY DEFERRED;
 
--- One position per parent (RG-08 relies on the order): the unique constraint is deferred so a reordering
--- can swap positions inside one transaction; its index also serves the ordered reads.
+-- Same deferred position constraint as etape (see the note above on 23505 at COMMIT).
 ALTER TABLE "indice" ADD CONSTRAINT "indice_id_etape_ordre_key" UNIQUE ("id_etape", "ordre") DEFERRABLE INITIALLY DEFERRED;
 
 -- CreateIndex
