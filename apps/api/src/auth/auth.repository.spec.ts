@@ -4,10 +4,15 @@ import { AuthRepository } from './auth.repository';
 
 import type { DatabaseService, Queryable } from '../database/database.service';
 
+// Typed as the generic query function: a jest.fn mock cannot be (TS2322).
+const queryReturningNoRow: Queryable['query'] = async () => {
+  await Promise.resolve();
+  return [];
+};
+
 // A database whose INSERT ... RETURNING gives no row, as a trigger hiding it would.
 function databaseReturningNoRow(): DatabaseService {
-  const query = jest.fn<Queryable['query']>().mockResolvedValue([]);
-  const queryable: Queryable = { query };
+  const queryable: Queryable = { query: queryReturningNoRow };
   return {
     query: queryable.query,
     transaction: jest.fn(
