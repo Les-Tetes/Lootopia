@@ -151,7 +151,8 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
   first). Roles are cumulative but given separately (cahier § 4.2): an administrator without the Organizer role gets 403
   on the organizer routes. The roles are read from the access token (claim `roles`), not from the database on each
   call: a role given or removed takes effect with the next access token (next login, or the renewal of P001-011), at
-  most 15 minutes later. A route that has both `@Public()` and `@Roles()` requires the role.
+  most 15 minutes later. A route that has both `@Public()` and `@Roles()` requires the role. A `@Roles()` on a
+  controller and another on one of its handlers both apply: a handler cannot loosen the role of its controller.
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
   `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id), issuer `lootopia-api` and audience `lootopia-pwa`
   (another JWT signed with the same secret is refused). The
@@ -212,7 +213,8 @@ accepted; the login updates `derniere_connexion_le`.
    `@Roles()` also documents the bearer token, the 401 and the 403 in OpenAPI.
 3. **Public route:** `@Public()` on the handler, never on the class (a later route of the controller would be open).
    The test `roles.integration.spec.ts` lists the public routes: adding one means updating its list on purpose.
-4. **Test it:** that test also fails if a route under `/organizer` or `/admin` does not require exactly its role.
+4. **Test it:** that test also fails if a route under `/organizer` or `/admin` does not require exactly its role, or if
+   Express serves a route it does not list (a module prefix added with `RouterModule`, for example).
    Add the 401 (no token) and 403 (wrong role) cases of the new route to its integration tests. The rights on a
    resource (owner of a hunt, RG-16) are checked in the service, after the role.
 

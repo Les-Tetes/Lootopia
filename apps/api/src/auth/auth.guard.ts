@@ -8,10 +8,9 @@ import { isAccountActive } from './account-status';
 import { AuthRepository } from './auth.repository';
 import { PUBLIC_ROUTE_KEY } from './public.decorator';
 import { hasRequiredRole } from './roles';
-import { REQUIRED_ROLES_KEY } from './roles.decorator';
+import { requiredRoleLevels } from './roles.decorator';
 import { AccessTokenService } from './session-tokens';
 
-import type { RoleCode } from './roles';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 
 // Set on the request for the controllers: who calls, with which roles and session.
@@ -82,16 +81,13 @@ export class AuthGuard implements CanActivate {
 
   public async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
-    const requiredRoles = this.reflector.getAllAndOverride<RoleCode[] | undefined>(
-      REQUIRED_ROLES_KEY,
-      targets,
-    );
+    const roleLevels = requiredRoleLevels(this.reflector, targets);
     const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(
       PUBLIC_ROUTE_KEY,
       targets,
     );
     // A route that asks for a role is never public, even if it also says @Public().
-    if (isPublic === true && requiredRoles === undefined) {
+    if (isPublic === true && roleLevels.length === 0) {
       return true;
     }
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -101,9 +97,10 @@ export class AuthGuard implements CanActivate {
     }
     /*
     The roles of the access token: a role given or removed takes effect with the next token (login,
-    or refresh once P001-011 renews it), at most 15 minutes later.
+    or refresh once P001-011 renews it), at most 15 minutes later. The @Roles() of the handler and
+    the one of its controller both apply.
     */
-    if (!hasRequiredRole(user.roles, requiredRoles ?? [])) {
+    if (roleLevels.some((roles) => !hasRequiredRole(user.roles, roles))) {
       throw insufficientRole();
     }
     request.user = user;

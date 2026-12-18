@@ -3,11 +3,11 @@
 import { describe, expect, it } from '@jest/globals';
 import { Controller, Get, Module, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { DiscoveryModule, DiscoveryService, Reflector } from '@nestjs/core';
+import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 
 import { Public, PUBLIC_ROUTE_KEY } from './public.decorator';
 import { Role } from './roles';
-import { REQUIRED_ROLES_KEY, Roles } from './roles.decorator';
+import { requiredRoleLevels, Roles } from './roles.decorator';
 import { PASSWORD, useAuthTestApp } from './testing/auth-test-app';
 
 import type { RoleCode } from './roles';
@@ -51,6 +51,17 @@ class TestPublicWithRoleController {
   }
 }
 
+// A handler cannot loosen the role of its controller: both @Roles() apply.
+@Roles(Role.Administrator)
+@Controller('test-class-and-handler-roles')
+class TestClassAndHandlerRolesController {
+  @Roles(Role.Player)
+  @Get()
+  public read(): { family: string } {
+    return { family: 'class-and-handler-roles' };
+  }
+}
+
 @Module({
   imports: [DiscoveryModule],
   controllers: [
@@ -58,6 +69,7 @@ class TestPublicWithRoleController {
     TestOrganizerController,
     TestAdminController,
     TestPublicWithRoleController,
+    TestClassAndHandlerRolesController,
   ],
 })
 class TestRoleRoutesModule {}
@@ -168,24 +180,45 @@ describe('role matrix (cahier § 4.3, CR-1)', () => {
   });
 });
 
+describe('roles on a controller and on its handler', () => {
+  it('roles_handlerRoleUnderAController_bothRolesApply', async () => {
+    const playerToken = await accessTokenWithRoles([]);
+    const administratorToken = await accessTokenWithRoles([Role.Administrator]);
+
+    expect(await statusOf('/test-class-and-handler-roles', playerToken)).toBe(403);
+    expect(await statusOf('/test-class-and-handler-roles', administratorToken)).toBe(200);
+  });
+});
+
 interface RouteAccess {
   route: string;
   isPublic: boolean;
-  roles: RoleCode[];
+  roleLevels: RoleCode[][];
 }
 
-// The handlers of a controller class: its own methods that carry a route path.
 type Handler = (...arguments_: never[]) => unknown;
 
-function handlersOf(controller: object): Handler[] {
-  return Object.values(Object.getOwnPropertyDescriptors(controller))
-    .map((descriptor): unknown => descriptor.value)
+// The route handlers of a controller, inherited ones included (MetadataScanner walks the prototype chain).
+function handlersOf(prototype: object): Handler[] {
+  return new MetadataScanner()
+    .getAllMethodNames(prototype)
+    .map((name): unknown => Reflect.get(prototype, name))
     .filter((value): value is Handler => typeof value === 'function');
 }
 
+// '/admin/', ['admin', 'x'] -> every path, without empty segments (leading, trailing or doubled slashes).
+function pathsOf(value: unknown): string[] {
+  const paths: unknown[] = Array.isArray(value) ? value : [value ?? ''];
+  return paths.map((path) =>
+    String(path)
+      .split('/')
+      .filter((part) => part !== '')
+      .join('/'),
+  );
+}
+
 function joinPath(controllerPath: string, handlerPath: string): string {
-  const parts = [controllerPath, handlerPath].filter((part) => part !== '' && part !== '/');
-  return `/${parts.join('/')}`;
+  return `/${[controllerPath, handlerPath].filter((part) => part !== '').join('/')}`;
 }
 
 // Every route of the application, with what AuthGuard reads on it (same metadata, same precedence).
@@ -199,37 +232,51 @@ function listRoutes(): RouteAccess[] {
       if (typeof metatype !== 'function') {
         return [];
       }
-      const controllerPath = reflector.get<string | undefined>(PATH_METADATA, metatype) ?? '';
-      const prototype = metatype.prototype as object;
-      return handlersOf(prototype)
-        .filter(
-          (handler) => reflector.get<string | undefined>(PATH_METADATA, handler) !== undefined,
-        )
-        .map((handler) => {
-          const handlerPath = reflector.get<string>(PATH_METADATA, handler);
+      const controllerPaths = pathsOf(reflector.get<unknown>(PATH_METADATA, metatype));
+      return handlersOf(metatype.prototype as object)
+        .filter((handler) => reflector.get<unknown>(PATH_METADATA, handler) !== undefined)
+        .flatMap((handler) => {
           const method: string =
             RequestMethod[reflector.get<RequestMethod>(METHOD_METADATA, handler)];
-          const targets = [handler, metatype];
-          const roles = reflector.getAllAndOverride<RoleCode[] | undefined>(
-            REQUIRED_ROLES_KEY,
-            targets,
+          const roleLevels = requiredRoleLevels(reflector, [handler, metatype]);
+          const isPublic = reflector.getAllAndOverride<boolean | undefined>(PUBLIC_ROUTE_KEY, [
+            handler,
+            metatype,
+          ]);
+          return controllerPaths.flatMap((controllerPath) =>
+            pathsOf(reflector.get<unknown>(PATH_METADATA, handler)).map((handlerPath) => ({
+              route: `${method} ${joinPath(controllerPath, handlerPath)}`,
+              isPublic: isPublic === true && roleLevels.length === 0,
+              roleLevels,
+            })),
           );
-          const isPublic = reflector.getAllAndOverride<boolean | undefined>(
-            PUBLIC_ROUTE_KEY,
-            targets,
-          );
-          return {
-            route: `${method} ${joinPath(controllerPath, handlerPath)}`,
-            isPublic: isPublic === true && roles === undefined,
-            roles: roles ?? [],
-          };
         });
     });
 }
 
-// Exactly the role of the family: @Roles(Role.Organizer, Role.Administrator) on /admin would let organizers in.
-function requiresOnly(roles: RoleCode[], role: RoleCode): boolean {
-  return roles.length > 0 && roles.every((required) => required === role);
+interface ExpressLayer {
+  route?: { path: string; methods: Record<string, boolean> };
+}
+
+// The routes Express really serves, without the /api/v1 prefix: a module prefix (RouterModule) shows up here.
+function listServedRoutes(): string[] {
+  const express = auth.app().getHttpAdapter().getInstance() as {
+    router: { stack: ExpressLayer[] };
+  };
+  return express.router.stack.flatMap(({ route }) =>
+    route === undefined
+      ? []
+      : Object.keys(route.methods).map(
+          (method) => `${method.toUpperCase()} ${route.path.replace(/^\/api\/v1(?=\/)/u, '')}`,
+        ),
+  );
+}
+
+// Exactly the role of the family on one level: @Roles(Role.Organizer, Role.Administrator) on /admin would let organizers in.
+function requiresOnly(roleLevels: RoleCode[][], role: RoleCode): boolean {
+  return roleLevels.some(
+    (roles) => roles.length > 0 && roles.every((required) => required === role),
+  );
 }
 
 describe('route inventory (deny by default)', () => {
@@ -244,12 +291,19 @@ describe('route inventory (deny by default)', () => {
 
   it('inventory_organizerAndAdminRoutes_requireTheirRole', () => {
     const misprotected = listRoutes().filter(
-      ({ route, roles }) =>
-        (/^\w+ \/organizer(?:\/|$)/u.test(route) && !requiresOnly(roles, Role.Organizer)) ||
-        (/^\w+ \/admin(?:\/|$)/u.test(route) && !requiresOnly(roles, Role.Administrator)),
+      ({ route, roleLevels }) =>
+        (/^\w+ \/organizer(?:\/|$)/u.test(route) && !requiresOnly(roleLevels, Role.Organizer)) ||
+        (/^\w+ \/admin(?:\/|$)/u.test(route) && !requiresOnly(roleLevels, Role.Administrator)),
     );
 
     expect(listRoutes().map((access) => access.route)).toContain('GET /admin');
     expect(misprotected).toEqual([]);
+  });
+
+  it('inventory_listsEveryRouteExpressServes', () => {
+    const listed = new Set(listRoutes().map((access) => access.route));
+
+    expect(listServedRoutes()).toContain('GET /admin');
+    expect(listServedRoutes().filter((route) => !listed.has(route))).toEqual([]);
   });
 });
