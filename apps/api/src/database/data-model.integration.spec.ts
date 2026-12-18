@@ -164,6 +164,24 @@ describe('data model: defaults', () => {
   });
 });
 
+describe('data model: setting changes (RG-25)', () => {
+  it('dates a setting at each change, even when the update leaves the date out', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      await tx.query(
+        "UPDATE parametre SET date_modification = '2020-01-01T00:00:00Z' WHERE code_parametre = 'PLAFOND_COURONNES_CHASSE'",
+      );
+
+      const setting = await one<{ modifiedAt: Date }>(
+        tx,
+        `UPDATE parametre SET valeur = '60' WHERE code_parametre = 'PLAFOND_COURONNES_CHASSE'
+         RETURNING date_modification AS "modifiedAt"`,
+      );
+
+      expect(setting.modifiedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    });
+  });
+});
+
 describe('data model: physical deletion of a hunt', () => {
   it('deletes its steps and its badges with it', async () => {
     await database.inRolledBackTransaction(async (tx) => {
