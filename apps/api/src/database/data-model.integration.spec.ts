@@ -3,9 +3,11 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  countRows,
   createPlayerAndHunt,
   createStep,
   createUser,
+  one,
   useTestDatabase,
 } from './testing/data-model-fixtures';
 
@@ -13,12 +15,13 @@ const database = useTestDatabase();
 
 describe('data model: schema created by the migrations', () => {
   it('creates the 25 tables of § 7.2 and drops the technical table version_schema', async () => {
-    const tables = await database.client().$queryRaw<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_name <> '_prisma_migrations'
-      ORDER BY table_name`;
+    const { rows } = await database.pool().query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name NOT IN ('_prisma_migrations', 'migration_schema')
+       ORDER BY table_name`,
+    );
 
-    expect(tables.map((table) => table.table_name)).toEqual([
+    expect(rows.map((table) => table.table_name)).toEqual([
       'badge',
       'blocage_connexion',
       'chasse',
@@ -48,11 +51,20 @@ describe('data model: schema created by the migrations', () => {
   });
 
   it('stores every date with its time zone', async () => {
-    const columns = await database.client().$queryRaw<{ column_name: string }[]>`
-      SELECT column_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND data_type = 'timestamp without time zone'`;
+    const { rows } = await database.pool().query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND data_type = 'timestamp without time zone'`,
+    );
 
-    expect(columns).toEqual([]);
+    expect(rows).toEqual([]);
+  });
+
+  it('records every migration file with its checksum', async () => {
+    const { rows } = await database
+      .pool()
+      .query<{ name: string }>('SELECT nom AS name FROM migration_schema ORDER BY nom');
+
+    expect(rows.map((row) => row.name)).toContain('0001_baseline');
   });
 });
 
@@ -60,13 +72,15 @@ describe('data model: secret columns', () => {
   // Every text column whose name looks like a secret is listed and reviewed here: a new one
   // (a plaintext token, a reset code, a TOTP secret...) makes this test fail until it is reviewed.
   it('stores passwords, tokens and download links only as hashes', async () => {
-    const columns = await database.client().$queryRaw<{ column: string }[]>`
-      SELECT table_name || '.' || column_name AS column FROM information_schema.columns
-      WHERE table_schema = 'public' AND data_type IN ('text', 'character varying')
-        AND column_name ~ '(mdp|jeton|lien|cle|code|secret|token|password|url|valeur)'
-      ORDER BY 1`;
+    const { rows } = await database.pool().query<{ column: string }>(
+      `SELECT table_name || '.' || column_name AS column FROM information_schema.columns
+       WHERE table_schema = 'public' AND data_type IN ('text', 'character varying', 'character')
+         AND table_name <> 'migration_schema'
+         AND column_name ~ '(mdp|jeton|lien|cle|code|secret|token|password|url|valeur)'
+       ORDER BY 1`,
+    );
 
-    expect(columns.map(({ column }) => column)).toEqual([
+    expect(rows.map(({ column }) => column)).toEqual([
       'badge.visuel_url', // public image
       'blocage_connexion.cle', // HMAC-SHA256 with a server secret
       'chasse.code_acces', // shared access code of a private hunt, not a credential
@@ -92,9 +106,11 @@ describe('data model: secret columns', () => {
 
 describe('data model: reference data inserted by the migrations', () => {
   it('inserts the three roles', async () => {
-    const roles = await database.client().role.findMany({ orderBy: { code: 'asc' } });
+    const { rows } = await database
+      .pool()
+      .query('SELECT code_role AS code, libelle AS label FROM role ORDER BY code_role');
 
-    expect(roles).toEqual([
+    expect(rows).toEqual([
       { code: 'ADMINISTRATEUR', label: 'Administrateur' },
       { code: 'JOUEUR', label: 'Joueur' },
       { code: 'ORGANISATEUR', label: 'Organisateur' },
@@ -102,11 +118,13 @@ describe('data model: reference data inserted by the migrations', () => {
   });
 
   it('inserts the crown reward ceiling of a hunt, set to 50 (RG-25)', async () => {
-    const setting = await database
-      .client()
-      .setting.findUnique({ where: { code: 'PLAFOND_COURONNES_CHASSE' } });
+    const { rows } = await database
+      .pool()
+      .query(
+        "SELECT valeur AS value FROM parametre WHERE code_parametre = 'PLAFOND_COURONNES_CHASSE'",
+      );
 
-    expect(setting?.value).toBe('50');
+    expect(rows).toEqual([{ value: '50' }]);
   });
 });
 
@@ -123,11 +141,14 @@ describe('data model: defaults', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
 
-      await expect(tx.hunt.findUniqueOrThrow({ where: { id: huntId } })).resolves.toMatchObject({
-        status: 'DRAFT',
-        hintPenaltySeconds: 300,
-        appearsAt: null,
-      });
+      await expect(
+        one(
+          tx,
+          `SELECT statut AS status, penalite_indice_s AS "hintPenaltySeconds",
+                  date_apparition AS "appearsAt" FROM chasse WHERE id_chasse = $1`,
+          [huntId],
+        ),
+      ).resolves.toEqual({ status: 'BROUILLON', hintPenaltySeconds: 300, appearsAt: null });
     });
   });
 
@@ -136,9 +157,9 @@ describe('data model: defaults', () => {
       const { huntId } = await createPlayerAndHunt(tx);
       const stepId = await createStep(tx, huntId);
 
-      await expect(tx.step.findUniqueOrThrow({ where: { id: stepId } })).resolves.toMatchObject({
-        validationRadiusM: 5,
-      });
+      await expect(
+        one(tx, 'SELECT rayon_validation_m AS radius FROM etape WHERE id_etape = $1', [stepId]),
+      ).resolves.toEqual({ radius: 5 });
     });
   });
 });
@@ -148,31 +169,32 @@ describe('data model: physical deletion of a hunt', () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { huntId } = await createPlayerAndHunt(tx);
       await createStep(tx, huntId);
-      await tx.badge.create({
-        data: {
-          name: 'Finisher',
-          description: 'Hunt done',
-          scope: 'CHASSE',
-          condition: 'END',
-          huntId,
-        },
-      });
+      await tx.query(
+        `INSERT INTO badge (nom, description, portee, condition_obtention, id_chasse)
+         VALUES ('Finisher', 'Hunt done', 'CHASSE', 'END', $1)`,
+        [huntId],
+      );
 
-      await tx.hunt.delete({ where: { id: huntId } });
+      await tx.query('DELETE FROM chasse WHERE id_chasse = $1', [huntId]);
 
-      await expect(tx.step.count({ where: { huntId } })).resolves.toBe(0);
-      await expect(tx.badge.count({ where: { huntId } })).resolves.toBe(0);
+      await expect(countRows(tx, 'FROM etape WHERE id_chasse = $1', [huntId])).resolves.toBe(0);
+      await expect(countRows(tx, 'FROM badge WHERE id_chasse = $1', [huntId])).resolves.toBe(0);
     });
   });
 
   it('deletes the reports about the hunt with it (RG-24)', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
-      await tx.report.create({ data: { reason: 'Other', authorId: playerId, huntId } });
+      await tx.query(
+        "INSERT INTO signalement (motif, id_auteur, id_chasse) VALUES ('Other', $1, $2)",
+        [playerId, huntId],
+      );
 
-      await tx.hunt.delete({ where: { id: huntId } });
+      await tx.query('DELETE FROM chasse WHERE id_chasse = $1', [huntId]);
 
-      await expect(tx.report.count({ where: { huntId } })).resolves.toBe(0);
+      await expect(countRows(tx, 'FROM signalement WHERE id_chasse = $1', [huntId])).resolves.toBe(
+        0,
+      );
     });
   });
 });

@@ -10,11 +10,25 @@ import {
   createParticipationAndStep,
   createPlayerAndHunt,
   createUser,
+  one,
   UNIQUE_VIOLATION,
   useTestDatabase,
 } from './testing/data-model-fixtures';
 
+import type { Transaction } from './testing/data-model-fixtures';
+
 const database = useTestDatabase();
+
+// Runs the same INSERT twice: the second one must hit a unique constraint.
+async function expectDuplicateRejected(
+  tx: Transaction,
+  insert: string,
+  values: unknown[],
+): Promise<void> {
+  await tx.query(insert, values);
+
+  await expect(tx.query(insert, values)).rejects.toMatchObject(UNIQUE_VIOLATION);
+}
 
 describe('unique constraints of the accounts', () => {
   it('reject a duplicate user e-mail', async () => {
@@ -39,48 +53,44 @@ describe('unique constraints of the accounts', () => {
 
   it('reject a duplicate session token hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx);
-      const session = { tokenHash: 'same-hash', userAgent: 'jest', expiresAt: new Date(), userId };
-      await tx.session.create({ data: session });
-
-      await expect(tx.session.create({ data: session })).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expectDuplicateRejected(
+        tx,
+        `INSERT INTO session (jeton_hash, agent_utilisateur, date_expiration, id_utilisateur)
+         VALUES ('same-hash', 'jest', now(), $1)`,
+        [await createUser(tx)],
+      );
     });
   });
 
   it('reject a duplicate token hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx);
-      const token = {
-        type: 'REINITIALISATION_MDP',
-        tokenHash: 'same-hash',
-        expiresAt: new Date(),
-        userId,
-      };
-      await tx.token.create({ data: token });
-
-      await expect(tx.token.create({ data: token })).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expectDuplicateRejected(
+        tx,
+        `INSERT INTO jeton (type, jeton_hash, date_expiration, id_utilisateur)
+         VALUES ('REINITIALISATION_MDP', 'same-hash', now(), $1)`,
+        [await createUser(tx)],
+      );
     });
   });
 
   it('reject a duplicate data export link hash', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx);
-      await tx.dataExport.create({ data: { linkHash: 'same-hash', userId } });
-
-      await expect(
-        tx.dataExport.create({ data: { linkHash: 'same-hash', userId } }),
-      ).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expectDuplicateRejected(
+        tx,
+        `INSERT INTO demande_export (lien_hash, statut, id_utilisateur)
+         VALUES ('same-hash', 'DISPONIBLE', $1)`,
+        [await createUser(tx)],
+      );
     });
   });
 
   it('reject the same role given twice to a user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
-      const userId = await createUser(tx);
-      await tx.userRole.create({ data: { userId, roleCode: 'JOUEUR' } });
-
-      await expect(
-        tx.userRole.create({ data: { userId, roleCode: 'JOUEUR' } }),
-      ).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expectDuplicateRejected(
+        tx,
+        "INSERT INTO posseder (id_utilisateur, code_role) VALUES ($1, 'JOUEUR')",
+        [await createUser(tx)],
+      );
     });
   });
 });
@@ -98,11 +108,11 @@ describe('unique constraints of the hunts and participations', () => {
   it('reject a user in the access list of a hunt twice', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { playerId, huntId } = await createPlayerAndHunt(tx);
-      const entry = { huntId, userId: playerId, listType: 'AUTORISE' };
-      await tx.accessListEntry.create({ data: entry });
 
-      await expect(tx.accessListEntry.create({ data: entry })).rejects.toMatchObject(
-        UNIQUE_VIOLATION,
+      await expectDuplicateRejected(
+        tx,
+        "INSERT INTO filtrer (id_chasse, id_utilisateur, type_liste) VALUES ($1, $2, 'AUTORISE')",
+        [huntId, playerId],
       );
     });
   });
@@ -135,11 +145,12 @@ describe('composite keys of the game progress', () => {
   it('reject a step validated twice by a participation', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { participationId, stepId } = await createParticipationAndStep(tx);
-      const validation = { participationId, stepId, validatedAt: new Date(), mode: 'POSITION' };
-      await tx.stepValidation.create({ data: validation });
 
-      await expect(tx.stepValidation.create({ data: validation })).rejects.toMatchObject(
-        UNIQUE_VIOLATION,
+      await expectDuplicateRejected(
+        tx,
+        `INSERT INTO valider (id_participation, id_etape, date_validation, mode)
+         VALUES ($1, $2, now(), 'POSITION')`,
+        [participationId, stepId],
       );
     });
   });
@@ -147,32 +158,35 @@ describe('composite keys of the game progress', () => {
   it('reject a hint revealed twice by a participation', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const { participationId, stepId } = await createParticipationAndStep(tx);
-      const hint = await tx.hint.create({
-        data: { order: 1, type: 'TEXTE', content: 'Look up', stepId },
-      });
-      const reveal = { participationId, hintId: hint.id, penaltySeconds: 300 };
-      await tx.hintReveal.create({ data: reveal });
+      const hint = await one<{ id: string }>(
+        tx,
+        `INSERT INTO indice (ordre, type, contenu, id_etape)
+         VALUES (1, 'TEXTE', 'Look up', $1) RETURNING id_indice AS id`,
+        [stepId],
+      );
 
-      await expect(tx.hintReveal.create({ data: reveal })).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expectDuplicateRejected(
+        tx,
+        'INSERT INTO reveler (id_participation, id_indice, penalite_s) VALUES ($1, $2, 300)',
+        [participationId, hint.id],
+      );
     });
   });
 
   it('reject a badge obtained twice by a user', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);
-      const badge = await tx.badge.create({
-        data: {
-          name: 'Explorer',
-          description: 'First hunt',
-          scope: 'GLOBALE',
-          condition: 'FIRST_HUNT',
-        },
-      });
-      await tx.userBadge.create({ data: { userId, badgeId: badge.id } });
+      const badge = await one<{ id: string }>(
+        tx,
+        `INSERT INTO badge (nom, description, portee, condition_obtention)
+         VALUES ('Explorer', 'First hunt', 'GLOBALE', 'FIRST_HUNT') RETURNING id_badge AS id`,
+      );
 
-      await expect(
-        tx.userBadge.create({ data: { userId, badgeId: badge.id } }),
-      ).rejects.toMatchObject(UNIQUE_VIOLATION);
+      await expectDuplicateRejected(
+        tx,
+        'INSERT INTO obtenir (id_utilisateur, id_badge) VALUES ($1, $2)',
+        [userId, badge.id],
+      );
     });
   });
 });

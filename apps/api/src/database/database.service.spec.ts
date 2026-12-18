@@ -1,0 +1,201 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { Logger } from '@nestjs/common';
+import { Pool } from 'pg';
+
+import { createTestEnvironment } from '../config/testing/test-environment';
+
+import { DatabaseService } from './database.service';
+
+import type { PoolClient } from 'pg';
+
+// No connection is opened: the pool only connects on its first query, which is mocked here.
+function createService(): DatabaseService {
+  return new DatabaseService(
+    createTestEnvironment({ databaseUrl: 'postgresql://user:password@localhost:5432/test' }),
+  );
+}
+
+// A pool connection that records its statements; `failOn` makes one statement throw.
+function fakeClient(failOn?: string): {
+  client: PoolClient;
+  statements: string[];
+  release: jest.Mock;
+} {
+  const statements: string[] = [];
+  const release = jest.fn();
+  const client = {
+    query: jest.fn(async (text: string) => {
+      statements.push(text);
+      if (text === failOn) {
+        throw new Error(`${text} failed`);
+      }
+      return await Promise.resolve({ rows: [{ id: 'row-1' }] });
+    }),
+    release,
+  } as unknown as PoolClient;
+  jest
+    .spyOn(Pool.prototype, 'connect')
+    .mockImplementation(async () => await Promise.resolve(client));
+  return { client, statements, release };
+}
+
+describe('DatabaseService health check', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('reports the database as reachable when a query answers', async () => {
+    const service = createService();
+    jest.spyOn(service, 'query').mockResolvedValue([{ '?column?': 1 }]);
+
+    await expect(service.isDatabaseReachable()).resolves.toBe(true);
+  });
+
+  it('reports the database as unreachable when the query fails', async () => {
+    const service = createService();
+    jest.spyOn(service, 'query').mockRejectedValue(new Error('connection refused'));
+
+    await expect(service.isDatabaseReachable()).resolves.toBe(false);
+  });
+
+  it('reports the database as unreachable when the query never answers', async () => {
+    jest.useFakeTimers();
+    const service = createService();
+    jest.spyOn(service, 'query').mockReturnValue(
+      new Promise(() => {
+        // Never settles: the database accepted the connection but does not answer.
+      }),
+    );
+
+    const result = service.isDatabaseReachable();
+    await jest.advanceTimersByTimeAsync(5000);
+
+    await expect(result).resolves.toBe(false);
+  });
+
+  it('shares one query between concurrent health checks', async () => {
+    const service = createService();
+    const query = jest.spyOn(service, 'query').mockResolvedValue([{ '?column?': 1 }]);
+
+    const results = await Promise.all([
+      service.isDatabaseReachable(),
+      service.isDatabaseReachable(),
+    ]);
+
+    expect(results).toEqual([true, true]);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the pool when the module is destroyed', async () => {
+    const service = createService();
+    const end = jest.spyOn(Pool.prototype, 'end').mockImplementation(async () => {
+      await Promise.resolve();
+    });
+
+    await service.onModuleDestroy();
+
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DatabaseService.query', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('query_parameters_sendsThemApartFromTheTextAndReturnsTheRows', async () => {
+    const poolQuery = jest
+      .spyOn(Pool.prototype, 'query')
+      .mockImplementation(async () => await Promise.resolve({ rows: [{ id: 'row-1' }] }));
+
+    const rows = await createService().query('SELECT $1::text AS id', ["x'; DROP TABLE role; --"]);
+
+    expect(rows).toEqual([{ id: 'row-1' }]);
+    expect(poolQuery.mock.calls).toEqual([['SELECT $1::text AS id', ["x'; DROP TABLE role; --"]]]);
+  });
+});
+
+describe('DatabaseService.transaction', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('transaction_workResolves_commitsAndReturnsItsResult', async () => {
+    const { statements, release } = fakeClient();
+
+    const result = await createService().transaction(async (transaction) => {
+      await transaction.query('INSERT INTO role VALUES ($1, $2)', ['X', 'x']);
+      return 'done';
+    });
+
+    expect(result).toBe('done');
+    expect(statements).toEqual(['BEGIN', 'INSERT INTO role VALUES ($1, $2)', 'COMMIT']);
+    expect(release).toHaveBeenCalledWith(undefined);
+  });
+
+  it('transaction_workThrows_rollsBackAndRethrows', async () => {
+    const { statements, release } = fakeClient();
+
+    const actual = createService().transaction(async (transaction) => {
+      await transaction.query('INSERT INTO role VALUES ($1, $2)', ['X', 'x']);
+      throw new Error('second write refused');
+    });
+
+    await expect(actual).rejects.toThrow('second write refused');
+    expect(statements).toEqual(['BEGIN', 'INSERT INTO role VALUES ($1, $2)', 'ROLLBACK']);
+    expect(release).toHaveBeenCalledWith(undefined);
+  });
+
+  it('transaction_rollbackFails_destroysTheConnectionAndRethrowsTheFirstError', async () => {
+    const { release } = fakeClient('ROLLBACK');
+
+    const actual = createService().transaction(async () => {
+      await Promise.reject(new Error('write refused'));
+    });
+
+    await expect(actual).rejects.toThrow('write refused');
+    expect(release).toHaveBeenCalledWith(new Error('ROLLBACK failed'));
+  });
+});
+
+describe('DatabaseService health check logs', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('logs only the error class, once per outage', async () => {
+    const service = createService();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      // Silenced: the call itself is asserted.
+    });
+    jest
+      .spyOn(service, 'query')
+      .mockRejectedValue(new Error('authentication failed for user "secret-user"'));
+
+    await service.isDatabaseReachable();
+    await service.isDatabaseReachable();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('Database unreachable (Error)');
+  });
+
+  it('logs once when the database is reachable again', async () => {
+    const service = createService();
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
+      // Silenced: only the recovery log is asserted.
+    });
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {
+      // Silenced: the call itself is asserted.
+    });
+    const query = jest.spyOn(service, 'query').mockRejectedValueOnce(new Error('down'));
+
+    await service.isDatabaseReachable();
+    query.mockResolvedValue([{ '?column?': 1 }]);
+    await expect(service.isDatabaseReachable()).resolves.toBe(true);
+    await service.isDatabaseReachable();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith('Database reachable again');
+  });
+});

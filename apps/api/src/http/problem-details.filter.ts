@@ -2,6 +2,9 @@
 import { STATUS_CODES } from 'node:http';
 
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { DatabaseError } from 'pg';
+
+import { describeDatabaseError } from '../database/database-errors';
 
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
@@ -125,22 +128,16 @@ function readHttpOverrides(exception: HttpException, status: number): ProblemOve
   return readOverrides(exception.getResponse(), status >= 500);
 }
 
-// Prisma messages may repeat the query with its values (e-mail, hash): only the error class,
-// its code and the stack frames are logged for them.
+// Database messages may repeat the query values (e-mail, hash): only the error class, its SQLSTATE
+// code and the stack frames are logged for them.
 function describeForLog(exception: unknown): string {
   if (!(exception instanceof Error)) {
     return String(exception);
   }
-  if (!exception.name.startsWith('Prisma')) {
+  if (!(exception instanceof DatabaseError)) {
     return exception.stack ?? exception.message;
   }
-  const { code } = exception as { code?: unknown };
-  const frames = (exception.stack ?? '')
-    .split('\n')
-    .filter((line) => line.trimStart().startsWith('at '));
-  return [typeof code === 'string' ? `${exception.name} ${code}` : exception.name, ...frames].join(
-    '\n',
-  );
+  return describeDatabaseError(exception);
 }
 
 export function toProblemDetails(exception: unknown, instance: string): ProblemDetails {

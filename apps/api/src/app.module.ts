@@ -3,9 +3,9 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { ENVIRONMENT } from './config/environment';
+import { DatabaseService } from './database/database.service';
 import { FilesModule } from './files/files.module';
 import { RateLimitModule } from './http/rate-limit.module';
-import { PrismaService } from './prisma/prisma.service';
 
 import type { Environment } from './config/environment';
 import type { DynamicModule } from '@nestjs/common';
@@ -16,7 +16,7 @@ export class AppModule {
   public static forRoot(environment: Environment): DynamicModule {
     return {
       module: this,
-      // Global: the feature modules (AuthModule...) get the environment and PrismaService.
+      // Global: the feature modules (AuthModule...) get the environment and DatabaseService.
       global: true,
       imports: [
         RateLimitModule.forRoot(environment.rateLimit),
@@ -24,8 +24,8 @@ export class AppModule {
         AuthModule.forRoot(environment.jwtSecret),
       ],
       controllers: [AppController],
-      providers: [{ provide: ENVIRONMENT, useValue: environment }, PrismaService],
-      exports: [ENVIRONMENT, PrismaService],
+      providers: [{ provide: ENVIRONMENT, useValue: environment }, DatabaseService],
+      exports: [ENVIRONMENT, DatabaseService],
     };
   }
 }
