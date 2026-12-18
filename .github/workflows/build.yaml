@@ -20,8 +20,8 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -29,9 +29,17 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Build
         run: npm run build
+      # Contract of the API, written to apps/api/dist/openapi.json by the build (cahier § 8.6)
+      - name: Upload openapi.json
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: openapi
+          path: apps/api/dist/openapi.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload build artifact
         if: inputs.upload-artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: build
           # Racine commune « apps/ » : l'artefact contient api/dist et web/dist
