@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { ApiError } from '@/lib/api-error';
+import { RATE_LIMIT_MESSAGE } from '@/lib/form-errors';
 
 import {
   AUTH_BUSY_MESSAGE,
@@ -55,6 +56,17 @@ describe('toAuthSubmitErrors', () => {
     const error = new ApiError({ status: 503, code: 'AUTH_BUSY', title: 'Service Unavailable' });
 
     expect(toAuthSubmitErrors(error, [])).toEqual({ form: AUTH_BUSY_MESSAGE, fields: {} });
+  });
+
+  it('toAuthSubmitErrors_rateLimit_returnsFrenchMessage', () => {
+    const error = new ApiError({
+      status: 429,
+      code: 'TOO_MANY_REQUESTS',
+      title: 'Too Many Requests',
+      detail: 'Too many requests, try again later.',
+    });
+
+    expect(toAuthSubmitErrors(error, [])).toEqual({ form: RATE_LIMIT_MESSAGE, fields: {} });
   });
 
   it('toAuthSubmitErrors_otherError_usesSharedMapping', () => {
