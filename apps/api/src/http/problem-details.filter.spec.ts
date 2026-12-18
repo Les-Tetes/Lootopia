@@ -249,6 +249,22 @@ describe('ProblemDetailsFilter.catch', () => {
     error.mockRestore();
   });
 
+  it('logs a connection error by class, code and frames, without the host it names', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const filter = new ProblemDetailsFilter({
+      httpAdapter: createHttpAdapter(false),
+    } as unknown as HttpAdapterHost);
+    const refused = Object.assign(new Error('connect ECONNREFUSED db.internal:5432'), {
+      code: 'ECONNREFUSED',
+    });
+    filter.catch(refused, host);
+
+    const logged = String(error.mock.calls[0]?.[0]);
+    expect(logged).toMatch(/^Error ECONNREFUSED\n\s+at /u);
+    expect(logged).not.toContain('db.internal');
+    error.mockRestore();
+  });
+
   it('ends a response already started without writing a problem', () => {
     const httpAdapter = createHttpAdapter(true);
     const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);

@@ -128,16 +128,17 @@ function readHttpOverrides(exception: HttpException, status: number): ProblemOve
   return readOverrides(exception.getResponse(), status >= 500);
 }
 
-// Database messages may repeat the query values (e-mail, hash): only the error class, its SQLSTATE
-// code and the stack frames are logged for them.
+// Database messages may repeat the query values (e-mail, hash), and a connection error (a Node
+// system error with a code: ECONNREFUSED, ENOTFOUND...) names the host and port: only the error
+// class, its code and the stack frames are logged for them.
 function describeForLog(exception: unknown): string {
   if (!(exception instanceof Error)) {
     return String(exception);
   }
-  if (!(exception instanceof DatabaseError)) {
-    return exception.stack ?? exception.message;
-  }
-  return describeDatabaseError(exception);
+  const { code } = exception as { code?: unknown };
+  return typeof code === 'string' || exception instanceof DatabaseError
+    ? describeDatabaseError(exception)
+    : (exception.stack ?? exception.message);
 }
 
 export function toProblemDetails(exception: unknown, instance: string): ProblemDetails {
