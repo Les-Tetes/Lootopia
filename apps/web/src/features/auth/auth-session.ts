@@ -10,7 +10,7 @@ export interface SessionUser {
 }
 
 /**
-Body of `POST /auth/register` and `POST /auth/login`; the refresh token stays in its httpOnly cookie.
+Body of `POST /auth/register`, `POST /auth/login` and `POST /auth/refresh`; the refresh token stays in its httpOnly cookie.
 */
 export interface AuthResponse {
   accessToken: string;
@@ -19,13 +19,20 @@ export interface AuthResponse {
 }
 
 /*
-In memory only, like the access token (cahier § 8.3): a reload forgets both (refresh: ticket P001-011).
+In memory only, like the access token (cahier § 8.3): a reload forgets both, and the PWA gets them back from
+`POST /auth/refresh` (session-refresh.ts).
 */
 const session: { user: SessionUser | null } = { user: null };
 
 export function startSession(response: AuthResponse): void {
   setAccessToken(response.accessToken);
   session.user = response.user;
+}
+
+// The session was refused (expired, revoked, token reused): nothing of it stays in memory.
+export function endSession(): void {
+  setAccessToken(null);
+  session.user = null;
 }
 
 export function getSessionUser(): SessionUser | null {

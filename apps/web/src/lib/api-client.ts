@@ -1,5 +1,10 @@
 import { ApiError, parseProblemDetails, toFieldErrors } from './api-error';
 
+/**
+Prefix of the API routes (cahier § 8.6).
+*/
+export const API_BASE_URL = '/api/v1';
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface ApiClientOptions {
@@ -11,6 +16,11 @@ export interface ApiClientOptions {
   Returns the current access token, or `null` when the user is not signed in.
   */
   getAccessToken: () => string | null;
+  /**
+  Called on a 401 outside `/auth/` (expired access token): renews the session once and resolves `true` when the
+  call can be sent again with the new token (RG-17). Without it, the 401 is thrown as is.
+  */
+  renewSession?: () => Promise<boolean>;
 }
 
 export interface ApiClient {
@@ -195,40 +205,74 @@ function buildHeaders(accessToken: string | null, accept: string): Headers {
   return headers;
 }
 
+// A 401 of a route other than `/auth/*`: the access token expired or the page was reloaded (RG-17).
+function isSessionExpiry(error: unknown, path: string): boolean {
+  return error instanceof ApiError && error.status === 401 && !path.startsWith('/auth/');
+}
+
+// One call: timeout, Problem Details errors; `read` reads the body before the timeout ends.
+async function fetchApi<T>(
+  url: string,
+  init: RequestInit,
+  signal: AbortSignal | undefined,
+  read: (response: Response) => Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  const timeout = withTimeout(signal, timeoutMs);
+  try {
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, signal: timeout.signal });
+    } catch {
+      // No response at all (offline, DNS, CORS, timeout, cancel): same error type, so screens handle one case.
+      throw new ApiError({
+        status: 0,
+        code: NETWORK_ERROR_CODE,
+        title: 'Le serveur est injoignable.',
+      });
+    }
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+    return await read(response);
+  } finally {
+    timeout.clear();
+  }
+}
+
 export function createApiClient(options: ApiClientOptions): ApiClient {
   if (!isSameOriginPath(options.baseUrl)) {
     throw new TypeError(`The API base URL must be a same-origin path: ${options.baseUrl}`);
   }
 
-  // One call: safe path, token, timeout, Problem Details errors; `read` reads the body before the timeout ends.
+  /*
+  On a 401 the session is renewed once, then the call is sent again with the new token (`init` rebuilds the
+  headers). A second 401 is thrown: no loop. The `/auth/` routes never renew: a 401 there is the answer
+  itself (wrong password, refused refresh).
+  */
   async function send<T>(
     path: string,
-    init: RequestInit,
+    init: () => RequestInit,
     signal: AbortSignal | undefined,
     read: (response: Response) => Promise<T>,
     timeoutMs: number = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
-    const timeout = withTimeout(signal, timeoutMs);
+    const url = `${options.baseUrl}${path}`;
     try {
-      let response: Response;
-      try {
-        response = await fetch(`${options.baseUrl}${path}`, { ...init, signal: timeout.signal });
-      } catch {
-        // No response at all (offline, DNS, CORS, timeout, cancel): same error type, so screens handle one case.
-        throw new ApiError({
-          status: 0,
-          code: NETWORK_ERROR_CODE,
-          title: 'Le serveur est injoignable.',
-        });
+      return await fetchApi(url, init(), signal, read, timeoutMs);
+    } catch (error: unknown) {
+      const { renewSession } = options;
+      if (renewSession === undefined || !isSessionExpiry(error, path) || !(await renewSession())) {
+        throw error;
       }
-      if (!response.ok) {
-        throw await toApiError(response);
-      }
-      return await read(response);
-    } finally {
-      timeout.clear();
+      return await fetchApi(url, init(), signal, read, timeoutMs);
     }
   }
+
+  const blobInit = (): RequestInit => ({
+    method: 'GET',
+    headers: buildHeaders(options.getAccessToken(), `image/*, ${JSON_ACCEPT}`),
+  });
 
   async function request<T>(
     method: HttpMethod,
@@ -237,19 +281,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     signal?: AbortSignal,
   ): Promise<T> {
     assertSafePath(path);
-    const headers = buildHeaders(options.getAccessToken(), JSON_ACCEPT);
-    const init: RequestInit = { method, headers };
-    if (body !== undefined) {
+    const init = (): RequestInit => {
+      const headers = buildHeaders(options.getAccessToken(), JSON_ACCEPT);
+      if (body === undefined) {
+        return { method, headers };
+      }
       headers.set('Content-Type', 'application/json');
-      init.body = JSON.stringify(body);
-    }
+      return { method, headers, body: JSON.stringify(body) };
+    };
     return (await send(path, init, signal, readSuccessBody)) as T;
   }
 
   async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
     assertSafePath(path);
-    const headers = buildHeaders(options.getAccessToken(), `image/*, ${JSON_ACCEPT}`);
-    return await send(path, { method: 'GET', headers }, signal, readBlob, BLOB_TIMEOUT_MS);
+    return await send(path, blobInit, signal, readBlob, BLOB_TIMEOUT_MS);
   }
 
   return { request, requestBlob };
