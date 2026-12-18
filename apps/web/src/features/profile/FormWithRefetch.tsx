@@ -1,4 +1,4 @@
-// Test helper of ProfileForm: the form with a button that stands for a background refetch of the profile.
+// Test helper of ProfileForm: the form with buttons that stand for updates of the cached profile.
 import { useState } from 'react';
 
 import { aProfile } from './profile-test-data';
@@ -7,16 +7,42 @@ import { ProfileForm } from './ProfileForm';
 import type { ProfileFormProperties } from './ProfileForm';
 import type { JSX } from 'react';
 
-// The profile as refetched after a change made elsewhere (another tab or device): geolocation withdrawn.
-const WITHDRAWN_ELSEWHERE = aProfile({
-  consents: {
-    geolocation: { granted: false, changedAt: '2026-03-15T10:00:00.000Z' },
-    notificationsEmail: { granted: false, changedAt: null },
+// Each button replaces the cached profile, as a refetch or a saved step would.
+const STORED_PROFILES = [
+  {
+    // A change made elsewhere (another tab or device): geolocation withdrawn.
+    label: 'Recharger',
+    profile: aProfile({
+      consents: {
+        geolocation: { granted: false, changedAt: '2026-03-15T10:00:00.000Z' },
+        notificationsEmail: { granted: false, changedAt: null },
+      },
+    }),
   },
-});
+  {
+    // The cache after the consents step of a save: notification e-mails granted.
+    label: 'E-mails enregistrés',
+    profile: aProfile({
+      consents: {
+        geolocation: { granted: true, changedAt: '2026-03-14T10:00:00.000Z' },
+        notificationsEmail: { granted: true, changedAt: '2026-03-15T10:00:00.000Z' },
+      },
+    }),
+  },
+  {
+    // Then notification e-mails withdrawn elsewhere.
+    label: 'E-mails retirés ailleurs',
+    profile: aProfile({
+      consents: {
+        geolocation: { granted: true, changedAt: '2026-03-14T10:00:00.000Z' },
+        notificationsEmail: { granted: false, changedAt: '2026-03-15T11:00:00.000Z' },
+      },
+    }),
+  },
+] as const;
 
 /**
-The page passes the cached profile: « Recharger » replaces it as a refetch would.
+The page passes the cached profile: each button replaces it.
 */
 export function FormWithRefetch({
   onSubmit,
@@ -25,14 +51,17 @@ export function FormWithRefetch({
   const [profile, setProfile] = useState(() => aProfile());
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
-          setProfile(WITHDRAWN_ELSEWHERE);
-        }}
-      >
-        Recharger
-      </button>
+      {STORED_PROFILES.map(({ label, profile: stored }) => (
+        <button
+          key={label}
+          type="button"
+          onClick={() => {
+            setProfile(stored);
+          }}
+        >
+          {label}
+        </button>
+      ))}
       <ProfileForm profile={profile} onSubmit={onSubmit} onSaved={onSaved} />
     </>
   );

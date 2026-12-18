@@ -1,5 +1,5 @@
 import { useForm } from '@tanstack/react-form';
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
 
 import { FormAlert } from '@/components/ui/form-alert';
 import { Input } from '@/components/ui/input';
@@ -192,6 +192,31 @@ async function submitChanges(
 }
 
 /**
+Keeps the consent switches in step with the stored choices (after a save, a refetch, a change made in another
+tab or device): a switch shows the stored choice unless the user acted on it here and that act is not saved
+yet. A choice once stored is no longer a pending act: a later change made elsewhere is shown and never
+overwritten by a stale switch (RGPD art. 7: no consent recorded without an act of the user).
+*/
+function useConsentsInStep(form: AnyFormApi, consents: Profile['consents']): void {
+  useEffect(() => {
+    const storedChoices = [
+      ['geolocation', consents.geolocation.granted],
+      ['notificationsEmail', consents.notificationsEmail.granted],
+    ] as const;
+    for (const [field, isStoredGranted] of storedChoices) {
+      const isPendingAct = form.getFieldMeta(field)?.isDirty === true;
+      if (form.getFieldValue(field) === isStoredGranted) {
+        if (isPendingAct) {
+          form.setFieldMeta(field, (meta) => ({ ...meta, isDirty: false }));
+        }
+      } else if (!isPendingAct) {
+        form.setFieldValue(field, isStoredGranted, { dontUpdateMeta: true });
+      }
+    }
+  }, [form, consents]);
+}
+
+/**
 « Modifier mon profil » (CU6.1, mockups J10 and J11): nickname, avatar, e-mail address (read only) and
 preferences. Only what changed is saved; a refused save keeps every input. Leaving with changes asks first.
 */
@@ -208,6 +233,7 @@ export function ProfileForm({
     },
     listeners: { onChange: clearSubmitError },
   });
+  useConsentsInStep(form, profile.consents);
 
   return (
     <form
