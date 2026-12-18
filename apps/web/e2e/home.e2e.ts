@@ -76,11 +76,13 @@ test('la barre du joueur mène à des écrans vides explicites', async ({ page }
   await expect(page.getByRole('heading', { level: 1, name: 'Profil' })).toBeVisible();
 });
 
-test('un visiteur qui ouvre l’accueil du joueur est renvoyé à la connexion', async ({ page }) => {
-  await page.goto('/home');
+for (const path of ['/home', '/my-hunts', '/profile']) {
+  test(`un visiteur qui ouvre ${path} est renvoyé à la connexion`, async ({ page }) => {
+    await page.goto(path);
 
-  await expect(page).toHaveURL('/login');
-});
+    await expect(page).toHaveURL('/login');
+  });
+}
 
 test('la page de présentation et l’accueil ne débordent pas à 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });

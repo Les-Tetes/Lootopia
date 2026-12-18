@@ -68,7 +68,7 @@ const playerHomeRoute = createRoute({
     'PlayerHomePage',
   ),
 });
-// Explicit empty screens until their tickets: catalogue (P001-040), « Mes chasses », profile.
+// Explicit empty screens until their tickets: catalogue (P001-040), « Mes chasses » and profile (signed-in only).
 const catalogueRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/hunts',
@@ -77,11 +77,13 @@ const catalogueRoute = createRoute({
 const myHuntsRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/my-hunts',
+  beforeLoad: requireSignedInUser,
   component: lazyRouteComponent(async () => await import('@/pages/MyHuntsPage'), 'MyHuntsPage'),
 });
 const profileRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/profile',
+  beforeLoad: requireSignedInUser,
   component: lazyRouteComponent(async () => await import('@/pages/ProfilePage'), 'ProfilePage'),
 });
 // Demo page and its form libraries: registered in development only, so the production build drops them.
