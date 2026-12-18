@@ -28,7 +28,7 @@ describe('startSession', () => {
 
 describe('homePathFor', () => {
   it.each([
-    [['JOUEUR'], '/hunts'],
+    [['JOUEUR'], '/home'],
     [['JOUEUR', 'ORGANISATEUR'], '/organizer'],
     [['JOUEUR', 'ORGANISATEUR', 'ADMINISTRATEUR'], '/admin'],
   ])('homePathFor_%j_returns%s', (roles, path) => {
