@@ -122,6 +122,7 @@ describe('PUT /me/consents: changes and withdrawals (CU6.1, RG-05)', () => {
 describe('PUT /me/consents: invalid input', () => {
   it.each([
     { name: 'a string', body: { geolocation: 'yes' }, field: 'geolocation' },
+    { name: 'null', body: { notificationsEmail: null }, field: 'notificationsEmail' },
     { name: 'an unknown field', body: { marketing: true }, field: 'marketing' },
   ])('updateConsents_with $name, returns 400', async ({ body, field }) => {
     const player = await app.player();

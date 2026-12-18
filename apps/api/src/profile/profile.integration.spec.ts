@@ -119,6 +119,7 @@ describe('PATCH /me: nickname rules (CU6.1)', () => {
     { name: '2 characters', nickname: 'ab' },
     { name: '31 characters', nickname: 'a'.repeat(31) },
     { name: 'a space', nickname: 'two words' },
+    { name: 'null', nickname: null },
   ])('updateMe_nickname with $name, returns 400', async ({ nickname }) => {
     const player = await app.player();
 

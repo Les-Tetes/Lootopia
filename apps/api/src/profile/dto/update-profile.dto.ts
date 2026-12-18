@@ -1,8 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 import { MAX_NICKNAME_LENGTH, MIN_NICKNAME_LENGTH } from '../../auth/dto/register.dto';
+
+import { isPresent } from './is-present';
 
 function trim({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -21,7 +23,7 @@ export class UpdateProfileDto {
     description:
       'Letters, digits, dots, hyphens and underscores, no space. Unique, whatever the case.',
   })
-  @IsOptional()
+  @ValidateIf(isPresent)
   @Transform(trim)
   @IsString()
   @MinLength(MIN_NICKNAME_LENGTH)
