@@ -127,6 +127,17 @@ describe('MailService worker', () => {
     expect(log).toHaveBeenCalledWith('E-mail sent to c***@example.org');
   });
 
+  it('closes the SMTP connection when the module is destroyed', () => {
+    const service = createService();
+    const close = jest
+      .spyOn((service as unknown as { transport: Mail }).transport, 'close')
+      .mockReturnValue();
+
+    service.onModuleDestroy();
+
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('rethrows an SMTP failure so that the queue retries, and logs it without the address', async () => {
     const failure = Object.assign(new Error('550 <camille.martin@example.org> rejected'), {
       code: 'EENVELOPE',
@@ -164,6 +175,14 @@ describe('createSmtpTransport', () => {
 
   it('does not require STARTTLS without credentials (local Mailpit)', () => {
     expect(createSmtpTransport(settings).options).toMatchObject({ requireTLS: false });
+  });
+
+  it('reuses one SMTP connection for the next e-mails', () => {
+    expect(createSmtpTransport(settings).options).toMatchObject({
+      pool: true,
+      maxConnections: 1,
+      maxMessages: 100,
+    });
   });
 
   it('bounds each step of the SMTP call', () => {

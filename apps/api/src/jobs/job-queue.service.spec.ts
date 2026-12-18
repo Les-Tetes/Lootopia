@@ -56,18 +56,6 @@ describe('JobQueueService lifecycle', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('polls every 5 seconds and keeps the queue pool small', async () => {
-    const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
-
-    await createService().addWorker(
-      'reports',
-      {},
-      jest.fn<() => Promise<void>>().mockResolvedValue(),
-    );
-
-    expect(work.mock.calls[0]?.[1]).toEqual({ pollingIntervalSeconds: 5 });
-  });
-
   it('starts pg-boss before sending a job', async () => {
     jest.spyOn(PgBoss.prototype, 'send').mockResolvedValue('job-42');
 
@@ -83,7 +71,7 @@ describe('JobQueueService lifecycle', () => {
 
     await service.onModuleDestroy();
 
-    expect(stop).toHaveBeenCalledWith({ graceful: true, timeout: 10_000 });
+    expect(stop).toHaveBeenCalledWith({ graceful: true, timeout: 30_000 });
   });
 
   it('does not stop pg-boss that never started', async () => {
@@ -105,6 +93,39 @@ describe('JobQueueService lifecycle', () => {
     listener(Object.assign(new Error('job data: camille@example.org'), { code: 'ECONNRESET' }));
 
     expect(logError).toHaveBeenCalledWith('Job queue error (Error ECONNRESET)');
+  });
+});
+
+describe('JobQueueService performance settings', () => {
+  beforeEach(() => {
+    mockPgBoss();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('polls every 5 seconds, and takes the next job at once while jobs wait', async () => {
+    const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
+
+    await createService().addWorker(
+      'reports',
+      {},
+      jest.fn<() => Promise<void>>().mockResolvedValue(),
+    );
+
+    expect(work.mock.calls[0]?.[1]).toEqual({
+      pollingIntervalSeconds: 5,
+      burstWhenBatchFull: true,
+    });
+  });
+
+  it('gives the queue 5 connections of its own and an hourly maintenance of the finished jobs', () => {
+    const { config } = (createService() as unknown as { boss: PgBoss }).boss.getDb() as unknown as {
+      config: { max: number; maintenanceIntervalSeconds: number };
+    };
+
+    expect(config).toMatchObject({ max: 5, maintenanceIntervalSeconds: 3600 });
   });
 });
 

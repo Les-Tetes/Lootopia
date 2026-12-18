@@ -11,7 +11,7 @@ import { maskEmail } from './mask-email';
 
 import type { Environment, MailSettings } from '../config/environment';
 import type { MailMessage } from './mail-message';
-import type { OnModuleInit } from '@nestjs/common';
+import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Transporter } from 'nodemailer';
 import type { Job, QueueOptions } from 'pg-boss';
 
@@ -38,11 +38,17 @@ const SMTP_SOCKET_TIMEOUT_MS = 30_000;
 // A job still active after this delay (process stopped in the middle) is retried. Far above the time of one SMTP
 // call (a slow server resets the inactivity timeout at each answer), so that a slow sending is not sent twice.
 const MAIL_JOB_EXPIRE_SECONDS = 600;
-// The job holds the whole e-mail (address, links): deleted 1 day after it is sent or abandoned (RGPD, risk R12).
+// The job holds the whole e-mail (address, links): deleted about 1 day after it is sent or abandoned, the time for
+// the hourly maintenance of the queue to pass (RGPD, risk R12).
 const MAIL_JOB_DELETE_AFTER_SECONDS = 86_400;
 
 export function createSmtpTransport(settings: MailSettings): Transporter {
   return createTransport({
+    // One worker sends one e-mail at a time: its connection is kept open for the next ones (no TLS handshake and
+    // authentication for each e-mail), and renewed after a hundred messages.
+    pool: true,
+    maxConnections: 1,
+    maxMessages: 100,
     host: settings.host,
     port: settings.port,
     secure: settings.secure,
@@ -58,7 +64,7 @@ export function createSmtpTransport(settings: MailSettings): Transporter {
 }
 
 @Injectable()
-export class MailService implements OnModuleInit {
+export class MailService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MailService.name);
   private readonly transport: Transporter;
   private readonly from: string;
@@ -107,6 +113,10 @@ export class MailService implements OnModuleInit {
 
   public async onModuleInit(): Promise<void> {
     await this.startWorker();
+  }
+
+  public onModuleDestroy(): void {
+    this.transport.close();
   }
 
   // Puts the e-mail on the queue and returns at once; the sending happens in the background. Returns the job id.
