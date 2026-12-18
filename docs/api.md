@@ -161,20 +161,31 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
 | Route | Body | Success | Errors |
 | --- | --- | --- | --- |
 | `POST /auth/register` | `email`, `nickname` (3 to 30 letters, digits, `.`, `-`, `_`, no space), `password`, `acceptTerms: true`, `confirmMinimumAge: true` | 201 | 400 `VALIDATION_FAILED` (also for any other field, such as `role`); 409 `REGISTRATION_REFUSED`; 409 `NICKNAME_TAKEN`; 503 `AUTH_BUSY` |
-| `POST /auth/login` | `email`, `password` | 200 | 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_SUSPENDED` (`reason`, `suspensionEndsAt`) or `ACCOUNT_BANNED` (`reason`); 503 `AUTH_BUSY` |
+| `POST /auth/login` | `email`, `password` | 200 | 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_SUSPENDED` (`reason`, `suspensionEndsAt`) or `ACCOUNT_BANNED` (`reason`); 429 `LOGIN_BLOCKED`; 503 `AUTH_BUSY` |
 
 Both answer `{ accessToken, expiresIn: 900, user: { id, nickname, roles } }` and set the refresh cookie. The account is
 created with the Player role only (`JOUEUR`); `cgu_acceptees_le` records when the terms and the age (RG-19) were
 accepted; the login updates `derniere_connexion_le`.
 
+- **Login attempts (RG-18).** Two limits, both counted before the password is checked (`login-throttle.ts`). Beyond
+  either one, the login answers 429 `LOGIN_BLOCKED` with `Retry-After`, and the password is not checked, even when it
+  is right. The answer is the same whether the e-mail matches an account or not.
+  - Five failures of the same pair (e-mail typed, IP address) block this pair for 15 minutes. The account stays
+    reachable from another IP address. Failures are counted over 15 minutes from the first one; a right password resets the counter
+    (also for a sanctioned account, which then gets its 403). A login refused with `AUTH_BUSY` is not a failure. The
+    counter is in the table `blocage_connexion`; its key is an HMAC-SHA256 of the pair, keyed with `JWT_SECRET`: neither
+    value is stored in clear, and changing the secret resets the counters.
+  - An IP address gets 20 attempts in any 15 minutes, all e-mails together, successful logins included. This counter
+    is in memory: it holds for a single API instance and restarts from zero with it.
+  - In both limits, an IPv6 client counts as its /64 block (`client-network.ts`): one client usually owns the whole
+    block and could otherwise change address to get new counters. The global rate limit still counts exact addresses.
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
   without being hashed. A flood of sign-ups thus cannot make logins fail. Sign-up and login are under the global
   rate limit (see [Rate limit and security headers](#rate-limit-and-security-headers)): beyond it a client gets 429
   before any password is hashed, so one IP address cannot keep the login queue full (it may send 60 requests a minute
-  by default, fewer than the 2 + 100 places). A flood spread over many addresses can still fill it for a while; the
-  failed-login limit per e-mail and IP address (RG-18, P001-012, #27) is still to come and is required before any
-  public opening. The PWA shows « Réessayez dans quelques secondes » for `AUTH_BUSY`.
+  by default, fewer than the 2 + 100 places), and only 20 logins per 15 minutes reach the password check. A flood
+  spread over many addresses can still fill it for a while. The PWA shows « Réessayez dans quelques secondes » for `AUTH_BUSY`.
 - **Disclosure at sign-up.** An e-mail address already used answers 409 `REGISTRATION_REFUSED`, whose message does
   not say why and invites to log in. Apart from a rare race between two simultaneous sign-ups, this is its only cause,
   and a successful sign-up tells that the address was free: sign-up does reveal whether an address has an account

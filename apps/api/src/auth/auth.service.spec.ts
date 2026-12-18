@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 
 import type { AuthRepository } from './auth.repository';
+import type { LoginThrottle } from './login-throttle';
 import type { PasswordHasher } from './password-hasher';
 import type { AccessTokenService } from './session-tokens';
 
@@ -34,7 +35,12 @@ function serviceWithRolledBackCompetitor(): AuthService {
   const passwords = {
     hash: jest.fn<() => Promise<string>>().mockResolvedValue('hash'),
   } as unknown as PasswordHasher;
-  return new AuthService(repository, passwords, {} as unknown as AccessTokenService);
+  return new AuthService(
+    repository,
+    passwords,
+    {} as unknown as AccessTokenService,
+    {} as unknown as LoginThrottle,
+  );
 }
 
 describe('AuthService.register', () => {

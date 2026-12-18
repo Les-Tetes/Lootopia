@@ -52,8 +52,13 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
   Caddy (P001-069, #84), couvrirait aussi ce trafic.
 - Derrière Caddy, l'adresse vue par l'API est celle du proxy : `TRUSTED_PROXY_HOPS=1` fait lire l'adresse du client dans
   `X-Forwarded-For` (réglage `trust proxy` d'Express). À 0 (défaut, API jointe directement), cet en-tête est ignoré, car un
-  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler (au plus 5).
-- La limite par couple (e-mail, IP) et par IP des tentatives de connexion (RG-18) relève de P001-012 (#27).
+  client pourrait le forger. Le déploiement (P001-069, #84) doit le régler (au plus 5) : laissé à 0 derrière Caddy, tous
+  les joueurs partagent la même adresse, donc 20 connexions par quart d'heure pour tout le site (RG-18, ci-dessous).
+- `POST /auth/login` a en plus ses propres limites (RG-18, P001-012) : cinq échecs pour un même couple (adresse e-mail
+  saisie, adresse IP) bloquent ce couple 15 minutes, et une adresse IP a droit à 20 tentatives par quart d'heure. Réponse
+  `429` (`code: LOGIN_BLOCKED`), identique que l'adresse corresponde ou non à un compte. Un client IPv6 est compté par
+  bloc /64, car il peut changer d'adresse dans son bloc ; la limite globale compte encore par adresse exacte. Détail :
+  [docs/api.md](api.md#authentification).
 - Envois de fichiers (renvoyé par la PR #107, P001-007) : la limite globale couvre aussi la route d'envoi. Le nombre
   d'envois en cours et une part équitable par utilisateur demandent l'authentification : à traiter avec elle
   (ticket à planifier).
@@ -147,11 +152,11 @@ message d'une erreur SQL du fichier (jamais son détail, qui peut reprendre des 
 | | Contrôle du type réel des fichiers reçus | Fait : P001-007 (#22, PR #107) |
 | A06 – Insecure Design | Validations vérifiées par le serveur, non-divulgation du parcours (RG-15) | Ticket futur : P001-046 à P001-050 (#61 à #65) |
 | | Moindre privilège (§ 4.2) | Ticket futur : P001-014 (#29) |
-| | Nombre d'essais limité | Limite globale : ce ticket ; tentatives de connexion : P001-012 (#27) |
+| | Nombre d'essais limité | Limite globale : ce ticket ; tentatives de connexion : fait, P001-012 (#27) |
 | | Analyse des risques (§ 10) | Fait : cahier des charges |
 | A07 – Authentication Failures | Politique de mot de passe (RG-01) | Ticket futur : P001-009 (#24) |
 | | Sessions révocables, rotation du jeton de rafraîchissement (RG-17) | Ticket futur : P001-010, P001-011 (#25, #26) |
-| | Limitation des tentatives (RG-18) | Ticket futur : P001-012 (#27) |
+| | Limitation des tentatives (RG-18) | Fait : P001-012 (#27) |
 | | Messages génériques | Ticket futur : P001-010, P001-015 (#25, #30) |
 | A08 – Software or Data Integrity Failures | Branche protégée, relecture obligatoire avant fusion | Fait (§ 11.1, réglages du dépôt) |
 | | Pipeline obligatoire | Fait (workflows de qualité et de tests) |
