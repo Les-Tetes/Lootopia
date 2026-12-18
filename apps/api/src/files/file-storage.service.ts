@@ -58,12 +58,13 @@ export class FileStorageService {
     return path.join(this.directory, `${id}.${type}`);
   }
 
-  // Checks and re-encodes the image (400 when refused), saves it and returns its id.
-  public async storeImage(upload: UploadedImage | undefined): Promise<string> {
+  // Checks and re-encodes the image (400 when refused), saves it and returns its id. `squareSide`: the image is
+  // cropped to a square of that side at most (an avatar shown at 64 px does not need the 5 MB photo).
+  public async storeImage(upload: UploadedImage | undefined, squareSide?: number): Promise<string> {
     if (upload === undefined) {
       throw invalidImage();
     }
-    const image = await processImage(upload);
+    const image = await processImage(upload, squareSide);
     const id = randomUUID();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory (FILES_DIRECTORY), no user input
     await mkdir(this.directory, { recursive: true, mode: DIRECTORY_MODE });

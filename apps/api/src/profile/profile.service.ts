@@ -24,6 +24,9 @@ function accountMissing(): NotFoundException {
   return new NotFoundException({ detail: 'The account does not exist.' });
 }
 
+// Shown at 64 px (4x for dense screens): the stored avatar is at most a 256 px square, a few tens of kB.
+const AVATAR_SIDE = 256;
+
 // Profile of the caller (CU6.1). The user id always comes from the session, never from the request.
 @Injectable()
 export class ProfileService {
@@ -58,7 +61,7 @@ export class ProfileService {
 
   // The image is checked and re-encoded (400 INVALID_IMAGE), then replaces the previous avatar, whose file is removed.
   public async replaceAvatar(userId: string, upload: UploadedImage | undefined): Promise<Profile> {
-    const fileId = await this.storage.storeImage(upload);
+    const fileId = await this.storage.storeImage(upload, AVATAR_SIDE);
     let replaced: Awaited<ReturnType<ProfileRepository['replaceAvatarUrl']>>;
     try {
       replaced = await this.repository.replaceAvatarUrl(userId, avatarUrlOf(fileId));

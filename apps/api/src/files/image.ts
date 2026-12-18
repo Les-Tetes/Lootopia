@@ -119,22 +119,28 @@ async function decodedBytes(buffer: Buffer): Promise<number> {
 }
 
 // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
-async function reencode(buffer: Buffer, type: ImageType): Promise<Buffer> {
+// With `squareSide`, the image is also cropped to fill a square of that side and never enlarged (an avatar).
+async function reencode(buffer: Buffer, type: ImageType, squareSide?: number): Promise<Buffer> {
   const size = await decodedBytes(buffer);
   // A size that is not a number (a value missing from the header) is refused too.
   if (!Number.isFinite(size) || size > MAX_DECODED_BYTES) {
     throw invalidImage();
   }
-  return await sharp(buffer, DECODE_OPTIONS)
+  const pipeline = sharp(buffer, DECODE_OPTIONS)
     .timeout({ seconds: DECODE_TIMEOUT_SECONDS })
-    .rotate()
-    .toFormat(type)
-    .toBuffer();
+    .rotate();
+  if (squareSide !== undefined) {
+    pipeline.resize(squareSide, squareSide, { fit: 'cover', withoutEnlargement: true });
+  }
+  return await pipeline.toFormat(type).toBuffer();
 }
 
 // Refuses a file that is too big, of another type, or whose declared type lies about its content,
 // then re-encodes it: sharp drops every metadata (EXIF, GPS position, XMP, ICC profile...) unless asked to keep it.
-export async function processImage(upload: UploadedImage): Promise<ProcessedImage> {
+export async function processImage(
+  upload: UploadedImage,
+  squareSide?: number,
+): Promise<ProcessedImage> {
   if (upload.buffer.length > MAX_IMAGE_BYTES) {
     throw invalidImage();
   }
@@ -145,7 +151,7 @@ export async function processImage(upload: UploadedImage): Promise<ProcessedImag
   // 503 when too many uploads already wait: the file is not decoded.
   const content = await runDecode(async () => {
     try {
-      return await reencode(upload.buffer, type);
+      return await reencode(upload.buffer, type, squareSide);
     } catch {
       // A truncated or corrupt file behind a valid signature, an image above the limits, or a decode too slow.
       throw invalidImage();

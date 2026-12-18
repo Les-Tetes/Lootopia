@@ -91,6 +91,31 @@ describe('PUT /me/avatar (CU6.1)', () => {
   });
 });
 
+describe('PUT /me/avatar: stored size (performance)', () => {
+  it('replaceAvatar_largePhoto_storesA256SquareAndNeverEnlargesASmallOne', async () => {
+    const player = await app.player();
+    const photo = await sharp({
+      create: { width: 1000, height: 600, channels: 3, background: '#27ae60' },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const large = await bodyOf<{ avatarFileId: string }>(
+      app.uploadAvatar(player, photo, 'image/jpeg'),
+    );
+    const largeRead = await app.readFile(player, large.avatarFileId);
+    const largeSize = await sharp(Buffer.from(await largeRead.arrayBuffer())).metadata();
+    const small = await bodyOf<{ avatarFileId: string }>(
+      app.uploadAvatar(player, await createPng(), 'image/png'),
+    );
+    const smallRead = await app.readFile(player, small.avatarFileId);
+    const smallSize = await sharp(Buffer.from(await smallRead.arrayBuffer())).metadata();
+
+    expect([largeSize.width, largeSize.height]).toEqual([256, 256]);
+    expect([smallSize.width, smallSize.height]).toEqual([8, 8]);
+  });
+});
+
 describe('GET /files/{id}: avatar policy (cahier § 8.6)', () => {
   it('readFile_unknownFile_returns404', async () => {
     const player = await app.player();
