@@ -125,9 +125,20 @@ When the `develop` to `main` PR is merged, `.github/workflows/release.yml` runs 
 tag and creates the GitHub Release, with notes grouped by commit type. With no `feat`, `fix`, `perf`
 or breaking commit since the last tag, no release is created.
 
-The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` (`dist/`, `migrations/` and
-`package.json` of `apps/api`: after `npm install --omit=dev`, `npm run db:migrate` and `npm start` run from it; direct dependencies are pinned to exact versions, transitive ones are resolved at install time) and
-`lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). They are built by `.github/workflows/build.yaml`, not
+The release also carries the build of each app, `lootopia-api-vX.Y.Z.zip` and
+`lootopia-web-vX.Y.Z.zip` (`apps/web/dist`). The API zip keeps the repository layout: root
+`package.json` and `package-lock.json`, `apps/api/dist`, `apps/api/migrations`, `apps/api/package.json`
+and `apps/web/package.json` (no `.env`, tests, TypeScript sources or source maps). Install and run it
+from the unzipped folder:
+
+```bash
+npm ci --omit=dev --ignore-scripts --workspace=@lootopia/api   # the versions tested in CI, checked against the lockfile hashes, no install script
+npm run db:migrate                                              # DATABASE_URL in the environment
+npm start --workspace=@lootopia/api
+```
+
+Use a database role that owns the schema for `db:migrate` and a less privileged one for the API (see
+[docs/securite.md](docs/securite.md)). They are built by `.github/workflows/build.yaml`, not
 by the job that holds the write token.
 
 Merge the `develop` to `main` PR with a **merge commit**, not a squash: `main` then gets every
