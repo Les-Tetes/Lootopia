@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 
+import { RoleDeniedNotice } from '@/components/RoleDeniedNotice';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { getSessionUser } from '@/features/auth/auth-session';
 import { cn } from '@/lib/class-names';
@@ -18,6 +19,7 @@ export function PlayerHomePage(): JSX.Element {
   const user = getSessionUser();
   return (
     <div className="flex flex-col gap-4">
+      <RoleDeniedNotice />
       <div>
         <h1 className="text-2xl leading-tight font-bold break-words">
           {user === null ? 'Bonjour' : `Bonjour ${user.nickname}`}

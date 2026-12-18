@@ -10,8 +10,7 @@ import { DatabaseService } from '../database/database.service';
 import { toAccountStatus } from './account-status';
 
 import type { AccountStatus } from './account-status';
-
-export const PLAYER_ROLE = 'JOUEUR';
+import type { Role } from './roles';
 
 export interface LoginCandidate {
   id: string;
@@ -87,7 +86,7 @@ export class AuthRepository {
   }
 
   /*
-  The account, its Player role and its first session in ONE statement (one round trip, atomic: no
+  The account (Player role by default) and its first session in ONE statement (one round trip, atomic: no
   BEGIN/COMMIT). The data-modifying WITH clauses all run; the foreign keys are checked at the end.
   */
   public async createPlayer(player: NewPlayer): Promise<{ userId: string; sessionId: string }> {
@@ -95,18 +94,15 @@ export class AuthRepository {
       `WITH created AS (
          INSERT INTO utilisateur (email, mdp_hash, pseudo, cgu_acceptees_le, derniere_connexion_le)
          VALUES ($1, $2, $3, $4, $4) RETURNING id_utilisateur
-       ), granted AS (
-         INSERT INTO posseder (id_utilisateur, code_role) SELECT id_utilisateur, $5 FROM created
        )
        INSERT INTO session (jeton_hash, agent_utilisateur, date_expiration, id_utilisateur)
-       SELECT $6, $7, $8, id_utilisateur FROM created
+       SELECT $5, $6, $7, id_utilisateur FROM created
        RETURNING id_utilisateur AS "userId", id_session AS "sessionId"`,
       [
         player.email,
         player.passwordHash,
         player.nickname,
         player.createdAt,
-        PLAYER_ROLE,
         player.session.tokenHash,
         player.session.userAgent,
         player.session.expiresAt,
@@ -116,15 +112,15 @@ export class AuthRepository {
   }
 
   /*
-  The last login date (RG-20), a new session and the roles of the account in ONE statement (one round
+  The last login date (RG-20), a new session and the role of the account in ONE statement (one round
   trip, atomic). Measured against the former transaction of five statements: 3.8-4.8 ms -> 1.8-2.1 ms.
   */
   public async openSession(
     userId: string,
     loggedInAt: Date,
     session: NewSession,
-  ): Promise<{ sessionId: string; roles: string[] }> {
-    const [row] = await this.database.query<{ sessionId: string; roles: string[] }>(
+  ): Promise<{ sessionId: string; role: Role }> {
+    const [row] = await this.database.query<{ sessionId: string; role: Role }>(
       `WITH logged AS (
          UPDATE utilisateur SET derniere_connexion_le = $2 WHERE id_utilisateur = $1
          RETURNING id_utilisateur
@@ -132,9 +128,8 @@ export class AuthRepository {
          INSERT INTO session (jeton_hash, agent_utilisateur, date_expiration, id_utilisateur)
          SELECT $3, $4, $5, id_utilisateur FROM logged RETURNING id_session
        )
-       SELECT id_session AS "sessionId",
-              ARRAY(SELECT code_role FROM posseder WHERE id_utilisateur = $1 ORDER BY code_role)::text[] AS "roles"
-       FROM opened`,
+       SELECT o.id_session AS "sessionId", u.role::int AS "role"
+       FROM opened o JOIN utilisateur u ON u.id_utilisateur = $1`,
       [userId, loggedInAt, session.tokenHash, session.userAgent, session.expiresAt],
     );
     return requiredRow(row);

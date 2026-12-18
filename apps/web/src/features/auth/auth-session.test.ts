@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 
 import { getAccessToken, setAccessToken } from '@/lib/access-token';
+import { Role } from '@/lib/roles';
 
 import { getSessionUser, homePathFor, startSession } from './auth-session';
 
-const USER = { id: 'user-1', nickname: 'Explorer', roles: ['JOUEUR'] };
+const USER = { id: 'user-1', nickname: 'Explorer', role: Role.Player };
 
 afterEach(() => {
   setAccessToken(null);
@@ -28,10 +29,10 @@ describe('startSession', () => {
 
 describe('homePathFor', () => {
   it.each([
-    [['JOUEUR'], '/home'],
-    [['JOUEUR', 'ORGANISATEUR'], '/organizer'],
-    [['JOUEUR', 'ORGANISATEUR', 'ADMINISTRATEUR'], '/admin'],
-  ])('homePathFor_%j_returns%s', (roles, path) => {
-    expect(homePathFor(roles)).toBe(path);
+    [Role.Player, '/home'],
+    [Role.Organizer, '/organizer'],
+    [Role.Administrator, '/admin'],
+  ])('homePathFor_role%j_returns%s', (role, path) => {
+    expect(homePathFor(role)).toBe(path);
   });
 });

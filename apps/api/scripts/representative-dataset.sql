@@ -14,9 +14,6 @@ SELECT 'player' || n || '@example.test', 'argon2-hash', 'player_' || n,
        now() - (n % 700) * interval '1 day', now() - (n % 90) * interval '1 day'
 FROM generate_series(1, 20000) AS n;
 
-INSERT INTO posseder (id_utilisateur, code_role)
-SELECT id_utilisateur, 'JOUEUR' FROM utilisateur;
-
 CREATE TEMP TABLE numbered_user AS
 SELECT row_number() OVER (ORDER BY id_utilisateur) AS n, id_utilisateur FROM utilisateur;
 CREATE INDEX ON numbered_user (n);

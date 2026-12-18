@@ -2,6 +2,8 @@
 // tables, column types, reference data and defaults created by the migrations.
 import { describe, expect, it } from '@jest/globals';
 
+import { Role } from '../auth/roles';
+
 import {
   countRows,
   createPlayerAndHunt,
@@ -14,7 +16,7 @@ import {
 const database = useTestDatabase();
 
 describe('data model: schema created by the migrations', () => {
-  it('creates the 25 tables of § 7.2', async () => {
+  it('creates the 22 relations and the technical table of § 7.2', async () => {
     const { rows } = await database.pool().query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' AND table_name <> 'migration_schema'
@@ -39,9 +41,7 @@ describe('data model: schema created by the migrations', () => {
       'option_qcm',
       'parametre',
       'participation',
-      'posseder',
       'reveler',
-      'role',
       'session',
       'signalement',
       'tentative',
@@ -94,8 +94,6 @@ describe('data model: secret columns', () => {
       'notification.lien_cible', // in-app link, not a secret
       'parametre.code_parametre',
       'parametre.valeur',
-      'posseder.code_role',
-      'role.code_role',
       'session.jeton_hash',
       'tentative.photo_url', // photo sent as an answer, not a secret
       'utilisateur.avatar_url',
@@ -105,16 +103,37 @@ describe('data model: secret columns', () => {
 });
 
 describe('data model: reference data inserted by the migrations', () => {
-  it('inserts the three roles', async () => {
-    const { rows } = await database
-      .pool()
-      .query('SELECT code_role AS code, libelle AS label FROM role ORDER BY code_role');
+  it('gives a new account the player role and refuses a role other than 0, 1 and 2', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const created = await tx.query<{ role: number }>(
+        `INSERT INTO utilisateur (email, mdp_hash, pseudo, cgu_acceptees_le)
+         VALUES ('role-default@example.test', 'hash', 'role_default', now()) RETURNING role`,
+      );
+      expect(created.rows[0]?.role).toBe(0);
+      await expect(tx.query('UPDATE utilisateur SET role = 3')).rejects.toMatchObject({
+        code: '23514',
+      });
+    });
+  });
 
-    expect(rows).toEqual([
-      { code: 'ADMINISTRATEUR', label: 'Administrateur' },
-      { code: 'JOUEUR', label: 'Joueur' },
-      { code: 'ORGANISATEUR', label: 'Organisateur' },
-    ]);
+  it('accepts every value of the Role enum, so that the CHECK and roles.ts stay in step', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const userId = await createUser(tx);
+      for (const role of Object.values(Role)) {
+        const updated = await tx.query<{ role: number }>(
+          'UPDATE utilisateur SET role = $2 WHERE id_utilisateur = $1 RETURNING role',
+          [userId, role],
+        );
+        expect(updated.rows[0]?.role).toBe(role);
+      }
+      const unknownRole = Math.max(...Object.values(Role)) + 1;
+      await expect(
+        tx.query('UPDATE utilisateur SET role = $2 WHERE id_utilisateur = $1', [
+          userId,
+          unknownRole,
+        ]),
+      ).rejects.toMatchObject({ code: '23514' });
+    });
   });
 
   it('inserts the crown reward ceiling of a hunt, set to 50 (RG-25)', async () => {

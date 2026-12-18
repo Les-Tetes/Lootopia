@@ -10,9 +10,18 @@ import { PageRouteError, RouteError, RoutePending } from '@/components/RouteErro
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
 import { VisitorLayout } from '@/layouts/VisitorLayout';
-import { redirectSignedInUser, requireSignedInUser } from '@/lib/route-guards';
+import { parseDeniedSpace, Role } from '@/lib/roles';
+import { redirectSignedInUser, requireRole, requireSignedInUser } from '@/lib/route-guards';
 import { LandingPage } from '@/pages/LandingPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+
+import type { DeniedSpace } from '@/lib/roles';
+
+// The homes accept `?denied=`: set by requireRole when a user is sent back from another role's space (RoleDeniedNotice).
+function validateDeniedSearch(search: Record<string, unknown>): { denied?: DeniedSpace } {
+  const denied = parseDeniedSpace(search['denied']);
+  return denied === undefined ? {} : { denied };
+}
 
 // Pages fail inside their layout's <main> (RouteError); the root and the layouts fail on a whole page (PageRouteError).
 // Routes declared in code (no file-based routing): the whole tree stays readable in this file.
@@ -69,6 +78,7 @@ const signedInRoute = createRoute({
 const playerHomeRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: '/home',
+  validateSearch: validateDeniedSearch,
   component: lazyRouteComponent(
     async () => await import('@/pages/PlayerHomePage'),
     'PlayerHomePage',
@@ -104,7 +114,7 @@ const designSystemRoutes = import.meta.env.DEV
     ]
   : [];
 
-// Organizer and administrator template (computer, side navigation)
+// Organizer and administrator template (computer, side navigation). Each space requires its own role (P001-014).
 const backOfficeLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'back-office',
@@ -114,6 +124,8 @@ const backOfficeLayoutRoute = createRoute({
 const organizerRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,
   path: '/organizer',
+  validateSearch: validateDeniedSearch,
+  beforeLoad: requireRole(Role.Organizer),
   component: lazyRouteComponent(
     async () => await import('@/pages/OrganizerHomePage'),
     'OrganizerHomePage',
@@ -122,6 +134,8 @@ const organizerRoute = createRoute({
 const adminRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,
   path: '/admin',
+  validateSearch: validateDeniedSearch,
+  beforeLoad: requireRole(Role.Administrator),
   component: lazyRouteComponent(async () => await import('@/pages/AdminHomePage'), 'AdminHomePage'),
 });
 

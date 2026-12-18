@@ -13,7 +13,7 @@ async function logInAsPlayer(page: Page, nickname = 'Kim'): Promise<void> {
       json: {
         accessToken: 'header.payload.signature',
         expiresIn: 900,
-        user: { id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', nickname, roles: ['JOUEUR'] },
+        user: { id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', nickname, role: 0 },
       },
     });
   });

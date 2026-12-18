@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from '@jest/globals';
 
+import { Role } from './roles';
 import { PASSWORD, useAuthTestApp, WRONG_PASSWORD } from './testing/auth-test-app';
 
 const auth = useAuthTestApp();
@@ -70,7 +71,7 @@ describe('POST /auth/login (CU1.2)', () => {
 
     expect(response.status).toBe(200);
     const json = (await response.json()) as { accessToken: string; user: unknown };
-    expect(json.user).toEqual({ id, nickname: before.nickname, roles: ['JOUEUR'] });
+    expect(json.user).toEqual({ id, nickname: before.nickname, role: Role.Player });
     expect(response.headers.get('set-cookie')).toContain('HttpOnly');
     const after = await readAccount(id);
     const sessions = await auth
@@ -166,7 +167,7 @@ describe('authentication guard (RG-17)', () => {
     const response = await auth.getProtected(accessToken);
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ id, roles: ['JOUEUR'] });
+    await expect(response.json()).resolves.toMatchObject({ id, role: Role.Player });
   });
 
   it('guard_noToken_returns401', async () => {

@@ -4,13 +4,14 @@ import { isRedirect } from '@tanstack/react-router';
 import { startSession } from '@/features/auth/auth-session';
 import { setAccessToken } from '@/lib/access-token';
 
-import { redirectSignedInUser, requireSignedInUser } from './route-guards';
+import { Role } from './roles';
+import { redirectSignedInUser, requireRole, requireSignedInUser } from './route-guards';
 
-function signIn(roles: string[]): void {
+function signIn(role: number): void {
   startSession({
     accessToken: 'token',
     expiresIn: 900,
-    user: { id: 'user-1', nickname: 'Kim', roles },
+    user: { id: 'user-1', nickname: 'Kim', role },
   });
 }
 
@@ -34,13 +35,13 @@ describe('redirectSignedInUser', () => {
   });
 
   it('redirectSignedInUser_signedInPlayer_redirectsToTheirHome', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
 
     expect(redirectOf(redirectSignedInUser)).toBe('/home');
   });
 
   it('redirectSignedInUser_signedInOrganizer_redirectsToTheOrganizerSpace', () => {
-    signIn(['JOUEUR', 'ORGANISATEUR']);
+    signIn(Role.Organizer);
 
     expect(redirectOf(redirectSignedInUser)).toBe('/organizer');
   });
@@ -52,8 +53,65 @@ describe('requireSignedInUser', () => {
   });
 
   it('requireSignedInUser_signedInPlayer_letsThePageOpen', () => {
-    signIn(['JOUEUR']);
+    signIn(Role.Player);
 
     expect(redirectOf(requireSignedInUser)).toBeNull();
+  });
+});
+
+describe('requireRole', () => {
+  it('requireRole_visitor_redirectsToLogin', () => {
+    expect(redirectOf(requireRole(Role.Administrator))).toBe('/login');
+  });
+
+  it('requireRole_playerOnAdministration_redirectsToTheirHome', () => {
+    signIn(Role.Player);
+
+    expect(redirectOf(requireRole(Role.Administrator))).toBe('/home');
+  });
+
+  it('requireRole_playerOnOrganizerSpace_redirectsToTheirHome', () => {
+    signIn(Role.Player);
+
+    expect(redirectOf(requireRole(Role.Organizer))).toBe('/home');
+  });
+
+  it('requireRole_organizerOnAdministration_redirectsToTheOrganizerSpace', () => {
+    signIn(Role.Organizer);
+
+    expect(redirectOf(requireRole(Role.Administrator))).toBe('/organizer');
+  });
+
+  it('requireRole_administratorOnOrganizerSpace_letsThePageOpen', () => {
+    signIn(Role.Administrator);
+
+    expect(redirectOf(requireRole(Role.Organizer))).toBeNull();
+  });
+
+  it('requireRole_userWithTheRole_letsThePageOpen', () => {
+    signIn(Role.Organizer);
+
+    expect(redirectOf(requireRole(Role.Organizer))).toBeNull();
+  });
+});
+
+function searchOf(guard: () => void): unknown {
+  try {
+    guard();
+    return null;
+  } catch (error: unknown) {
+    return isRedirect(error) ? error.options.search : error;
+  }
+}
+
+describe('requireRole denied notice', () => {
+  it('requireRole_playerOnAdministration_namesTheAdministrationSpace', () => {
+    signIn(Role.Player);
+    expect(searchOf(requireRole(Role.Administrator))).toEqual({ denied: 'admin' });
+  });
+
+  it('requireRole_playerOnOrganizerSpace_namesTheOrganizerSpace', () => {
+    signIn(Role.Player);
+    expect(searchOf(requireRole(Role.Organizer))).toEqual({ denied: 'organizer' });
   });
 });

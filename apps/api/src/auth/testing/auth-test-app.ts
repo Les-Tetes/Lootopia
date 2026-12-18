@@ -14,7 +14,7 @@ import { readTestDatabaseUrl } from '../../database/testing/test-database-url';
 
 import type { Environment } from '../../config/environment';
 import type { AuthenticatedUser } from '../auth.guard';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
 
 // Imported once @nestjs/common is loaded, as in health.integration.spec.ts: @nestjs/throttler (in AppModule)
 // is a CommonJS package that requires the ES module @nestjs/common, which Jest refuses while it links imports.
@@ -36,14 +36,17 @@ class TestProtectedController {
 @Module({ controllers: [TestProtectedController] })
 class TestProtectedModule {}
 
-async function startApp(overrides: Partial<Environment>): Promise<INestApplication> {
+async function startApp(
+  overrides: Partial<Environment>,
+  imports: Type[],
+): Promise<INestApplication> {
   const { AppModule } = await appModule;
   const environment = createTestEnvironment({
     databaseUrl: await readTestDatabaseUrl(),
     ...overrides,
   });
   const moduleReference = await Test.createTestingModule({
-    imports: [AppModule.forRoot(environment), TestProtectedModule],
+    imports: [AppModule.forRoot(environment), TestProtectedModule, ...imports],
   }).compile();
   const app = moduleReference.createNestApplication();
   app.useLogger(false);
@@ -67,6 +70,8 @@ export interface AuthTestApp {
   post: (path: string, body: unknown) => Promise<Response>;
   getProtected: (accessToken: string) => Promise<Response>;
   registeredPlayer: () => Promise<RegisteredPlayer>;
+  // The running application, for its providers (DiscoveryService...).
+  app: () => INestApplication;
 }
 
 async function deleteAccounts(database: DatabaseService, emails: string[]): Promise<void> {
@@ -77,20 +82,23 @@ async function deleteAccounts(database: DatabaseService, emails: string[]): Prom
     );
     const ids = users.map((user) => user.id);
     await transaction.query('DELETE FROM session WHERE id_utilisateur = ANY($1)', [ids]);
-    await transaction.query('DELETE FROM posseder WHERE id_utilisateur = ANY($1)', [ids]);
     await transaction.query('DELETE FROM utilisateur WHERE id_utilisateur = ANY($1)', [ids]);
   });
 }
 
 // Starts the API before the tests of the calling file, deletes their accounts and stops it after.
 // The test environment (refresh cookie not Secure, as in development; high rate limit) unless overridden.
-export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTestApp {
+// `imports`: extra modules of the calling file, for example test controllers.
+export function useAuthTestApp(
+  environment: Partial<Environment> = {},
+  imports: Type[] = [],
+): AuthTestApp {
   const state: { app?: INestApplication; baseUrl: string; emails: string[] } = {
     baseUrl: '',
     emails: [],
   };
   beforeAll(async () => {
-    state.app = await startApp(environment);
+    state.app = await startApp(environment, imports);
     state.baseUrl = await state.app.getUrl();
   }, 30_000);
   afterAll(async () => {
@@ -100,12 +108,13 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     await deleteAccounts(state.app.get(DatabaseService), state.emails);
     await state.app.close();
   });
-  const database = (): DatabaseService => {
+  const app = (): INestApplication => {
     if (state.app === undefined) {
       throw new Error('The test API is only available inside a test.');
     }
-    return state.app.get(DatabaseService);
+    return state.app;
   };
+  const database = (): DatabaseService => app().get(DatabaseService);
   const url = (path: string): string => `${state.baseUrl}${path}`;
   const uniqueEmail = (): string => {
     const email = `player-${randomUUID()}@example.test`;
@@ -136,5 +145,5 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     const json = (await response.json()) as { accessToken: string; user: { id: string } };
     return { id: json.user.id, email: String(body['email']), accessToken: json.accessToken };
   };
-  return { database, url, uniqueEmail, registration, post, getProtected, registeredPlayer };
+  return { database, url, uniqueEmail, registration, post, getProtected, registeredPlayer, app };
 }

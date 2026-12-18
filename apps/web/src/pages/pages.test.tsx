@@ -82,7 +82,7 @@ describe('PlayerHomePage', () => {
     startSession({
       accessToken: 'token',
       expiresIn: 900,
-      user: { id: 'user-1', nickname: 'Kim', roles: ['JOUEUR'] },
+      user: { id: 'user-1', nickname: 'Kim', role: 0 },
     });
 
     await renderPage(PlayerHomePage);
@@ -97,7 +97,7 @@ describe('PlayerHomePage', () => {
     startSession({
       accessToken: 'token',
       expiresIn: 900,
-      user: { id: 'user-1', nickname, roles: ['JOUEUR'] },
+      user: { id: 'user-1', nickname, role: 0 },
     });
 
     await renderPage(PlayerHomePage);
@@ -214,5 +214,32 @@ describe('placeholder homes', () => {
     await renderPage(AdminHomePage);
 
     expect(screen.getByText('Cet espace sera bientôt disponible.')).toBeTruthy();
+  });
+});
+
+describe('PlayerNavigation for an organizer or administrator', () => {
+  it('render_spaces_addsTheBackOfficeEntries', async () => {
+    await renderPage(() => (
+      <>
+        <h1>Page</h1>
+        <PlayerNavigation
+          spaces={[
+            { to: '/organizer', label: 'Organisateur' },
+            { to: '/admin', label: 'Administration' },
+          ]}
+        />
+      </>
+    ));
+
+    const navigation = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(
+      Array.from(navigation.querySelectorAll('a'), (link) => [
+        link.textContent,
+        link.getAttribute('href'),
+      ]).slice(3),
+    ).toEqual([
+      ['Organisateur', '/organizer'],
+      ['Administration', '/admin'],
+    ]);
   });
 });

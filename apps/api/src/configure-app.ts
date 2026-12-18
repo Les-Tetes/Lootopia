@@ -22,7 +22,12 @@ const RATE_LIMIT_HEADERS = [
 ];
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
-  const config = new DocumentBuilder().setTitle('Lootopia API').setVersion('1').build();
+  const config = new DocumentBuilder()
+    .setTitle('Lootopia API')
+    .setVersion('1')
+    // The access token of the protected routes (`Authorization: Bearer <token>`, AuthGuard).
+    .addBearerAuth()
+    .build();
   return SwaggerModule.createDocument(app, config);
 }
 

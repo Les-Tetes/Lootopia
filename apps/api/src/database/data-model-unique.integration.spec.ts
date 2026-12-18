@@ -83,16 +83,6 @@ describe('unique constraints of the accounts', () => {
       );
     });
   });
-
-  it('reject the same role given twice to a user', async () => {
-    await database.inRolledBackTransaction(async (tx) => {
-      await expectDuplicateRejected(
-        tx,
-        "INSERT INTO posseder (id_utilisateur, code_role) VALUES ($1, 'JOUEUR')",
-        [await createUser(tx)],
-      );
-    });
-  });
 });
 
 describe('unique constraints of the hunts and participations', () => {

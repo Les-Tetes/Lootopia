@@ -9,7 +9,14 @@ import {
   Req,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiNotFoundResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 
 import { canReadFile, FILE_ACCESS_POLICIES } from './file-access-policy';
 import { FileStorageService } from './file-storage.service';
@@ -21,7 +28,10 @@ function fileNotFound(): NotFoundException {
   return new NotFoundException({ detail: 'The file does not exist or is not visible to you.' });
 }
 
+// Any signed-in user (AuthGuard); the access policies then decide per file.
 @ApiTags('files')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED: no valid session.' })
 @Controller('files')
 export class FilesController {
   public constructor(

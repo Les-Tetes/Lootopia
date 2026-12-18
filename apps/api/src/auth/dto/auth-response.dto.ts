@@ -8,10 +8,11 @@ export class SessionUserDto {
   public nickname: string;
 
   @ApiProperty({
-    example: ['JOUEUR'],
-    description: 'Role codes: JOUEUR, ORGANISATEUR, ADMINISTRATEUR.',
+    example: 0,
+    description: 'Role, hierarchical: 0 player, 1 organizer, 2 administrator.',
+    enum: [0, 1, 2],
   })
-  public roles: string[];
+  public role: number;
 }
 
 // Body of a successful sign-up or login. The refresh token is not in the body: it is set in the
