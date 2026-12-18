@@ -161,7 +161,6 @@ test('le joueur connecté recharge la page et reste connecté', async ({ page, b
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).toHaveURL('/hunts');
   state.isLoggedIn = true;
-
   await page.reload();
   await page.getByRole('link', { name: 'Accueil' }).click();
 
@@ -176,4 +175,80 @@ test('sans session valide, un rechargement laisse le visiteur déconnecté', asy
   await page.goto('/');
 
   await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
+});
+
+async function rememberSession(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // Same flag as src/features/auth/session-hint.ts.
+    if (location.pathname !== '/login' || !location.search.includes('expired')) {
+      localStorage.setItem('lootopia.session', '1');
+    }
+  });
+}
+
+test('un visiteur qui ne s’est jamais connecté ne déclenche aucun renouvellement', async ({
+  page,
+}) => {
+  const origins = await stubRefresh(page, () => true);
+
+  await page.goto('/');
+
+  await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
+  expect(origins).toHaveLength(0);
+});
+
+test('pendant la restauration de la session, une page d’attente annoncée remplace le blanc', async ({
+  page,
+}) => {
+  await rememberSession(page);
+  await page.route('**/api/v1/auth/refresh', async (route: Route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.fulfill({ status: 200, json: session('Joueur de test') });
+  });
+
+  await page.goto('/');
+
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Chargement…');
+  await expect(page.getByRole('link', { name: 'Accéder à mon espace' })).toBeVisible();
+});
+
+test('sans réseau au chargement, un message propose de réessayer puis rétablit la session', async ({
+  page,
+}) => {
+  await rememberSession(page);
+  const state = { isOnline: false };
+  await page.route('**/api/v1/auth/refresh', async (route: Route) => {
+    if (state.isOnline) {
+      await route.fulfill({ status: 200, json: session('Joueur de test') });
+      return;
+    }
+    await route.abort('connectionrefused');
+  });
+
+  await page.goto('/');
+  await expect(page.getByText('Connexion impossible : votre session')).toBeVisible();
+  state.isOnline = true;
+  await page.getByRole('button', { name: 'Réessayer' }).click();
+
+  await expect(page.getByRole('link', { name: 'Accéder à mon espace' })).toBeVisible();
+  await expect(page.getByText('Connexion impossible')).toHaveCount(0);
+});
+
+test('la fin de session dans un onglet renvoie l’autre onglet à la connexion avec un message', async ({
+  context,
+}) => {
+  const first = await context.newPage();
+  await rememberSession(first);
+  await stubRefresh(first, () => true);
+  await first.goto('/');
+  await expect(first.getByRole('link', { name: 'Accéder à mon espace' })).toBeVisible();
+
+  const second = await context.newPage();
+  await stubRefresh(second, () => false);
+  await second.goto('/');
+
+  await expect(first).toHaveURL('/login?session=expired');
+  const notice = first.getByText('Votre session a expiré. Reconnectez-vous pour continuer.');
+  await expect(notice).toBeVisible();
+  await expect(notice).toBeFocused();
 });

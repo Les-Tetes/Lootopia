@@ -11,7 +11,7 @@ import {
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import { PageRouteError, RouteError } from './RouteError';
+import { PageRouteError, RootPending, RouteError } from './RouteError';
 
 describe('RouteError', () => {
   it('retryButton_click_resetsRouteWithoutReloadingThePage', async () => {
@@ -54,5 +54,21 @@ describe('RouteError', () => {
     const actual = await screen.findByRole('main');
 
     expect(actual.id).toBe('main-content');
+  });
+});
+
+describe('RootPending', () => {
+  it('RootPending_whileRestoringTheSession_rendersABusyLandmarkWithAStatus', async () => {
+    const rootRoute = createRootRoute({ component: RootPending });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    render(<RouterProvider router={router} />);
+
+    const actual = await screen.findByRole('main');
+
+    expect(actual.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('Chargement…');
   });
 });

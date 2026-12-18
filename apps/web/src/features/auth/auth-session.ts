@@ -1,5 +1,7 @@
 import { getAccessToken, setAccessToken } from '@/lib/access-token';
 
+import { clearSessionHint, markSessionHint } from './session-hint';
+
 /**
 User of the open session, as the API returns it after a sign-up or a login.
 */
@@ -27,12 +29,14 @@ const session: { user: SessionUser | null } = { user: null };
 export function startSession(response: AuthResponse): void {
   setAccessToken(response.accessToken);
   session.user = response.user;
+  markSessionHint();
 }
 
 // The session was refused (expired, revoked, token reused): nothing of it stays in memory.
 export function endSession(): void {
   setAccessToken(null);
   session.user = null;
+  clearSessionHint();
 }
 
 export function getSessionUser(): SessionUser | null {

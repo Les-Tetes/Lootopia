@@ -192,6 +192,12 @@ accepted; the login updates `derniere_connexion_le`.
   Web Locks exist in secure contexts only (https, localhost): in development over plain http on a LAN address (a
   phone on `http://192.168.x.x:5173`), two tabs refreshing together can still close the session; log in again, or
   keep one tab open (accepted, team decision).
+  A flag `lootopia.session` in `localStorage` (no secret) records that the browser holds a session: without it, a page
+  load sends no refresh (a visitor never waits for, nor causes a 401). While the session is restored the PWA shows a
+  « Chargement… » status; a restore that fails for lack of network or server shows a notice with « Réessayer » (and
+  retries when the network returns). A closed session loads `/login?session=expired` (message « Votre session a
+  expiré », focused) and is announced to the other tabs through a `BroadcastChannel`; a refused public call never
+  redirects a visitor. No return path to the previous page yet (not in the cahier).
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,

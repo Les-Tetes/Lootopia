@@ -67,3 +67,22 @@ export function RoutePending(): JSX.Element {
     </p>
   );
 }
+
+/**
+Shown while the session is restored at the first load (before any layout exists): a landmark and a status, so
+the wait is announced and the page does not stay blank. It only appears after the router's 200 ms delay.
+*/
+export function RootPending(): JSX.Element {
+  return (
+    <main
+      id={MAIN_CONTENT_ID}
+      tabIndex={-1}
+      aria-busy="true"
+      className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 focus:outline-none"
+    >
+      <p role="status" className="text-center text-muted-foreground">
+        Chargement…
+      </p>
+    </main>
+  );
+}
