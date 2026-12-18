@@ -182,7 +182,9 @@ export class AuthRepository {
   /*
   Rotation of the refresh token (RG-17, Figure 8), in one transaction. The session row is locked
   (FOR NO KEY UPDATE, no foreign key points at session): two refreshes with the same token run one after the other, and the second finds it as
-  the previous hash. The secret is compared in SQL: hashes never reach the application. The roles come back
+  the previous hash. The secret is compared in SQL: hashes never reach the application. A plain
+  comparison is enough: it compares SHA-256 hashes of 256 random bits, and timing on a hash says nothing usable
+  about the secret. The roles come back
   in the UPDATE (read again at each refresh: a role granted or withdrawn applies then). The previous token closes the session (reuse); any other wrong secret is only refused.
   */
   public async rotateSession(rotation: SessionRotation): Promise<RotationOutcome> {
