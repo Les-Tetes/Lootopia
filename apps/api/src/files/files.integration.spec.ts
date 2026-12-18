@@ -120,6 +120,39 @@ describe('Files: upload then read (integration)', () => {
     expect(metadata.exif).toBeUndefined();
   });
 
+  it('answers 304 without the body to a client that holds the file, after the access check', async () => {
+    const baseUrl = await startApp([GRANT_ALL]);
+    const created = await upload(baseUrl, await createJpegWithGps(), 'image/jpeg', 'photo.jpg');
+    const { id } = (await created.json()) as { id: string };
+    const first = await fetch(`${baseUrl}/files/${id}`);
+    const tag = first.headers.get('etag') ?? '';
+    expect(tag).toBe(`"${id}"`);
+
+    const again = await fetch(`${baseUrl}/files/${id}`, { headers: { 'If-None-Match': tag } });
+    const weak = await fetch(`${baseUrl}/files/${id}`, {
+      headers: { 'If-None-Match': `W/${tag}` },
+    });
+    const other = await fetch(`${baseUrl}/files/${id}`, { headers: { 'If-None-Match': '"x"' } });
+
+    expect(again.status).toBe(304);
+    expect(again.headers.get('cache-control')).toBe('private, no-cache');
+    expect((await again.arrayBuffer()).byteLength).toBe(0);
+    expect(weak.status).toBe(304);
+    expect(other.status).toBe(200);
+  });
+
+  it('does not answer 304 to a caller without right on the file', async () => {
+    const baseUrl = await startApp([]);
+    const created = await upload(baseUrl, await createJpegWithGps(), 'image/jpeg', 'photo.jpg');
+    const { id } = (await created.json()) as { id: string };
+
+    const response = await fetch(`${baseUrl}/files/${id}`, {
+      headers: { 'If-None-Match': `"${id}"` },
+    });
+
+    expect(response.status).toBe(404);
+  });
+
   it('answers 404 to a caller without right on the file (no policy grants it)', async () => {
     const baseUrl = await startApp([]);
     const created = await upload(baseUrl, await createJpegWithGps(), 'image/jpeg', 'photo.jpg');

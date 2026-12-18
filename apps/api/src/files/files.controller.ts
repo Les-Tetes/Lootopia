@@ -21,6 +21,24 @@ function fileNotFound(): NotFoundException {
   return new NotFoundException({ detail: 'The file does not exist or is not visible to you.' });
 }
 
+// The part of the HTTP response used here (an Express response).
+interface ResponseWriter {
+  status: (code: number) => unknown;
+  setHeader: (name: string, value: string) => unknown;
+}
+
+// A file never changes under its id (an uploaded image is stored once and replaced by a new id), so the id
+// is its entity tag. A client that holds the copy asks again with it: the access check still runs first.
+function entityTag(fileId: string): string {
+  return `"${fileId}"`;
+}
+
+function hasCopy(ifNoneMatch: string | undefined, fileId: string): boolean {
+  return (ifNoneMatch ?? '')
+    .split(',')
+    .some((tag) => tag.trim().replace(/^W\//u, '') === entityTag(fileId));
+}
+
 @ApiTags('files')
 @Controller('files')
 export class FilesController {
@@ -51,6 +69,12 @@ export class FilesController {
     const fileId = id.toLowerCase();
     if (!(await canReadFile(this.policies, fileId, request))) {
       throw fileNotFound();
+    }
+    // Not changed since the copy of the client: 304 without reading the file from the disk.
+    response.setHeader('ETag', entityTag(fileId));
+    if (hasCopy(ifNoneMatch, fileId)) {
+      response.status(304);
+      return undefined;
     }
     const file = await this.storage.read(fileId);
     if (file === undefined) {
