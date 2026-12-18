@@ -33,11 +33,11 @@ export function getSessionUser(): SessionUser | null {
 }
 
 /**
-Home of the highest role (CU1.2); the player lands on the catalogue (CU1.1). Ticket P001-014 owns the role rules.
+Home of the highest role (CU1.2); the player lands on their home (mockup J03). Ticket P001-014 owns the role rules.
 */
-export function homePathFor(roles: readonly string[]): '/admin' | '/organizer' | '/hunts' {
+export function homePathFor(roles: readonly string[]): '/admin' | '/organizer' | '/home' {
   if (roles.includes('ADMINISTRATEUR')) {
     return '/admin';
   }
-  return roles.includes('ORGANISATEUR') ? '/organizer' : '/hunts';
+  return roles.includes('ORGANISATEUR') ? '/organizer' : '/home';
 }
