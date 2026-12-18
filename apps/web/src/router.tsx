@@ -55,6 +55,30 @@ const loginRoute = createRoute({
   beforeLoad: redirectSignedInUser,
   component: lazyRouteComponent(async () => await import('@/pages/LoginPage'), 'LoginPage'),
 });
+// CU6.1: the profile needs a session; without one, the login form.
+function requireSignedInUser(): void {
+  if (getSessionUser() === null) {
+    redirect({ to: '/login', throw: true });
+  }
+}
+const profileRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/profile',
+  beforeLoad: requireSignedInUser,
+  // `saved`: the profile was just saved, the page confirms it.
+  validateSearch: (search: Record<string, unknown>): { saved?: true } =>
+    search['saved'] === true ? { saved: true } : {},
+  component: lazyRouteComponent(async () => await import('@/pages/ProfilePage'), 'ProfilePage'),
+});
+const profileEditRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/profile/edit',
+  beforeLoad: requireSignedInUser,
+  component: lazyRouteComponent(
+    async () => await import('@/pages/ProfileEditPage'),
+    'ProfileEditPage',
+  ),
+});
 const catalogueRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/hunts',
@@ -101,6 +125,8 @@ export const routeTree = rootRoute.addChildren([
     registerRoute,
     loginRoute,
     catalogueRoute,
+    profileRoute,
+    profileEditRoute,
     ...designSystemRoutes,
   ]),
   backOfficeLayoutRoute.addChildren([organizerRoute, adminRoute]),
