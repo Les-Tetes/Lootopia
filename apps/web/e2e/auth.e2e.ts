@@ -82,6 +82,31 @@ test('des identifiants invalides affichent « Identifiants invalides »', async 
   await expect(page).toHaveURL('/login');
 });
 
+test('la limite de débit s’affiche en français', async ({ page }) => {
+  await page.route('**/api/v1/auth/login', async (route: Route) => {
+    await route.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      headers: { 'Retry-After': '30' },
+      body: JSON.stringify({
+        status: 429,
+        title: 'Too Many Requests',
+        detail: 'Too many requests, try again later.',
+        code: 'TOO_MANY_REQUESTS',
+      }),
+    });
+  });
+  await page.goto('/login');
+
+  await page.getByLabel('Adresse e-mail').fill(TEST_PLAYER.email);
+  await page.getByLabel('Mot de passe').fill(TEST_PLAYER.password);
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+
+  await expect(page.getByRole('alert')).toHaveText(
+    'Trop de requêtes en peu de temps. Patientez un moment avant de réessayer.',
+  );
+});
+
 test('un joueur connecté qui revient sur le formulaire est renvoyé au catalogue', async ({
   page,
 }) => {
