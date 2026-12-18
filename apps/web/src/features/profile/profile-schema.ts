@@ -18,8 +18,6 @@ export const profileSchema = z.object({
   nickname: registerSchema.shape.nickname,
   // Checked here to answer at once; the API checks the content of the file again.
   avatar: z.instanceof(File).refine(isAcceptableAvatar, AVATAR_RULES_MESSAGE).nullable(),
-  geolocation: z.boolean(),
-  notificationsEmail: z.boolean(),
 });
 
 export type ProfileValues = z.infer<typeof profileSchema>;
@@ -28,8 +26,6 @@ export function initialValues(profile: Profile): ProfileValues {
   return {
     nickname: profile.nickname,
     avatar: null,
-    geolocation: profile.consents.geolocation.granted,
-    notificationsEmail: profile.consents.notificationsEmail.granted,
   };
 }
 
@@ -41,7 +37,7 @@ export type ProfileField = keyof ProfileValues;
 /**
 What to send: a field the user changed (`isChangedByUser`) whose value differs from the saved profile. A value
 the user never touched is not sent even when the saved profile changed meanwhile (another tab, another device):
-the form must not record a choice, a consent above all, that the user did not make here.
+the form must not save back a stale value.
 */
 export function changesFrom(
   profile: Profile,
@@ -54,11 +50,5 @@ export function changesFrom(
   return {
     ...(isChanged('nickname', values.nickname, saved.nickname) && { nickname: values.nickname }),
     ...(values.avatar !== null && { avatar: values.avatar }),
-    ...(isChanged('geolocation', values.geolocation, saved.geolocation) && {
-      geolocation: values.geolocation,
-    }),
-    ...(isChanged('notificationsEmail', values.notificationsEmail, saved.notificationsEmail) && {
-      notificationsEmail: values.notificationsEmail,
-    }),
   };
 }

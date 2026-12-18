@@ -5,6 +5,13 @@ import type { Page, Route } from '@playwright/test';
 /*
 The API is stubbed with the bodies of the real routes (apps/api/src/profile, covered by its integration tests).
 */
+interface Consent {
+  granted: boolean;
+  changedAt: string | null;
+}
+
+const NEVER_CHOSEN: Consent = { granted: false, changedAt: null };
+
 const PROFILE = {
   id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00',
   email: 'joueur@example.test',
@@ -13,8 +20,8 @@ const PROFILE = {
   crownBalance: 120,
   createdAt: '2026-03-14T10:00:00.000Z',
   consents: {
-    geolocation: { granted: false, changedAt: null },
-    notificationsEmail: { granted: false, changedAt: null },
+    geolocation: NEVER_CHOSEN,
+    notificationsEmail: NEVER_CHOSEN,
   },
 };
 
@@ -34,6 +41,14 @@ async function stubApi(page: Page): Promise<void> {
     if (route.request().method() === 'PATCH') {
       const changes = route.request().postDataJSON() as { nickname: string };
       profile = { ...profile, nickname: changes.nickname };
+    }
+    await route.fulfill({ status: 200, json: profile });
+  });
+  await page.route('**/api/v1/me/consents', async (route: Route) => {
+    const choice = route.request().postDataJSON() as { geolocation?: boolean };
+    if (choice.geolocation !== undefined) {
+      const geolocation = { granted: choice.geolocation, changedAt: '2026-03-15T10:00:00.000Z' };
+      profile = { ...profile, consents: { ...profile.consents, geolocation } };
     }
     await route.fulfill({ status: 200, json: profile });
   });
@@ -106,4 +121,21 @@ test('enregistrer sans modification ne confirme rien', async ({ page }) => {
   await expect(page).toHaveURL('/profile');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explorateur');
   await expect(page.getByRole('status')).toBeEmpty();
+});
+
+test('un consentement est enregistré dès que le joueur le change', async ({ page }) => {
+  await stubApi(page);
+  await signInAndOpenTheForm(page);
+  const geolocation = page.getByRole('switch', { name: /Position pendant les chasses/ });
+  await expect(geolocation).not.toBeChecked();
+
+  await geolocation.click();
+
+  await expect(page.getByRole('status')).toHaveText(
+    'Position pendant les chasses : activé, choix enregistré.',
+  );
+  await expect(geolocation).toBeChecked();
+  // Saved already: leaving asks nothing.
+  await page.getByRole('link', { name: '← Profil' }).click();
+  await expect(page).toHaveURL('/profile');
 });

@@ -30,9 +30,12 @@ The changes of the form; an absent field is not sent.
 export interface ProfileChanges {
   nickname?: string;
   avatar?: File;
-  geolocation?: boolean;
-  notificationsEmail?: boolean;
 }
+
+/**
+A consent of the profile (RG-05, RG-26); each one is saved on its own, as soon as the user changes it.
+*/
+export type ConsentName = keyof Profile['consents'];
 
 /**
 Cache key of the profile: it names the signed-in user, so that another user signing in on the same tab
@@ -49,7 +52,7 @@ export async function fetchProfile(signal?: AbortSignal): Promise<Profile> {
 /**
 A part of the profile saved by « Enregistrer ».
 */
-export type SavedPart = 'nickname' | 'avatar' | 'preferences';
+export type SavedPart = 'nickname' | 'avatar';
 
 /**
 A request failed after others were saved: `saved` tells which parts are stored, `reason` is the failure.
@@ -67,10 +70,9 @@ export class PartialSaveError extends Error {
 }
 
 /**
-Saves the changes, the consents first: a withdrawal is recorded even when the nickname or the image is refused
-(withdrawing must be as easy as consenting, RGPD art. 7(3)). Then the nickname, then the avatar.
-`onStepSaved` receives the profile as stored after each request; when a later request fails, the error
-tells which parts were saved (`PartialSaveError`). Returns the profile as saved.
+Saves the changes: the nickname, then the avatar. `onStepSaved` receives the profile as stored after each
+request; when a later request fails, the error tells which parts were saved (`PartialSaveError`). Returns the
+profile as saved.
 */
 export async function saveProfile(
   changes: ProfileChanges,
@@ -87,16 +89,6 @@ export async function saveProfile(
     savedParts.push(part);
     onStepSaved?.(saved);
   };
-  if (changes.geolocation !== undefined || changes.notificationsEmail !== undefined) {
-    const consents = {
-      geolocation: changes.geolocation,
-      notificationsEmail: changes.notificationsEmail,
-    };
-    await save(
-      'preferences',
-      async () => await api.request<Profile>('PUT', '/me/consents', consents),
-    );
-  }
   if (changes.nickname !== undefined) {
     const nickname = changes.nickname;
     await save('nickname', async () => await api.request<Profile>('PATCH', '/me', { nickname }));
@@ -110,16 +102,46 @@ export async function saveProfile(
 }
 
 /**
-Saves the changes and keeps the cached profile in step after each request: when a later request fails
-(nickname saved, image refused), the form compares the inputs with what is really stored. A GET /me in
-flight is cancelled first: answered after the save, it would put back the profile as it was before.
+Puts a profile the API just returned in the cache. A GET /me still in flight is cancelled first: answered
+later, it would put back the profile as it was before the save.
+*/
+async function cacheSavedProfile(queryClient: QueryClient, profile: Profile): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: profileQueryKey() });
+  queryClient.setQueryData(profileQueryKey(), profile);
+}
+
+/**
+Saves the changes and caches the profile as last stored, even when a later request fails (nickname saved,
+image refused).
 */
 export async function saveProfileAndCache(
   queryClient: QueryClient,
   changes: ProfileChanges,
 ): Promise<void> {
-  await queryClient.cancelQueries({ queryKey: profileQueryKey() });
-  await saveProfile(changes, (profile) => {
-    queryClient.setQueryData(profileQueryKey(), profile);
-  });
+  let saved: Profile | undefined;
+  try {
+    await saveProfile(changes, (profile) => {
+      saved = profile;
+    });
+  } finally {
+    // Also after a partial save: the form compares its inputs with what is really stored.
+    if (saved !== undefined) {
+      await cacheSavedProfile(queryClient, saved);
+    }
+  }
+}
+
+/**
+Saves one consent (`PUT /me/consents` with that choice only: the other one is left as it is) and caches the
+profile as stored, so the switch shows the stored choice. Throws an `ApiError` when the API refuses it.
+*/
+export async function saveConsentAndCache(
+  queryClient: QueryClient,
+  name: ConsentName,
+  isGranted: boolean,
+): Promise<void> {
+  const choice =
+    name === 'geolocation' ? { geolocation: isGranted } : { notificationsEmail: isGranted };
+  const profile = await api.request<Profile>('PUT', '/me/consents', choice);
+  await cacheSavedProfile(queryClient, profile);
 }

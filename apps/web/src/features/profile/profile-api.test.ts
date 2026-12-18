@@ -3,8 +3,15 @@ import { QueryClient } from '@tanstack/react-query';
 
 import { startSession } from '@/features/auth/auth-session';
 import { api } from '@/lib/api';
+import { ApiError } from '@/lib/api-error';
 
-import { PartialSaveError, profileQueryKey, saveProfile, saveProfileAndCache } from './profile-api';
+import {
+  PartialSaveError,
+  profileQueryKey,
+  saveConsentAndCache,
+  saveProfile,
+  saveProfileAndCache,
+} from './profile-api';
 import { aProfile } from './profile-test-data';
 
 import type { Profile } from './profile-api';
@@ -57,16 +64,6 @@ describe('saveProfile', () => {
     expect((body as FormData).get('file')).toBe(avatar);
   });
 
-  it('saveProfile_oneConsentChanged_sendsOnlyThatConsent', async () => {
-    request.mockResolvedValue(aProfile());
-
-    await saveProfile({ notificationsEmail: true });
-
-    expect(request.mock.calls).toEqual([
-      ['PUT', '/me/consents', { geolocation: undefined, notificationsEmail: true }],
-    ]);
-  });
-
   it('saveProfile_nicknameRefused_sendsNothingElse', async () => {
     request.mockRejectedValue(new Error('refused'));
     const avatar = new File(['png'], 'avatar.png', { type: 'image/png' });
@@ -74,32 +71,6 @@ describe('saveProfile', () => {
     await expect(saveProfile({ nickname: 'Pris', avatar })).rejects.toThrow('refused');
 
     expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  it('saveProfile_consentAndNickname_sendsTheConsentsFirst', async () => {
-    request.mockResolvedValue(aProfile());
-
-    await saveProfile({ nickname: 'Pirate', geolocation: false });
-
-    expect(request.mock.calls.map(([method, path]) => `${method} ${path}`)).toEqual([
-      'PUT /me/consents',
-      'PATCH /me',
-    ]);
-  });
-
-  it('saveProfile_withdrawalThenNicknameRefused_recordsTheWithdrawal', async () => {
-    request.mockResolvedValueOnce(aProfile());
-    request.mockRejectedValueOnce(new Error('nickname taken'));
-
-    await expect(saveProfile({ nickname: 'Pris', geolocation: false })).rejects.toMatchObject({
-      name: 'PartialSaveError',
-      saved: ['preferences'],
-    });
-    expect(request.mock.calls[0]).toEqual([
-      'PUT',
-      '/me/consents',
-      { geolocation: false, notificationsEmail: undefined },
-    ]);
   });
 });
 
@@ -136,6 +107,52 @@ describe('saveProfileAndCache', () => {
     await Promise.allSettled([staleFetch, wait(STALE_ANSWER_DELAY_MS * 2)]);
 
     expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
+  });
+});
+
+describe('saveConsentAndCache', () => {
+  it('saveConsentAndCache_oneConsent_sendsOnlyItAndCachesTheProfile', async () => {
+    const queryClient = new QueryClient();
+    const stored = aProfile({
+      consents: {
+        geolocation: { granted: true, changedAt: '2026-03-14T10:00:00.000Z' },
+        notificationsEmail: { granted: true, changedAt: '2026-03-15T10:00:00.000Z' },
+      },
+    });
+    request.mockResolvedValue(stored);
+
+    await saveConsentAndCache(queryClient, 'notificationsEmail', true);
+
+    expect(request.mock.calls).toEqual([['PUT', '/me/consents', { notificationsEmail: true }]]);
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(stored);
+  });
+
+  it('saveConsentAndCache_refused_throwsAndKeepsTheCache', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(profileQueryKey(), aProfile());
+    const refusal = new ApiError({ status: 400, code: 'VALIDATION_FAILED', title: 'Bad Request' });
+    request.mockRejectedValue(refusal);
+
+    await expect(saveConsentAndCache(queryClient, 'geolocation', false)).rejects.toBe(refusal);
+
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile());
+  });
+
+  it('saveConsentAndCache_profileFetchInFlight_staleResultDoesNotOverwriteTheSavedChoice', async () => {
+    const queryClient = new QueryClient();
+    const staleFetch = queryClient.query({ queryKey: profileQueryKey(), queryFn: answerLater });
+    const stored = aProfile({
+      consents: {
+        geolocation: { granted: false, changedAt: '2026-03-15T10:00:00.000Z' },
+        notificationsEmail: { granted: false, changedAt: null },
+      },
+    });
+    request.mockResolvedValue(stored);
+
+    await saveConsentAndCache(queryClient, 'geolocation', false);
+    await Promise.allSettled([staleFetch, wait(STALE_ANSWER_DELAY_MS * 2)]);
+
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(stored);
   });
 });
 

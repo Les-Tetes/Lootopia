@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api-error';
 import { PartialSaveError } from './profile-api';
 import {
   consentSwitch,
+  onConsentChange,
   onSaved,
   onSubmit,
   renderForm,
@@ -86,13 +87,11 @@ describe('ProfileForm: API refusals', () => {
     );
     await renderForm();
     await replaceNickname('Pris');
-    await userEvent.click(consentSwitch(/E-mails de notification/));
 
     await save();
 
     expect(await screen.findByText('Ce pseudo est déjà utilisé.')).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>('Pseudo').value).toBe('Pris');
-    expect(consentSwitch(/E-mails de notification/).checked).toBe(true);
     expect(onSaved).not.toHaveBeenCalled();
   });
 
@@ -139,7 +138,7 @@ describe('ProfileForm: leaving', () => {
 
   it('leave_changedFormAndAbandon_leaves', async () => {
     await renderForm();
-    await userEvent.click(consentSwitch(/Position pendant les chasses/));
+    await replaceNickname('Pirate');
     await userEvent.click(screen.getByRole('link', { name: 'Quitter' }));
 
     await userEvent.click(await screen.findByRole('button', { name: 'Abandonner' }));
@@ -155,8 +154,37 @@ describe('ProfileForm: consents and avatar', () => {
     const geolocation = consentSwitch(/Position pendant les chasses/);
     const description = screen.getByText(/étape de position/);
     expect(geolocation.getAttribute('aria-describedby')).toBe(description.id);
-    await userEvent.click(geolocation);
-    expect(geolocation.checked).toBe(false);
+  });
+
+  it('toggle_consent_savesItAtOnceWithoutTheForm', async () => {
+    await renderForm();
+
+    await userEvent.click(consentSwitch(/Position pendant les chasses/));
+
+    expect(onConsentChange).toHaveBeenCalledWith('geolocation', false);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('submit_afterConsentToggle_sendsOnlyTheNickname', async () => {
+    await renderForm();
+    await userEvent.click(consentSwitch(/E-mails de notification/));
+    await replaceNickname('Pirate');
+
+    await save();
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({ nickname: 'Pirate' });
+    });
+  });
+
+  it('leave_afterConsentToggleOnly_leavesWithoutConfirmation', async () => {
+    await renderForm();
+    await userEvent.click(consentSwitch(/E-mails de notification/));
+
+    await userEvent.click(screen.getByRole('link', { name: 'Quitter' }));
+
+    expect(await screen.findByRole('heading', { name: 'Ailleurs' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('upload_validImage_showsThePreviewAndTheCropHint', async () => {

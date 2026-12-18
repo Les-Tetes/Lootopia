@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 
-import { saveProfileAndCache } from '@/features/profile/profile-api';
+import { saveConsentAndCache, saveProfileAndCache } from '@/features/profile/profile-api';
 import { ProfileForm } from '@/features/profile/ProfileForm';
 import { useProfile } from '@/features/profile/use-profile';
 import { usePageTitle } from '@/lib/page-title';
 
-import type { ProfileChanges } from '@/features/profile/profile-api';
+import type { ConsentName, ProfileChanges } from '@/features/profile/profile-api';
 import type { JSX } from 'react';
 
 /**
@@ -19,6 +19,9 @@ export function ProfileEditPage(): JSX.Element {
   const navigate = useNavigate();
   const onSubmit = async (changes: ProfileChanges): Promise<void> => {
     await saveProfileAndCache(queryClient, changes);
+  };
+  const onConsentChange = async (name: ConsentName, isGranted: boolean): Promise<void> => {
+    await saveConsentAndCache(queryClient, name, isGranted);
   };
   const onSaved = (wasChanged: boolean): void => {
     // Saved: nothing left to lose, the unsaved-changes confirmation is skipped. Nothing saved, nothing confirmed.
@@ -45,7 +48,12 @@ export function ProfileEditPage(): JSX.Element {
         </p>
       ) : null}
       {profile === undefined ? null : (
-        <ProfileForm profile={profile} onSubmit={onSubmit} onSaved={onSaved} />
+        <ProfileForm
+          profile={profile}
+          onSubmit={onSubmit}
+          onSaved={onSaved}
+          onConsentChange={onConsentChange}
+        />
       )}
     </>
   );

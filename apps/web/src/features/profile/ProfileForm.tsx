@@ -1,5 +1,5 @@
 import { useForm } from '@tanstack/react-form';
-import { useEffect, useId } from 'react';
+import { useId } from 'react';
 
 import { FormAlert } from '@/components/ui/form-alert';
 import { Input } from '@/components/ui/input';
@@ -12,12 +12,12 @@ import { ApiError } from '@/lib/api-error';
 import { toFormSubmitErrors } from '@/lib/form-errors';
 
 import { AvatarInput } from './AvatarInput';
-import { ConsentSwitch } from './ConsentSwitch';
+import { ConsentSettings } from './ConsentSettings';
 import { PartialSaveError } from './profile-api';
 import { AVATAR_RULES_MESSAGE, changesFrom, initialValues, profileSchema } from './profile-schema';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
-import type { Consent, Profile, ProfileChanges, SavedPart } from './profile-api';
+import type { ConsentName, Profile, ProfileChanges, SavedPart } from './profile-api';
 import type { ProfileField, ProfileValues } from './profile-schema';
 import type { FormSubmitErrors } from '@/lib/form-errors';
 import type { AnyFormApi } from '@tanstack/react-form';
@@ -34,34 +34,20 @@ export interface ProfileFormProperties {
   form with `ignoreBlocker` (nothing left to lose).
   */
   onSaved: (wasChanged: boolean) => void;
+  /**
+  Saves one consent at once (not part of the form): throws an `ApiError` when the API refuses it.
+  */
+  onConsentChange: (name: ConsentName, isGranted: boolean) => Promise<void>;
 }
 
-// What each consent is for, as the cahier § 8.7 states it (purposes and retention of the GPS coordinates).
-const CONSENTS = [
-  {
-    name: 'geolocation',
-    title: 'Position pendant les chasses',
-    description:
-      'Envoyée seulement quand vous validez une étape de position, pour vérifier la validation et traiter une éventuelle contestation, puis effacée 30 jours après la fin de la partie. Sans elle, ces étapes ne peuvent pas être validées.',
-  },
-  {
-    name: 'notificationsEmail',
-    title: 'E-mails de notification',
-    description:
-      'Facultatifs : rappels et réponses. Les e-mails qui touchent à votre compte sont toujours envoyés.',
-  },
-] as const;
-const CONSENTS_HINT_MESSAGE =
-  'Désactivés tant que vous ne les activez pas. Vous pouvez retirer chaque accord ici à tout moment.';
 const EMAIL_HINT_MESSAGE = 'Cette adresse ne se modifie pas depuis cette page.';
 
 const SAVED_PART_LABELS = new Map<SavedPart, string>([
   ['nickname', 'le pseudo'],
   ['avatar', 'l’avatar'],
-  ['preferences', 'les préférences'],
 ]);
 
-const FIELD_NAMES: readonly string[] = ['nickname', 'avatar', 'geolocation', 'notificationsEmail'];
+const FIELD_NAMES: readonly string[] = ['nickname', 'avatar'];
 
 function toFieldErrors(error: unknown): FormSubmitErrors {
   if (error instanceof ApiError && error.code === 'NICKNAME_TAKEN') {
@@ -118,12 +104,6 @@ function changedByUser(fieldMeta: FieldMetas): (field: ProfileField) => boolean 
   const changed = new Set<ProfileField>();
   if (fieldMeta.nickname?.isDirty === true) {
     changed.add('nickname');
-  }
-  if (fieldMeta.geolocation?.isDirty === true) {
-    changed.add('geolocation');
-  }
-  if (fieldMeta.notificationsEmail?.isDirty === true) {
-    changed.add('notificationsEmail');
   }
   return (field) => changed.has(field);
 }
@@ -191,70 +171,16 @@ async function submitChanges(
   }
 }
 
-// A stored choice made after `applied` (a date that is absent means the user never chose).
-function isNewer(stored: Consent, applied: Consent): boolean {
-  return (
-    stored.changedAt !== null &&
-    (applied.changedAt === null || Date.parse(stored.changedAt) > Date.parse(applied.changedAt))
-  );
-}
-
-// Puts one switch in step with the stored choice; returns the stored choice the switch now follows.
-function keepSwitchInStep(
-  form: AnyFormApi,
-  field: 'geolocation' | 'notificationsEmail',
-  stored: Consent,
-  applied: Consent,
-): Consent {
-  const clearPendingAct = (): void => {
-    form.setFieldMeta(field, (meta) => ({ ...meta, isDirty: false }));
-  };
-  if (isNewer(stored, applied)) {
-    form.setFieldValue(field, stored.granted, { dontUpdateMeta: true });
-    clearPendingAct();
-    return stored;
-  }
-  if (form.getFieldMeta(field)?.isDirty === true && form.getFieldValue(field) === applied.granted) {
-    clearPendingAct();
-  }
-  return applied;
-}
-
-// The stored choices each form's consent switches follow (the form instance lives as long as the page).
-const followedConsents = new WeakMap<AnyFormApi, Profile['consents']>();
-
-/**
-Keeps the consent switches in step with the stored choices (after a save, a refetch, a change made in another
-tab or device). Each switch remembers the last stored choice it applied, with its date:
-- a stored choice made after it (a newer date) is shown and drops what the user did here before: a stale act
-  never overwrites a later choice (RGPD art. 7: no consent recorded without an act of the user);
-- an older stored choice (a GET /me answered after a save) is ignored, so the switch never shows a choice
-  that is no longer stored;
-- otherwise an act of the user is pending only while the switch differs from the stored choice.
-*/
-function useConsentsInStep(form: AnyFormApi, consents: Profile['consents']): void {
-  useEffect(() => {
-    const applied = followedConsents.get(form) ?? consents;
-    followedConsents.set(form, {
-      geolocation: keepSwitchInStep(form, 'geolocation', consents.geolocation, applied.geolocation),
-      notificationsEmail: keepSwitchInStep(
-        form,
-        'notificationsEmail',
-        consents.notificationsEmail,
-        applied.notificationsEmail,
-      ),
-    });
-  }, [form, consents]);
-}
-
 /**
 « Modifier mon profil » (CU6.1, mockups J10 and J11): nickname, avatar, e-mail address (read only) and
-preferences. Only what changed is saved; a refused save keeps every input. Leaving with changes asks first.
+consents. Only what changed is saved; a refused save keeps every input. Leaving with changes asks first. The
+consents are saved one by one as soon as they change (`ConsentSettings`), never by « Enregistrer ».
 */
 export function ProfileForm({
   profile,
   onSubmit,
   onSaved,
+  onConsentChange,
 }: Readonly<ProfileFormProperties>): JSX.Element {
   const form = useForm({
     defaultValues: initialValues(profile),
@@ -264,7 +190,6 @@ export function ProfileForm({
     },
     listeners: { onChange: clearSubmitError },
   });
-  useConsentsInStep(form, profile.consents);
 
   return (
     <form
@@ -288,12 +213,7 @@ export function ProfileForm({
         <EmailDisplay email={profile.email} />
       </FormSection>
       <FormSection id="profile-privacy" title="Données et confidentialité">
-        <p className="text-sm text-muted-foreground">{CONSENTS_HINT_MESSAGE}</p>
-        {CONSENTS.map(({ name, title, description }) => (
-          <form.Field key={name} name={name}>
-            {(field) => <ConsentSwitch field={field} title={title} description={description} />}
-          </form.Field>
-        ))}
+        <ConsentSettings consents={profile.consents} onChange={onConsentChange} />
       </FormSection>
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(isSubmitting) => <SaveButton isSubmitting={isSubmitting} />}

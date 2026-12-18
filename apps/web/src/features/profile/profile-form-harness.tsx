@@ -11,13 +11,15 @@ import {
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import { FormWithRefetch } from './FormWithRefetch';
+import { aProfile } from './profile-test-data';
+import { ProfileForm } from './ProfileForm';
 
-import type { ProfileChanges } from './profile-api';
+import type { ConsentName, ProfileChanges } from './profile-api';
 import type { JSX } from 'react';
 
 export const onSubmit = jest.fn<(changes: ProfileChanges) => Promise<void>>();
 export const onSaved = jest.fn<(wasChanged: boolean) => void>();
+export const onConsentChange = jest.fn<(name: ConsentName, isGranted: boolean) => Promise<void>>();
 
 // The form blocks the navigation of the router: it renders inside one, with a link to leave.
 export async function renderForm(): Promise<void> {
@@ -28,7 +30,12 @@ export async function renderForm(): Promise<void> {
     component: (): JSX.Element => (
       <>
         <Link to="/hunts">Quitter</Link>
-        <FormWithRefetch onSubmit={onSubmit} onSaved={onSaved} />
+        <ProfileForm
+          profile={aProfile()}
+          onSubmit={onSubmit}
+          onSaved={onSaved}
+          onConsentChange={onConsentChange}
+        />
       </>
     ),
   });
@@ -66,6 +73,7 @@ Resets the mocks of the form and gives jsdom object URLs; to call before each te
 export function resetFormMocks(): void {
   jest.clearAllMocks();
   onSubmit.mockResolvedValue();
+  onConsentChange.mockResolvedValue();
   // jsdom has no object URLs.
   let previewCount = 0;
   Object.assign(URL, {

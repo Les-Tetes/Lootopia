@@ -160,8 +160,9 @@ always comes from the session, so a user reads and changes their own profile onl
   saves of one user are ordered by a lock on the account row, so the last row of a type is the current choice. The
   validation of Position steps (CU3.1) will have to read it: a withdrawn consent blocks them. A row is the proof of
   consent (type, value, date; kept for the life of the account, cahier § 8.7) and goes into the export of P001-061.
-  The PWA saves the consents before the nickname and the avatar, so that a refused nickname or image never stops a
-  withdrawal, and it sends only the choices the user changed in the form.
+  The PWA does not save the consents with the profile form: each switch sends its own choice as soon as the user
+  changes it (one consent per request, one request at a time) and then shows the choice as returned, so a stale
+  form can never send a consent back.
 
 ## Authentification
 

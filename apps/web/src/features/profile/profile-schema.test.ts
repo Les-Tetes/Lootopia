@@ -33,23 +33,18 @@ describe('changesFrom', () => {
     expect(changesFrom(profile, initialValues(profile))).toEqual({});
   });
 
-  it('changesFrom_changedNicknameAndConsent_keepsOnlyThem', () => {
+  it('changesFrom_changedNickname_keepsIt', () => {
     const profile = aProfile();
-    const values = { ...initialValues(profile), nickname: 'Pirate', geolocation: false };
+    const values = { ...initialValues(profile), nickname: 'Pirate' };
 
-    expect(changesFrom(profile, values)).toEqual({ nickname: 'Pirate', geolocation: false });
+    expect(changesFrom(profile, values)).toEqual({ nickname: 'Pirate' });
   });
 
-  it('changesFrom_savedConsentChangedButUserDidNotTouchIt_isEmpty', () => {
-    const withdrawn = aProfile({
-      consents: {
-        geolocation: { granted: false, changedAt: '2026-03-15T10:00:00.000Z' },
-        notificationsEmail: { granted: false, changedAt: null },
-      },
-    });
-    const values = { ...initialValues(withdrawn), geolocation: true };
+  it('changesFrom_savedNicknameChangedButUserDidNotTouchIt_isEmpty', () => {
+    const renamedElsewhere = aProfile({ nickname: 'Corsaire' });
+    const values = { ...initialValues(aProfile()) };
 
-    expect(changesFrom(withdrawn, values, () => false)).toEqual({});
+    expect(changesFrom(renamedElsewhere, values, () => false)).toEqual({});
   });
 
   it('changesFrom_userChangedValueEqualToSaved_isEmpty', () => {
