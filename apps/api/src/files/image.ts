@@ -112,25 +112,32 @@ const runDecode = limitConcurrency(MAX_PARALLEL_DECODES, MAX_WAITING_DECODES, up
 // phones produce) is accepted; the re-encoding writes it anew. Same options to read the header and to decode.
 const DECODE_OPTIONS = { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS } as const;
 
-// Size of the decoded image, read from its header without decoding it.
-async function decodedBytes(buffer: Buffer): Promise<number> {
+// Header of the image, read without decoding it: its size, and its size once decoded.
+async function readHeader(
+  buffer: Buffer,
+): Promise<{ width: number; height: number; decodedBytes: number }> {
   const { width, height, channels, depth } = await sharp(buffer, DECODE_OPTIONS).metadata();
-  return width * height * channels * (SAMPLE_BYTES.get(depth) ?? LARGEST_SAMPLE_BYTES);
+  const decodedBytes =
+    width * height * channels * (SAMPLE_BYTES.get(depth) ?? LARGEST_SAMPLE_BYTES);
+  return { width, height, decodedBytes };
 }
 
 // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
-// With `squareSide`, the image is also cropped to fill a square of that side and never enlarged (an avatar).
+// With `squareSide`, the image is also cropped to a centred square of that side (an avatar), or of its
+// shorter side when smaller: never enlarged, always square (a 100x1000 image gives 100x100).
 async function reencode(buffer: Buffer, type: ImageType, squareSide?: number): Promise<Buffer> {
-  const size = await decodedBytes(buffer);
+  const { width, height, decodedBytes } = await readHeader(buffer);
   // A size that is not a number (a value missing from the header) is refused too.
-  if (!Number.isFinite(size) || size > MAX_DECODED_BYTES) {
+  if (!Number.isFinite(decodedBytes) || decodedBytes > MAX_DECODED_BYTES) {
     throw invalidImage();
   }
   const pipeline = sharp(buffer, DECODE_OPTIONS)
     .timeout({ seconds: DECODE_TIMEOUT_SECONDS })
     .rotate();
   if (squareSide !== undefined) {
-    pipeline.resize(squareSide, squareSide, { fit: 'cover', withoutEnlargement: true });
+    // The EXIF rotation swaps width and height, which does not change the shorter side.
+    const side = Math.min(width, height, squareSide);
+    pipeline.resize(side, side, { fit: 'cover' });
   }
   return await pipeline.toFormat(type).toBuffer();
 }

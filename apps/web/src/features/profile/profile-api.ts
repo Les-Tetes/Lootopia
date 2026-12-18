@@ -1,5 +1,6 @@
 import { getSessionUser } from '@/features/auth/auth-session';
 import { api } from '@/lib/api';
+import { ApiError } from '@/lib/api-error';
 
 import type { QueryClient } from '@tanstack/react-query';
 
@@ -120,6 +121,11 @@ async function cacheSavedProfile(
   );
 }
 
+function isNoAnswer(error: unknown): boolean {
+  const reason = error instanceof PartialSaveError ? error.reason : error;
+  return reason instanceof ApiError && reason.status === 0;
+}
+
 /**
 Saves the changes and caches the profile as last stored, even when a later request fails (nickname saved,
 image refused).
@@ -129,16 +135,26 @@ export async function saveProfileAndCache(
   changes: ProfileChanges,
 ): Promise<void> {
   let saved: Profile | undefined;
-  try {
-    await saveProfile(changes, (profile) => {
-      saved = profile;
-    });
-  } finally {
+  const cacheSaved = async (): Promise<void> => {
     // Also after a partial save: the form compares its inputs with what is really stored.
     if (saved !== undefined) {
       await cacheSavedProfile(queryClient, saved, true);
     }
+  };
+  try {
+    await saveProfile(changes, (profile) => {
+      saved = profile;
+    });
+  } catch (error: unknown) {
+    await cacheSaved();
+    // No answer (lost connection, timeout): the server may have saved the change even so. Read the profile
+    // again (after caching, which cancels the reads in flight), so that the screens show what is stored.
+    if (isNoAnswer(error)) {
+      await queryClient.invalidateQueries({ queryKey: profileQueryKey() });
+    }
+    throw error;
   }
+  await cacheSaved();
 }
 
 /**

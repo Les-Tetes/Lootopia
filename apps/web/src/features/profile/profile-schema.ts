@@ -13,9 +13,25 @@ export function isAcceptableAvatar(file: File): boolean {
   return AVATAR_TYPES.includes(file.type) && file.size <= MAX_AVATAR_BYTES;
 }
 
+export const MIXED_SCRIPTS_MESSAGE =
+  'Le pseudo ne peut pas mêler des lettres latines, grecques et cyrilliques.';
+
+const LOOK_ALIKE_SCRIPTS = [/\p{Script=Latin}/u, /\p{Script=Greek}/u, /\p{Script=Cyrillic}/u];
+
+/**
+True for a nickname that mixes Latin, Greek and Cyrillic letters, which share most of their shapes
+('Explоrer' with a Cyrillic 'о' looks like 'Explorer'): the API refuses it too.
+*/
+export function isMixingLookAlikeScripts(value: string): boolean {
+  return LOOK_ALIKE_SCRIPTS.filter((script) => script.test(value.normalize('NFKC'))).length > 1;
+}
+
 export const profileSchema = z.object({
-  // Same rules as at sign-up (CU1.1).
-  nickname: registerSchema.shape.nickname,
+  // Same rules as at sign-up (CU1.1), plus no look-alike nickname (the API also stores it in NFKC form).
+  nickname: registerSchema.shape.nickname.refine(
+    (value) => !isMixingLookAlikeScripts(value),
+    MIXED_SCRIPTS_MESSAGE,
+  ),
   // Checked here to answer at once; the API checks the content of the file again.
   avatar: z.instanceof(File).refine(isAcceptableAvatar, AVATAR_RULES_MESSAGE).nullable(),
 });

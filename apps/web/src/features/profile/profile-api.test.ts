@@ -126,6 +126,49 @@ describe('saveProfileAndCache', () => {
   });
 });
 
+describe('saveProfileAndCache: no answer (security review)', () => {
+  const noAnswer = new ApiError({ status: 0, code: 'NETWORK_ERROR', title: 'Network error' });
+
+  it('saveProfileAndCache_noAnswer_marksTheProfileToReadAgainAndThrows', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(profileQueryKey(), aProfile());
+    request.mockRejectedValue(noAnswer);
+
+    await expect(saveProfileAndCache(queryClient, { nickname: 'Pirate' })).rejects.toBe(noAnswer);
+
+    expect(queryClient.getQueryState(profileQueryKey())?.isInvalidated).toBe(true);
+  });
+
+  it('saveProfileAndCache_avatarWithoutAnswerAfterNickname_cachesTheNicknameThenReadsAgain', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(profileQueryKey(), aProfile());
+    request.mockResolvedValueOnce(aProfile({ nickname: 'Pirate' }));
+    request.mockRejectedValueOnce(noAnswer);
+    const avatar = new File(['png'], 'avatar.png', { type: 'image/png' });
+
+    await expect(
+      saveProfileAndCache(queryClient, { nickname: 'Pirate', avatar }),
+    ).rejects.toBeInstanceOf(PartialSaveError);
+
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
+    expect(queryClient.getQueryState(profileQueryKey())?.isInvalidated).toBe(true);
+  });
+
+  it('saveProfileAndCache_answeredRefusal_keepsTheProfileValid', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(profileQueryKey(), aProfile());
+    request.mockRejectedValue(
+      new ApiError({ status: 409, code: 'NICKNAME_TAKEN', title: 'Conflit' }),
+    );
+
+    await expect(saveProfileAndCache(queryClient, { nickname: 'Pirate' })).rejects.toBeInstanceOf(
+      ApiError,
+    );
+
+    expect(queryClient.getQueryState(profileQueryKey())?.isInvalidated).toBe(false);
+  });
+});
+
 describe('saveConsentAndCache', () => {
   it('saveConsentAndCache_oneConsent_sendsOnlyItAndCachesTheProfile', async () => {
     const queryClient = new QueryClient();

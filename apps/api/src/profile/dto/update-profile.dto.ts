@@ -5,10 +5,7 @@ import { IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-valid
 import { MAX_NICKNAME_LENGTH, MIN_NICKNAME_LENGTH } from '../../auth/dto/register.dto';
 
 import { isPresent } from './is-present';
-
-function trim({ value }: { value: unknown }): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
+import { IsSingleScript, normaliseNickname } from './nickname';
 
 /*
 PATCH /me (CU6.1). Allow list: the nickname only. The validation pipe refuses (400) any other field,
@@ -21,15 +18,16 @@ export class UpdateProfileDto {
     minLength: MIN_NICKNAME_LENGTH,
     maxLength: MAX_NICKNAME_LENGTH,
     description:
-      'Letters, digits, dots, hyphens and underscores, no space. Unique, whatever the case.',
+      'Letters, digits, dots, hyphens and underscores, no space, without mixing Latin, Greek and Cyrillic letters. Stored in NFKC form; unique, whatever the case.',
   })
   @ValidateIf(isPresent)
-  @Transform(trim)
+  @Transform(normaliseNickname)
   @IsString()
   @MinLength(MIN_NICKNAME_LENGTH)
   @MaxLength(MAX_NICKNAME_LENGTH)
   @Matches(/^[\p{L}\p{N}._-]+$/u, {
     message: 'nickname may only contain letters, digits, dots, hyphens and underscores',
   })
+  @IsSingleScript()
   public nickname?: string;
 }

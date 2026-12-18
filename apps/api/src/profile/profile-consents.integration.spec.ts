@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from '@jest/globals';
 
+import { PROFILE_WRITE_LIMITS } from './profile-write-limits';
 import { bodyOf, useProfileTestApp } from './testing/profile-test-app';
 
 import type { RegisteredPlayer } from '../auth/testing/auth-test-app';
@@ -145,5 +146,27 @@ describe('PUT /me/consents: invalid input', () => {
     });
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe('PUT /me/consents: write limit per user (security)', () => {
+  it('updateConsents_pastTheLimitPerUser_returns429WithRetryAfterAndOtherPlayersGoOn', async () => {
+    const player = await app.player();
+    const other = await app.player();
+    const { limit } = PROFILE_WRITE_LIMITS.consents;
+    const statuses: number[] = [];
+    for (let index = 0; index < limit; index += 1) {
+      const response = await putConsents(player, { geolocation: index % 2 === 0 });
+      statuses.push(response.status);
+    }
+
+    const refused = await putConsents(player, { geolocation: true });
+    const otherResponse = await putConsents(other, { geolocation: true });
+
+    expect(new Set(statuses)).toEqual(new Set([200]));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
+    await expect(refused.json()).resolves.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(otherResponse.status).toBe(200);
   });
 });

@@ -1,18 +1,21 @@
-import { Body, Controller, Get, Patch, Put, Req, UploadedFile } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Put, Req, UploadedFile, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { UploadImage } from '../files/upload-image.decorator';
+import { UserWriteLimitGuard } from '../http/user-write-limit.guard';
 
 import { ProfileDto } from './dto/profile.dto';
 import { UpdateConsentsDto } from './dto/update-consents.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { PROFILE_WRITE_LIMITS } from './profile-write-limits';
 import { ProfileService } from './profile.service';
 
 import type { AuthenticatedUser } from '../auth/auth.guard';
@@ -26,6 +29,9 @@ interface CallerRequest {
 // The profile of the caller only: no route takes a user id (CU6.1).
 @ApiTags('me')
 @ApiUnauthorizedResponse({ description: 'UNAUTHENTICATED: no valid session.' })
+@ApiTooManyRequestsResponse({
+  description: 'TOO_MANY_REQUESTS: too many changes of this kind by the user, with Retry-After.',
+})
 @Controller('me')
 export class ProfileController {
   public constructor(private readonly profiles: ProfileService) {}
@@ -38,6 +44,7 @@ export class ProfileController {
   }
 
   @Patch()
+  @UseGuards(UserWriteLimitGuard(PROFILE_WRITE_LIMITS.nickname))
   @ApiOperation({ summary: 'Change one’s nickname (CU6.1).' })
   @ApiOkResponse({ type: ProfileDto })
   @ApiBadRequestResponse({
@@ -53,7 +60,8 @@ export class ProfileController {
   }
 
   @Put('avatar')
-  @UploadImage()
+  @UseGuards(UserWriteLimitGuard(PROFILE_WRITE_LIMITS.avatar))
+  @UploadImage({ fields: 0 })
   @ApiOperation({ summary: 'Replace one’s avatar: JPEG, PNG or WebP, 5 MB at most (CU6.1).' })
   @ApiOkResponse({ type: ProfileDto })
   public async replaceAvatar(
@@ -64,6 +72,7 @@ export class ProfileController {
   }
 
   @Put('consents')
+  @UseGuards(UserWriteLimitGuard(PROFILE_WRITE_LIMITS.consents))
   @ApiOperation({
     summary: 'Save one’s geolocation and notification e-mail choices (CU6.1, RG-05, RG-26).',
     description:

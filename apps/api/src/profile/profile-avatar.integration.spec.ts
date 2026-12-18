@@ -116,6 +116,46 @@ describe('PUT /me/avatar: stored size (performance)', () => {
   });
 });
 
+describe('PUT /me/avatar: square crop and allowed fields (security)', () => {
+  it('replaceAvatar_tallImageUnder256Wide_storesASquareOfItsShorterSide', async () => {
+    const player = await app.player();
+    const tall = await sharp({
+      create: { width: 100, height: 1000, channels: 3, background: '#2980b9' },
+    })
+      .png()
+      .toBuffer();
+
+    const saved = await bodyOf<{ avatarFileId: string }>(
+      app.uploadAvatar(player, tall, 'image/png'),
+    );
+    const read = await app.readFile(player, saved.avatarFileId);
+    const size = await sharp(Buffer.from(await read.arrayBuffer())).metadata();
+
+    expect([size.width, size.height]).toEqual([100, 100]);
+  });
+
+  it('replaceAvatar_extraTextField_returns400AndKeepsTheAvatar', async () => {
+    const player = await app.player();
+    const form = new FormData();
+    form.append('role', 'ADMIN');
+    const png = new Uint8Array(await createPng());
+    form.append('file', new Blob([png], { type: 'image/png' }), 'a.png');
+
+    const response = await fetch(app.url('/api/v1/me/avatar'), {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${player.accessToken}` },
+      body: form,
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      errors: [{ field: 'file' }],
+    });
+    await expect(bodyOf(app.me(player))).resolves.toMatchObject({ avatarFileId: null });
+  });
+});
+
 describe('GET /files/{id}: avatar policy (cahier § 8.6)', () => {
   it('readFile_unknownFile_returns404', async () => {
     const player = await app.player();

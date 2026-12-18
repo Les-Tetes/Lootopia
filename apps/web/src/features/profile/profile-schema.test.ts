@@ -1,6 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { AVATAR_RULES_MESSAGE, changesFrom, initialValues, profileSchema } from './profile-schema';
+import {
+  AVATAR_RULES_MESSAGE,
+  MIXED_SCRIPTS_MESSAGE,
+  changesFrom,
+  initialValues,
+  profileSchema,
+} from './profile-schema';
 import { aProfile } from './profile-test-data';
 
 function avatarError(file: File): string | undefined {
@@ -23,6 +29,24 @@ describe('profileSchema.avatar', () => {
     const file = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'a.jpg', { type: 'image/jpeg' });
 
     expect(avatarError(file)).toBe(AVATAR_RULES_MESSAGE);
+  });
+});
+
+function nicknameError(nickname: string): string | undefined {
+  return profileSchema.shape.nickname.safeParse(nickname).error?.issues[0]?.message;
+}
+
+describe('profileSchema.nickname: look-alike nicknames', () => {
+  it('parse_latinNicknameWithACyrillicLetter_isRefused', () => {
+    expect(nicknameError('Expl\u{43E}rer_42')).toBe(MIXED_SCRIPTS_MESSAGE);
+  });
+
+  it('parse_cyrillicOnlyNickname_isAccepted', () => {
+    expect(nicknameError('Исследователь')).toBeUndefined();
+  });
+
+  it('parse_accentedLatinNickname_isAccepted', () => {
+    expect(nicknameError('Élodie_Été')).toBeUndefined();
   });
 });
 

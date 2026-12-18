@@ -3,7 +3,7 @@
 */
 import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import { REQUEST_TIMEOUT_MS, createApiClient, pathSegment } from './api-client';
+import { BLOB_TIMEOUT_MS, REQUEST_TIMEOUT_MS, createApiClient, pathSegment } from './api-client';
 import { ApiError } from './api-error';
 
 const fetchMock = jest.spyOn(globalThis, 'fetch');
@@ -198,6 +198,27 @@ describe('apiClient.request cancellation', () => {
     const actual = clientWithToken(null).request('GET', '/hunts', undefined, controller.signal);
 
     await expect(actual).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+  });
+
+  it('request_formDataBody_waitsPastTheJsonTimeoutUntilTheUploadTimeout', async () => {
+    jest.useFakeTimers();
+    try {
+      hangUntilAborted();
+      const form = new FormData();
+      form.append('file', new Blob(['image'], { type: 'image/png' }), 'avatar.png');
+      const signalOf = (): AbortSignal | null | undefined => fetchMock.mock.calls[0]?.[1]?.signal;
+
+      const actual = clientWithToken('token').request('PUT', '/me/avatar', form);
+      const assertion = expect(actual).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+      jest.advanceTimersByTime(REQUEST_TIMEOUT_MS);
+      const isAbortedAtJsonTimeout = signalOf()?.aborted;
+      jest.advanceTimersByTime(BLOB_TIMEOUT_MS - REQUEST_TIMEOUT_MS);
+
+      await assertion;
+      expect(isAbortedAtJsonTimeout).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('request_noAnswerBeforeTimeout_throwsNetworkError', async () => {
