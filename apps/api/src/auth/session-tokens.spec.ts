@@ -74,15 +74,6 @@ describe('AccessTokenService', () => {
     await expect(service().verify(token)).resolves.toBeUndefined();
   });
 
-  it('verify_tokenWithAnUnknownRole_returnsUndefined', async () => {
-    const token = await new JwtService(accessTokenJwtOptions(SECRET)).signAsync({
-      ...CLAIMS,
-      role: 3,
-    });
-
-    await expect(service().verify(token)).resolves.toBeUndefined();
-  });
-
   it('verify_unsignedNoneToken_returnsUndefined', async () => {
     const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode(CLAIMS)}.`;
 
@@ -114,4 +105,40 @@ describe('AccessTokenService', () => {
 
     await expect(service().verify(token)).resolves.toBeUndefined();
   });
+});
+
+describe('AccessTokenService role claim (cahier § 4.2)', () => {
+  it('verify_tokenWithAnUnknownRole_returnsUndefined', async () => {
+    const token = await new JwtService(accessTokenJwtOptions(SECRET)).signAsync({
+      ...CLAIMS,
+      role: 3,
+    });
+
+    await expect(service().verify(token)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['negative', -1],
+    ['not an integer', 1.5],
+    ['a string', '2'],
+    ['a role code of the former model', 'ADMINISTRATEUR'],
+    ['a list', [Role.Administrator]],
+  ])('verify_roleClaimThatIs_%s_returnsUndefined', async (_case, role) => {
+    const token = await new JwtService(accessTokenJwtOptions(SECRET)).signAsync({
+      ...CLAIMS,
+      role,
+    });
+
+    await expect(service().verify(token)).resolves.toBeUndefined();
+  });
+
+  it.each([Role.Player, Role.Organizer, Role.Administrator])(
+    'verify_roleClaim_%s_isKept',
+    async (role) => {
+      const token = await service().sign({ ...CLAIMS, role });
+
+      await expect(service().verify(token)).resolves.toEqual({ ...CLAIMS, role });
+    },
+  );
 });
