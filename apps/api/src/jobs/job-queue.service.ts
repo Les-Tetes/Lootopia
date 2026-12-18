@@ -17,7 +17,10 @@ export const DEFAULT_JOB_QUEUE_SCHEMA = 'pgboss';
 // Scheduled jobs follow the time of the players (cahier § 8.9: "chaque nuit").
 const SCHEDULE_TIME_ZONE = 'Europe/Paris';
 const CONNECTION_TIMEOUT_MS = 5000;
-const POOL_MAX_CONNECTIONS = 5;
+// Connections of the queue, on top of those of Prisma: one worker and the maintenance need only a few.
+const POOL_MAX_CONNECTIONS = 3;
+// Polling of a worker: a few e-mails an hour do not justify the 2 s default, around the clock, on each instance.
+const POLLING_INTERVAL_SECONDS = 5;
 // On shutdown, running jobs get this long to finish; an interrupted job is retried at the next start.
 const STOP_TIMEOUT_MS = 10_000;
 
@@ -72,7 +75,7 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
     if (Object.keys(options).length > 0) {
       await this.boss.updateQueue(queue, options);
     }
-    await this.boss.work<T>(queue, async (jobs) => {
+    await this.boss.work<T>(queue, { pollingIntervalSeconds: POLLING_INTERVAL_SECONDS }, async (jobs) => {
       await Promise.all(
         jobs.map(async (job) => {
           await handler(job);

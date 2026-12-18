@@ -51,6 +51,14 @@ describe('JobQueueService lifecycle', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it('polls every 5 seconds and keeps the queue pool small', async () => {
+    const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
+
+    await createService().addWorker('reports', {}, jest.fn<() => Promise<void>>().mockResolvedValue());
+
+    expect(work.mock.calls[0]?.[1]).toEqual({ pollingIntervalSeconds: 5 });
+  });
+
   it('starts pg-boss before sending a job', async () => {
     jest.spyOn(PgBoss.prototype, 'send').mockResolvedValue('job-42');
 
@@ -123,7 +131,7 @@ describe('JobQueueService queues', () => {
     const handler = jest.fn<(job: Job) => Promise<void>>().mockResolvedValue();
 
     await createService().addWorker('reports', { retryLimit: 3 }, handler);
-    const runBatch = work.mock.calls[0]?.[1] as (jobs: Job[]) => Promise<void>;
+    const runBatch = work.mock.calls[0]?.[2] as (jobs: Job[]) => Promise<void>;
     await runBatch([fakeJob({ n: 1 }), fakeJob({ n: 2 })]);
 
     expect(queueCreation).toHaveBeenCalledWith('reports', { retryLimit: 3 });
@@ -135,7 +143,7 @@ describe('JobQueueService queues', () => {
     const work = jest.spyOn(PgBoss.prototype, 'work').mockResolvedValue('worker-1');
 
     await createService().addWorker('reports', {}, jest.fn<() => Promise<void>>().mockRejectedValue(new Error('failed')));
-    const runBatch = work.mock.calls[0]?.[1] as (jobs: Job[]) => Promise<void>;
+    const runBatch = work.mock.calls[0]?.[2] as (jobs: Job[]) => Promise<void>;
 
     await expect(runBatch([fakeJob({})])).rejects.toThrow('failed');
   });
