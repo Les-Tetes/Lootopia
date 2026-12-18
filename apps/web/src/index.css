@@ -49,6 +49,8 @@
   --color-nav: #0f172a;
   --color-nav-foreground: #f8f5ee;
   --color-nav-hover: #1e293b;
+  /* Cuivre: secondary links (« Tout voir »), current entry of the player bar, landing page icons */
+  --color-accent: #b45309;
 }
 
 @layer base {

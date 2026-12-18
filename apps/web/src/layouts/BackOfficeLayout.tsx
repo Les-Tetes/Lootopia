@@ -24,7 +24,7 @@ export function BackOfficeLayout(): JSX.Element {
             </Link>
           </li>
           <li>
-            <Link to="/" className={navLinkOnDarkClass}>
+            <Link to="/home" className={navLinkOnDarkClass}>
               Espace joueur
             </Link>
           </li>

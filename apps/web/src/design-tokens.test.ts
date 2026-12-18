@@ -44,6 +44,10 @@ const textPairs: [string, string][] = [
   ['refuse', 'surface'],
   ['nav-foreground', 'nav'],
   ['nav-foreground', 'nav-hover'],
+  ['muted', 'nav'],
+  ['primary', 'nav'],
+  ['accent', 'background'],
+  ['accent', 'surface'],
 ];
 
 // [component colour, background token]: 3:1 for borders, focus ring and active controls (1.4.11).
