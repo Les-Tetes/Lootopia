@@ -98,17 +98,27 @@ describe('runMigrations on PostgreSQL', () => {
   });
 });
 
+// Checksums Prisma recorded for the final files of the two Prisma migrations (LF checkout).
+const PRISMA_INIT = [
+  '20261215143945_init',
+  'ac6dc38fdd4d3c9539edaab201d9de586147068019ca519cd7e11b187bd9f1f5',
+] as const;
+const PRISMA_DATA_MODEL = [
+  '20261216105351_data_model',
+  '58676f5a1eb30e73bf2c423348f30b52ce8127bd63f597e3c51176a8e1a77679',
+] as const;
+
 // The table Prisma Migrate keeps, with the rows it writes for applied migrations.
-async function prismaHistory(pool: Pool, names: string[]): Promise<void> {
+async function prismaHistory(pool: Pool, history: (readonly [string, string])[]): Promise<void> {
   await pool.query(`CREATE TABLE _prisma_migrations (
     id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz,
     migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz,
     started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)`);
-  for (const name of names) {
+  for (const [name, checksum] of history) {
     await pool.query(
       `INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
-       VALUES ($1, 'checksum', now(), $2, 1)`,
-      [randomUUID(), name],
+       VALUES ($1, $2, now(), $3, 1)`,
+      [randomUUID(), checksum, name],
     );
   }
 }
@@ -116,7 +126,7 @@ async function prismaHistory(pool: Pool, names: string[]): Promise<void> {
 describe('runMigrations on a database migrated by Prisma', () => {
   it('runMigrations_prismaBaseline_recordsItWithoutRunningItAndAppliesTheNextOnes', async () => {
     const pool = await poolOnNewSchema();
-    await prismaHistory(pool, ['20261215143945_init', '20261216105351_data_model']);
+    await prismaHistory(pool, [PRISMA_INIT, PRISMA_DATA_MODEL]);
     // Stands for the existing tables and data: the baseline must not run (it would fail on them).
     await pool.query("CREATE TABLE kept (value text); INSERT INTO kept VALUES ('existing row')");
     const baseline = migration('0001_baseline', 'CREATE TABLE kept (value text);');
@@ -131,7 +141,7 @@ describe('runMigrations on a database migrated by Prisma', () => {
 
   it('runMigrations_unexpectedPrismaHistory_refusesToRun', async () => {
     const pool = await poolOnNewSchema();
-    await prismaHistory(pool, ['20261215143945_init']);
+    await prismaHistory(pool, [PRISMA_INIT]);
 
     await expect(
       run(pool, [migration('0001_baseline', 'CREATE TABLE first_table (id int);')]),

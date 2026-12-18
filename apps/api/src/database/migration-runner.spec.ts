@@ -20,7 +20,7 @@ interface FakeDatabase {
 
 interface FakeOptions {
   recorded?: [string, string][];
-  prismaHistory?: { name: string; finished: boolean }[];
+  prismaHistory?: { name: string; checksum: string; finished: boolean }[];
 }
 
 // Answers the runner's queries from memory; a migration whose SQL contains FAIL throws.
@@ -98,7 +98,7 @@ describe('checksumOf', () => {
 });
 
 describe('readMigrations', () => {
-  it('readMigrations_mixedFiles_returnsNumberedSqlFilesInNameOrder', async () => {
+  it('readMigrations_sqlFilesAndAReadme_returnsTheSqlFilesInNameOrder', async () => {
     // Jest runs from the repository root.
     const directory = path.resolve('apps/api/src/database/testing/migrations-fixture');
 
@@ -109,6 +109,16 @@ describe('readMigrations', () => {
       { name: '0001_first', checksum: checksumOf('SELECT 1;\n') },
       { name: '0002_second', checksum: checksumOf('SELECT 2;\n') },
     ]);
+  });
+});
+
+describe('readMigrations: misnamed file', () => {
+  it('readMigrations_misnamedSqlFile_throwsInsteadOfSkippingIt', async () => {
+    const directory = path.resolve('apps/api/src/database/testing/migrations-fixture-misnamed');
+
+    await expect(readMigrations(directory)).rejects.toThrow(
+      'Migration file 004_Bad_name.sql is misnamed',
+    );
   });
 });
 
@@ -203,10 +213,18 @@ describe('runMigrations: failure', () => {
 });
 
 describe('runMigrations: database migrated by Prisma', () => {
-  const PRISMA_HISTORY = [
-    { name: '20261215143945_init', finished: true },
-    { name: '20261216105351_data_model', finished: true },
-  ];
+  // Checksums Prisma recorded for the final files (LF checkout).
+  const INIT = {
+    name: '20261215143945_init',
+    checksum: 'ac6dc38fdd4d3c9539edaab201d9de586147068019ca519cd7e11b187bd9f1f5',
+    finished: true,
+  };
+  const DATA_MODEL = {
+    name: '20261216105351_data_model',
+    checksum: '58676f5a1eb30e73bf2c423348f30b52ce8127bd63f597e3c51176a8e1a77679',
+    finished: true,
+  };
+  const PRISMA_HISTORY = [INIT, DATA_MODEL];
 
   it('runMigrations_matchingPrismaHistory_recordsTheBaselineWithoutRunningIt', async () => {
     const database = fakeDatabase({ prismaHistory: PRISMA_HISTORY });
@@ -229,13 +247,34 @@ describe('runMigrations: database migrated by Prisma', () => {
 
   it('runMigrations_prismaHistoryWithAFailedMigration_throws', async () => {
     const database = fakeDatabase({
-      prismaHistory: [
-        { name: '20261215143945_init', finished: true },
-        { name: '20261216105351_data_model', finished: false },
-      ],
+      prismaHistory: [INIT, { ...DATA_MODEL, finished: false }],
     });
 
     await expect(run(database, [FIRST])).rejects.toThrow('do not match 0001_baseline');
+  });
+
+  it('runMigrations_prismaHistoryFromAnotherVersionOfTheFiles_throws', async () => {
+    const database = fakeDatabase({
+      prismaHistory: [INIT, { ...DATA_MODEL, checksum: checksumOf('draft of the data model') }],
+    });
+
+    await expect(run(database, [FIRST])).rejects.toThrow('do not match 0001_baseline');
+    expect(database.recorded.size).toBe(0);
+  });
+
+  it('runMigrations_prismaHistoryFromAWindowsCheckout_recordsTheBaseline', async () => {
+    const database = fakeDatabase({
+      prismaHistory: [
+        { ...INIT, checksum: '3892f4d82841954b13cfa22c8ecae9a10fc8952f1a1400068b9f268f67ff87be' },
+        {
+          ...DATA_MODEL,
+          checksum: 'ae89cb13245ca12c7b635692a6c2306c615153dd843078d56f625696bcf670e2',
+        },
+      ],
+    });
+
+    await expect(run(database, [FIRST])).resolves.toEqual([]);
+    expect(database.recorded.get(FIRST.name)).toBe(FIRST.checksum);
   });
 
   it('runMigrations_baselineAlreadyRecorded_ignoresThePrismaHistory', async () => {

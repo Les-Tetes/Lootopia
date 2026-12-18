@@ -22,9 +22,40 @@ const MIGRATION_FILE = /^\d{4}_[\da-z_]+\.sql$/u;
 const MIGRATION_LOCK_KEY = 8_216_082;
 
 // A database migrated by Prisma Migrate before the switch (P001-082) holds exactly these migrations,
-// whose result is 0001_baseline.sql.
+// whose result is 0001_baseline.sql. Prisma recorded the SHA-256 of each file as read: LF in a Linux
+// checkout, CRLF in a Windows one. Another checksum means another version of the file (a draft).
 const BASELINE = '0001_baseline';
-const PRISMA_MIGRATIONS = ['20261215143945_init', '20261216105351_data_model'];
+const PRISMA_MIGRATIONS = [
+  {
+    name: '20261215143945_init',
+    checksums: [
+      'ac6dc38fdd4d3c9539edaab201d9de586147068019ca519cd7e11b187bd9f1f5',
+      '3892f4d82841954b13cfa22c8ecae9a10fc8952f1a1400068b9f268f67ff87be',
+    ],
+  },
+  {
+    name: '20261216105351_data_model',
+    checksums: [
+      '58676f5a1eb30e73bf2c423348f30b52ce8127bd63f597e3c51176a8e1a77679',
+      'ae89cb13245ca12c7b635692a6c2306c615153dd843078d56f625696bcf670e2',
+    ],
+  },
+];
+
+interface PrismaMigration {
+  name: string;
+  checksum: string;
+  finished: boolean;
+}
+
+function isPrismaBaseline(rows: PrismaMigration[]): boolean {
+  return (
+    rows.length === PRISMA_MIGRATIONS.length &&
+    PRISMA_MIGRATIONS.every(({ name, checksums }) =>
+      rows.some((row) => row.name === name && row.finished && checksums.includes(row.checksum)),
+    )
+  );
+}
 
 const CREATE_TRACKING_TABLE = `
   CREATE TABLE IF NOT EXISTS migration_schema (
@@ -49,6 +80,13 @@ function compareNames(first: string, second: string): number {
 export async function readMigrations(directory: string): Promise<Migration[]> {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- migrations directory of the repository, no user input
   const entries = await readdir(directory);
+  // A misnamed SQL file would never run, silently: it stops the run instead.
+  const misnamed = entries.find((file) => file.endsWith('.sql') && !MIGRATION_FILE.test(file));
+  if (misnamed !== undefined) {
+    throw new Error(
+      `Migration file ${misnamed} is misnamed: expected four digits, an underscore, lowercase words (0004_add_index.sql).`,
+    );
+  }
   const files = entries.filter((file) => MIGRATION_FILE.test(file)).toSorted(compareNames);
   return await Promise.all(
     files.map(async (file) => {
@@ -76,20 +114,17 @@ async function record(client: PoolClient, migration: Migration): Promise<void> {
 /*
 A database migrated by Prisma (table _prisma_migrations, nothing recorded yet) gets the baseline
 recorded without running it: its tables and data stay as they are. Any other Prisma history (a
-migration missing, failed or unknown) stops the run.
+migration missing, failed, unknown or with another checksum) stops the run.
 */
 async function adoptPrismaHistory(client: PoolClient, migrations: Migration[]): Promise<void> {
-  const { rows } = await client.query<{ name: string; finished: boolean }>(
-    `SELECT migration_name AS name, finished_at IS NOT NULL AS finished FROM _prisma_migrations
-     WHERE rolled_back_at IS NULL ORDER BY migration_name`,
+  const { rows } = await client.query<PrismaMigration>(
+    `SELECT migration_name AS name, checksum, finished_at IS NOT NULL AS finished
+     FROM _prisma_migrations WHERE rolled_back_at IS NULL ORDER BY migration_name`,
   );
-  const isBaseline =
-    rows.every((row) => row.finished) &&
-    rows.map((row) => row.name).join(',') === PRISMA_MIGRATIONS.join(',');
   const baseline = migrations.find((migration) => migration.name === BASELINE);
-  if (!isBaseline || baseline === undefined) {
+  if (baseline === undefined || !isPrismaBaseline(rows)) {
     throw new Error(
-      `The Prisma migrations of this database do not match ${BASELINE}: expected ${PRISMA_MIGRATIONS.join(', ')}.`,
+      `The Prisma migrations of this database do not match ${BASELINE}: expected ${PRISMA_MIGRATIONS.map(({ name }) => name).join(', ')}, finished, with their final content.`,
     );
   }
   await record(client, baseline);
