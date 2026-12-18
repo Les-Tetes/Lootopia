@@ -117,14 +117,14 @@ describe('MailService worker', () => {
     });
   });
 
-  it('logs a sent e-mail with a masked address', async () => {
+  it('logs a sent e-mail by its job id, without the address', async () => {
     jest.spyOn(Mail.prototype, 'sendMail').mockResolvedValue({} as never);
     const log = jest.spyOn(Logger.prototype, 'log').mockReturnValue();
     const deliver = await startWorker();
 
     await deliver(mailJob());
 
-    expect(log).toHaveBeenCalledWith('E-mail sent to c***@example.org');
+    expect(log).toHaveBeenCalledWith('E-mail job job-1 sent');
   });
 
   it('closes the SMTP connection when the module is destroyed', () => {
@@ -147,9 +147,7 @@ describe('MailService worker', () => {
     const deliver = await startWorker();
 
     await expect(deliver(mailJob(2))).rejects.toBe(failure);
-    expect(warn).toHaveBeenCalledWith(
-      'E-mail to c***@example.org not sent, attempt 3 (Error EENVELOPE)',
-    );
+    expect(warn).toHaveBeenCalledWith('E-mail job job-1 not sent, attempt 3 (Error EENVELOPE)');
   });
 });
 
@@ -173,8 +171,33 @@ describe('createSmtpTransport', () => {
     });
   });
 
-  it('does not require STARTTLS without credentials (local Mailpit)', () => {
-    expect(createSmtpTransport(settings).options).toMatchObject({ requireTLS: false });
+  it('requires STARTTLS without credentials on a remote server, so that e-mails never travel in clear', () => {
+    expect(createSmtpTransport(settings).options).toMatchObject({ requireTLS: true });
+  });
+
+  it.each(['localhost', 'LOCALHOST', '127.0.0.1', '::1'])(
+    'does not require STARTTLS without credentials on this machine (%s, local Mailpit)',
+    (host) => {
+      expect(createSmtpTransport({ ...settings, host }).options).toMatchObject({
+        requireTLS: false,
+      });
+    },
+  );
+
+  it('requires STARTTLS with credentials even on this machine', () => {
+    const transport = createSmtpTransport({
+      ...settings,
+      host: 'localhost',
+      auth: { user: 'api', password: 's3cret' },
+    });
+
+    expect(transport.options).toMatchObject({ requireTLS: true });
+  });
+
+  it('leaves TLS to the connection itself when SMTP_SECURE is set', () => {
+    expect(createSmtpTransport({ ...settings, port: 465, secure: true }).options).toMatchObject({
+      requireTLS: false,
+    });
   });
 
   it('reuses one SMTP connection for the next e-mails', () => {

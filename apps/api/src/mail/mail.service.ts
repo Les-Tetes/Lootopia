@@ -7,8 +7,6 @@ import { ENVIRONMENT } from '../config/environment';
 import { JobQueueService } from '../jobs/job-queue.service';
 import { describeError } from '../logging/describe-error';
 
-import { maskEmail } from './mask-email';
-
 import type { Environment, MailSettings } from '../config/environment';
 import type { MailMessage } from './mail-message';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -42,6 +40,12 @@ const MAIL_JOB_EXPIRE_SECONDS = 600;
 // the hourly maintenance of the queue to pass (RGPD, risk R12).
 const MAIL_JOB_DELETE_AFTER_SECONDS = 86_400;
 
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host.toLowerCase());
+}
+
 export function createSmtpTransport(settings: MailSettings): Transporter {
   return createTransport({
     // One worker sends one e-mail at a time: its connection is kept open for the next ones (no TLS handshake and
@@ -58,8 +62,9 @@ export function createSmtpTransport(settings: MailSettings): Transporter {
     connectionTimeout: SMTP_CONNECTION_TIMEOUT_MS,
     greetingTimeout: SMTP_GREETING_TIMEOUT_MS,
     socketTimeout: SMTP_SOCKET_TIMEOUT_MS,
-    // With credentials on a non-TLS port, refuse to send them if the server does not offer STARTTLS.
-    requireTLS: settings.auth !== undefined && !settings.secure,
+    // On a non-TLS port, refuse to send if the server does not offer STARTTLS: the credentials, and the address and
+    // links of the e-mail, never travel in clear. Only a server on this machine (local Mailpit) is exempted.
+    requireTLS: !settings.secure && (settings.auth !== undefined || !isLoopbackHost(settings.host)),
   });
 }
 
@@ -81,17 +86,18 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
 
   private async deliver(job: Job<MailMessage>): Promise<void> {
     const { to, subject, text, html } = job.data;
-    const recipient = maskEmail(to);
+    // The logs name the job, never the recipient: even masked, an address on a personal domain points to the person
+    // (cahier § 8.7, technical logs kept 6 months without personal data in clear).
     try {
       await this.transport.sendMail({ from: this.from, to, subject, text, html });
     } catch (error: unknown) {
       // Rethrown: the queue retries the job until the retry limit, then marks it failed.
       this.logger.warn(
-        `E-mail to ${recipient} not sent, attempt ${String(job.retryCount + 1)} (${describeError(error)})`,
+        `E-mail job ${job.id} not sent, attempt ${String(job.retryCount + 1)} (${describeError(error)})`,
       );
       throw error;
     }
-    this.logger.log(`E-mail sent to ${recipient}`);
+    this.logger.log(`E-mail job ${job.id} sent`);
   }
 
   // Creates the mail queue and its worker once, by whichever comes first of onModuleInit and send: another

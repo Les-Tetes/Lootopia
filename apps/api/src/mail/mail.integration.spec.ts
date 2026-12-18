@@ -212,6 +212,7 @@ describe('e-mails and job queue (integration)', () => {
     expect(message.Text).toContain('Votre chasse commence demain à 10 h.');
     expect(message.HTML).toContain('<html lang="fr">');
     expect(logger.lines.join('\n')).not.toContain(to);
+    expect(logger.lines.join('\n')).not.toContain('@example.org');
   }, 40_000);
 
   it('retries a failed SMTP sending, then leaves the job failed after the retry limit', async () => {
@@ -230,6 +231,7 @@ describe('e-mails and job queue (integration)', () => {
     expect(job.deleteAfterSeconds).toBe(86_400);
     expect(logger.lines.filter((line) => line.includes('not sent'))).toHaveLength(3);
     expect(logger.lines.join('\n')).not.toContain(to);
+    expect(logger.lines.join('\n')).not.toContain('@example.org');
   }, 40_000);
 
   it('declares a scheduled job with its cron expression, in Paris time', async () => {
