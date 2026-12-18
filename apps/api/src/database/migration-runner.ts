@@ -38,10 +38,21 @@ export function checksumOf(sql: string): string {
   return createHash('sha256').update(sql.replaceAll('\r\n', '\n')).digest('hex');
 }
 
+// The names start with four digits: comparing them as plain strings gives the numeric order.
+function compareNames(first: string, second: string): number {
+  if (first === second) {
+    return 0;
+  }
+  return first < second ? -1 : 1;
+}
+
 export async function readMigrations(directory: string): Promise<Migration[]> {
-  const files = (await readdir(directory)).filter((file) => MIGRATION_FILE.test(file)).toSorted();
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- migrations directory of the repository, no user input
+  const entries = await readdir(directory);
+  const files = entries.filter((file) => MIGRATION_FILE.test(file)).toSorted(compareNames);
   return await Promise.all(
     files.map(async (file) => {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- file name listed above and matching MIGRATION_FILE
       const sql = await readFile(path.join(directory, file), 'utf8');
       return { name: file.slice(0, -'.sql'.length), sql, checksum: checksumOf(sql) };
     }),
@@ -74,7 +85,7 @@ async function adoptPrismaHistory(client: PoolClient, migrations: Migration[]): 
   );
   const isBaseline =
     rows.every((row) => row.finished) &&
-    rows.map((row) => row.name).join() === PRISMA_MIGRATIONS.join();
+    rows.map((row) => row.name).join(',') === PRISMA_MIGRATIONS.join(',');
   const baseline = migrations.find((migration) => migration.name === BASELINE);
   if (!isBaseline || baseline === undefined) {
     throw new Error(

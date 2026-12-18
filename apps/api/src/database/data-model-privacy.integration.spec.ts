@@ -147,7 +147,9 @@ describe('account anonymization and deletion', () => {
       ).rejects.toThrow(/utilisateur_donnees_nominatives/u);
     });
   });
+});
 
+describe('sanctions and notes of an account', () => {
   it('keeps the sanction of a banned account when it is anonymized', async () => {
     await database.inRolledBackTransaction(async (tx) => {
       const userId = await createUser(tx);

@@ -24,8 +24,13 @@ export interface Queryable {
 
 function queryable(client: PoolClient): Queryable {
   return {
-    query: async <Row extends QueryResultRow>(text: string, values?: readonly unknown[]) =>
-      (await client.query<Row>(text, values as unknown[] | undefined)).rows,
+    query: async <Row extends QueryResultRow>(
+      text: string,
+      values?: readonly unknown[],
+    ): Promise<Row[]> => {
+      const { rows } = await client.query<Row>(text, values as unknown[] | undefined);
+      return rows;
+    },
   };
 }
 
@@ -50,39 +55,6 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
     this.pool.on('error', (error) => {
       this.logger.warn(`Idle database connection lost (${error.name})`);
     });
-  }
-
-  public async query<Row extends QueryResultRow>(
-    text: string,
-    values?: readonly unknown[],
-  ): Promise<Row[]> {
-    return (await this.pool.query<Row>(text, values as unknown[] | undefined)).rows;
-  }
-
-  /*
-  Runs the work in one transaction on one connection: committed if it resolves, rolled back if it
-  throws. Keep it short: the rows it writes stay locked until the end.
-  */
-  public async transaction<T>(work: (transaction: Queryable) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect();
-    // A connection whose rollback failed is broken: it is destroyed instead of going back to the pool.
-    let brokenConnection: Error | undefined;
-    try {
-      await client.query('BEGIN');
-      const result = await work(queryable(client));
-      await client.query('COMMIT');
-      return result;
-    } catch (error: unknown) {
-      try {
-        await client.query('ROLLBACK');
-      } catch (rollbackError: unknown) {
-        brokenConnection =
-          rollbackError instanceof Error ? rollbackError : new Error('ROLLBACK failed');
-      }
-      throw error;
-    } finally {
-      client.release(brokenConnection);
-    }
   }
 
   private async checkDatabaseOnce(): Promise<boolean> {
@@ -119,6 +91,40 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
       return false;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  public async query<Row extends QueryResultRow>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<Row[]> {
+    const { rows } = await this.pool.query<Row>(text, values as unknown[] | undefined);
+    return rows;
+  }
+
+  /*
+  Runs the work in one transaction on one connection: committed if it resolves, rolled back if it
+  throws. Keep it short: the rows it writes stay locked until the end.
+  */
+  public async transaction<T>(work: (transaction: Queryable) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    // A connection whose rollback failed is broken: it is destroyed instead of going back to the pool.
+    let brokenConnection: Error | undefined;
+    try {
+      await client.query('BEGIN');
+      const result = await work(queryable(client));
+      await client.query('COMMIT');
+      return result;
+    } catch (error: unknown) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError: unknown) {
+        brokenConnection =
+          rollbackError instanceof Error ? rollbackError : new Error('ROLLBACK failed');
+      }
+      throw error;
+    } finally {
+      client.release(brokenConnection);
     }
   }
 

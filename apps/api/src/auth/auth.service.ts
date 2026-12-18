@@ -65,10 +65,7 @@ export class AuthService {
 
   private async findLoginCandidate(email: string): Promise<LoginCandidate | undefined> {
     // PostgreSQL text cannot hold U+0000: such an e-mail matches no account (401, never a 500).
-    if (email.includes('\0')) {
-      return undefined;
-    }
-    return await this.repository.findLoginCandidate(email.trim());
+    return email.includes('\0') ? undefined : (await this.repository.findLoginCandidate(email.trim()));
   }
 
   // Nickname first: when both are used, the answer does not tell that the address has an account.

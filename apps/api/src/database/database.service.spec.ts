@@ -15,6 +15,13 @@ function createService(): DatabaseService {
   );
 }
 
+// pg declares callback overloads of these methods: the spy is typed on their promise form.
+function mockPoolMethod<T>(method: 'connect' | 'query', result: T): jest.Mock<() => Promise<T>> {
+  const spy = jest.spyOn(Pool.prototype, method) as unknown as jest.Mock<() => Promise<T>>;
+  spy.mockResolvedValue(result);
+  return spy;
+}
+
 // A pool connection that records its statements; `failOn` makes one statement throw.
 function fakeClient(failOn?: string): {
   client: PoolClient;
@@ -26,16 +33,12 @@ function fakeClient(failOn?: string): {
   const client = {
     query: jest.fn(async (text: string) => {
       statements.push(text);
-      if (text === failOn) {
-        throw new Error(`${text} failed`);
-      }
-      return await Promise.resolve({ rows: [{ id: 'row-1' }] });
+      await (text === failOn ? Promise.reject(new Error(`${text} failed`)) : Promise.resolve());
+      return { rows: [{ id: 'row-1' }] };
     }),
     release,
   } as unknown as PoolClient;
-  jest
-    .spyOn(Pool.prototype, 'connect')
-    .mockImplementation(async () => await Promise.resolve(client));
+  mockPoolMethod('connect', client);
   return { client, statements, release };
 }
 
@@ -89,9 +92,8 @@ describe('DatabaseService health check', () => {
 
   it('closes the pool when the module is destroyed', async () => {
     const service = createService();
-    const end = jest.spyOn(Pool.prototype, 'end').mockImplementation(async () => {
-      await Promise.resolve();
-    });
+    // Nothing connected: ending the pool really happens, without a server.
+    const end = jest.spyOn(Pool.prototype, 'end');
 
     await service.onModuleDestroy();
 
@@ -105,9 +107,7 @@ describe('DatabaseService.query', () => {
   });
 
   it('query_parameters_sendsThemApartFromTheTextAndReturnsTheRows', async () => {
-    const poolQuery = jest
-      .spyOn(Pool.prototype, 'query')
-      .mockImplementation(async () => await Promise.resolve({ rows: [{ id: 'row-1' }] }));
+    const poolQuery = mockPoolMethod('query', { rows: [{ id: 'row-1' }] });
 
     const rows = await createService().query('SELECT $1::text AS id', ["x'; DROP TABLE role; --"]);
 

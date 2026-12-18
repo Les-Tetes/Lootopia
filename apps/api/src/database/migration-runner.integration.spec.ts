@@ -98,22 +98,22 @@ describe('runMigrations on PostgreSQL', () => {
   });
 });
 
-describe('runMigrations on a database migrated by Prisma', () => {
-  // The table Prisma Migrate keeps, with the rows it writes for applied migrations.
-  async function prismaHistory(pool: Pool, names: string[]): Promise<void> {
-    await pool.query(`CREATE TABLE _prisma_migrations (
-      id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz,
-      migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz,
-      started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)`);
-    for (const name of names) {
-      await pool.query(
-        `INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
-         VALUES ($1, 'checksum', now(), $2, 1)`,
-        [randomUUID(), name],
-      );
-    }
+// The table Prisma Migrate keeps, with the rows it writes for applied migrations.
+async function prismaHistory(pool: Pool, names: string[]): Promise<void> {
+  await pool.query(`CREATE TABLE _prisma_migrations (
+    id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz,
+    migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz,
+    started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)`);
+  for (const name of names) {
+    await pool.query(
+      `INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+       VALUES ($1, 'checksum', now(), $2, 1)`,
+      [randomUUID(), name],
+    );
   }
+}
 
+describe('runMigrations on a database migrated by Prisma', () => {
   it('runMigrations_prismaBaseline_recordsItWithoutRunningItAndAppliesTheNextOnes', async () => {
     const pool = await poolOnNewSchema();
     await prismaHistory(pool, ['20261215143945_init', '20261216105351_data_model']);

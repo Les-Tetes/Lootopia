@@ -1,10 +1,8 @@
 // Unit tests of the migration runner (P001-082) on a fake database client: order, rerun, checksum,
 // rollback and the switch from Prisma Migrate. The integration test runs it on PostgreSQL.
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import { checksumOf, readMigrations, runMigrations } from './migration-runner';
 
@@ -31,39 +29,47 @@ function fakeDatabase({ recorded = [], prismaHistory }: FakeOptions = {}): FakeD
   const committed = new Map(recorded);
   let pendingRecord: [string, string] | undefined;
   let isReleased = false;
-  const query = (sql: string, values: string[] = []): { rows: unknown[] } => {
-    statements.push(sql.trim());
-    if (sql.includes('FAIL')) {
-      throw new Error('syntax error');
-    }
+  // Rows answered to a read, undefined for a write.
+  function rowsRead(sql: string): unknown[] | undefined {
     if (sql.startsWith('SELECT nom AS name')) {
-      return { rows: [...committed].map(([name, checksum]) => ({ name, checksum })) };
+      return [...committed].map(([name, checksum]) => ({ name, checksum }));
     }
     if (sql.includes('to_regclass')) {
-      return { rows: [{ present: prismaHistory !== undefined }] };
+      return [{ present: prismaHistory !== undefined }];
     }
     if (sql.includes('FROM _prisma_migrations')) {
-      return { rows: prismaHistory ?? [] };
+      return prismaHistory ?? [];
     }
+    return undefined;
+  }
+  function write(sql: string, values: string[]): void {
     if (sql.startsWith('INSERT INTO migration_schema')) {
       pendingRecord = [values[0] ?? '', values[1] ?? ''];
       committed.set(...pendingRecord);
-    }
-    if (sql === 'ROLLBACK' && pendingRecord !== undefined) {
+    } else if (sql === 'ROLLBACK' && pendingRecord !== undefined) {
       committed.delete(pendingRecord[0]);
-    }
-    if (sql === 'BEGIN') {
+    } else if (sql === 'BEGIN') {
       pendingRecord = undefined;
     }
-    return { rows: [] };
-  };
+  }
+  async function query(sql: string, values: string[] = []): Promise<{ rows: unknown[] }> {
+    statements.push(sql.trim());
+    await (sql.includes('FAIL') ? Promise.reject(new Error('syntax error')) : Promise.resolve());
+    const rows = rowsRead(sql);
+    if (rows === undefined) {
+      write(sql, values);
+    }
+    return { rows: rows ?? [] };
+  }
   const client = {
-    query: async (sql: string, values?: string[]) => await Promise.resolve(query(sql, values)),
-    release: () => {
+    query,
+    release: (): void => {
       isReleased = true;
     },
   };
-  const pool = { connect: async () => await Promise.resolve(client) } as unknown as Pool;
+  const pool = {
+    connect: jest.fn<() => Promise<typeof client>>().mockResolvedValue(client),
+  } as unknown as Pool;
   return { pool, statements, recorded: committed, released: () => isReleased };
 }
 
@@ -93,22 +99,16 @@ describe('checksumOf', () => {
 
 describe('readMigrations', () => {
   it('readMigrations_mixedFiles_returnsNumberedSqlFilesInNameOrder', async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'migrations-'));
-    try {
-      await writeFile(path.join(directory, '0002_second.sql'), 'SELECT 2;');
-      await writeFile(path.join(directory, '0001_first.sql'), 'SELECT 1;');
-      await writeFile(path.join(directory, 'README.md'), 'not a migration');
-      await writeFile(path.join(directory, '3_bad_name.sql'), 'SELECT 3;');
+    // Jest runs from the repository root.
+    const directory = path.resolve('apps/api/src/database/testing/migrations-fixture');
 
-      const migrations = await readMigrations(directory);
+    const migrations = await readMigrations(directory);
 
-      expect(migrations).toEqual([
-        { name: '0001_first', sql: 'SELECT 1;', checksum: checksumOf('SELECT 1;') },
-        { name: '0002_second', sql: 'SELECT 2;', checksum: checksumOf('SELECT 2;') },
-      ]);
-    } finally {
-      await rm(directory, { recursive: true });
-    }
+    // The content is compared through its checksum: a Windows checkout may end its lines with CRLF.
+    expect(migrations.map(({ name, checksum }) => ({ name, checksum }))).toEqual([
+      { name: '0001_first', checksum: checksumOf('SELECT 1;\n') },
+      { name: '0002_second', checksum: checksumOf('SELECT 2;\n') },
+    ]);
   });
 });
 
@@ -182,7 +182,7 @@ describe('runMigrations: failure', () => {
       'ROLLBACK',
       'SELECT pg_advisory_unlock($1)',
     ]);
-    expect([...database.recorded.keys()]).toEqual(['0001_baseline']);
+    expect(database.recorded).toEqual(new Map([[FIRST.name, FIRST.checksum]]));
   });
 
   it('runMigrations_failingMigration_releasesTheClient', async () => {
