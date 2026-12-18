@@ -1,0 +1,59 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+
+import { api } from '@/lib/api';
+
+import { saveProfile } from './profile-api';
+import { aProfile } from './profile-test-data';
+
+const request = jest.spyOn(api, 'request');
+
+afterEach(() => {
+  jest.clearAllMocks();
+});
+
+describe('saveProfile', () => {
+  it('saveProfile_nicknameOnly_sendsOnlyThePatch', async () => {
+    request.mockResolvedValue(aProfile({ nickname: 'Pirate' }));
+
+    const saved = await saveProfile({ nickname: 'Pirate' });
+
+    expect(request.mock.calls).toEqual([['PATCH', '/me', { nickname: 'Pirate' }]]);
+    expect(saved?.nickname).toBe('Pirate');
+  });
+
+  it('saveProfile_noChange_sendsNothing', async () => {
+    const saved = await saveProfile({});
+
+    expect(request).not.toHaveBeenCalled();
+    expect(saved).toBeUndefined();
+  });
+
+  it('saveProfile_avatar_sendsTheFileAsMultipart', async () => {
+    request.mockResolvedValue(aProfile());
+    const avatar = new File(['png'], 'avatar.png', { type: 'image/png' });
+
+    await saveProfile({ avatar });
+
+    const [method, path, body] = request.mock.calls[0] ?? [];
+    expect([method, path]).toEqual(['PUT', '/me/avatar']);
+    expect((body as FormData).get('file')).toBe(avatar);
+  });
+
+  it('saveProfile_oneConsentChanged_sendsOnlyThatConsent', async () => {
+    request.mockResolvedValue(aProfile());
+
+    await saveProfile({ notificationsEmail: true });
+
+    expect(request.mock.calls).toEqual([
+      ['PUT', '/me/consents', { geolocation: undefined, notificationsEmail: true }],
+    ]);
+  });
+
+  it('saveProfile_nicknameRefused_sendsNothingElse', async () => {
+    request.mockRejectedValue(new Error('refused'));
+
+    await expect(saveProfile({ nickname: 'Pris', geolocation: false })).rejects.toThrow('refused');
+
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
