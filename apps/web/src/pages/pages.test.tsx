@@ -92,6 +92,20 @@ describe('PlayerHomePage', () => {
     expect(document.title).toBe('Accueil - Lootopia');
   });
 
+  it('render_nicknameWithMarkup_showsItAsPlainText', async () => {
+    const nickname = '<img src=x onerror="alert(1)">';
+    startSession({
+      accessToken: 'token',
+      expiresIn: 900,
+      user: { id: 'user-1', nickname, roles: ['JOUEUR'] },
+    });
+
+    await renderPage(PlayerHomePage);
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`Bonjour ${nickname}`);
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('render_noHuntYet_showsExplicitEmptySectionsLeadingToTheCatalogue', async () => {
     await renderPage(PlayerHomePage);
 

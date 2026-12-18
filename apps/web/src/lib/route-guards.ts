@@ -15,6 +15,7 @@ export function redirectSignedInUser(): void {
 
 /**
 Pages of a signed-in user: a visitor goes to the login form.
+No role check: every account is a player (cahier § 4.2, « Joueur : utilisateur authentifié »), administrators included.
 */
 export function requireSignedInUser(): void {
   if (getSessionUser() === null) {

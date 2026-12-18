@@ -3,7 +3,7 @@ import { Link, Outlet } from '@tanstack/react-router';
 import { AppHeader } from '@/components/AppHeader';
 import { bottomNavLinkClass } from '@/components/nav-link-class';
 import { PlayerNavigation } from '@/components/PlayerNavigation';
-import { getSessionUser } from '@/features/auth/auth-session';
+import { useIsVisitor } from '@/lib/use-is-visitor';
 
 import type { JSX } from 'react';
 
@@ -12,7 +12,7 @@ Player template, mobile first (mockup J03): header on top, content, navigation b
 */
 export function PlayerLayout(): JSX.Element {
   // The catalogue is open to visitors: they get a login link and only the entries that work for them.
-  const isVisitor = getSessionUser() === null;
+  const isVisitor = useIsVisitor();
   return (
     <div className="flex min-h-dvh flex-col">
       <AppHeader showLogin={isVisitor} />

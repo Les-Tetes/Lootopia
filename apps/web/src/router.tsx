@@ -28,6 +28,7 @@ const landingRoute = createRoute({
   path: '/',
   beforeLoad: redirectSignedInUser,
   component: LandingPage,
+  errorComponent: PageRouteError,
 });
 
 // Sign-up and login forms (mockup J02): header only. CU1.1: a signed-in user has no access to them.
@@ -58,11 +59,16 @@ const playerLayoutRoute = createRoute({
   component: PlayerLayout,
   errorComponent: PageRouteError,
 });
+// Pages of a signed-in player: guarded once here, so a page added under this route cannot be left open to visitors.
+const signedInRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  id: 'signed-in',
+  beforeLoad: requireSignedInUser,
+});
 // Home of a signed-in player (mockup J03).
 const playerHomeRoute = createRoute({
-  getParentRoute: () => playerLayoutRoute,
+  getParentRoute: () => signedInRoute,
   path: '/home',
-  beforeLoad: requireSignedInUser,
   component: lazyRouteComponent(
     async () => await import('@/pages/PlayerHomePage'),
     'PlayerHomePage',
@@ -75,15 +81,13 @@ const catalogueRoute = createRoute({
   component: lazyRouteComponent(async () => await import('@/pages/CataloguePage'), 'CataloguePage'),
 });
 const myHuntsRoute = createRoute({
-  getParentRoute: () => playerLayoutRoute,
+  getParentRoute: () => signedInRoute,
   path: '/my-hunts',
-  beforeLoad: requireSignedInUser,
   component: lazyRouteComponent(async () => await import('@/pages/MyHuntsPage'), 'MyHuntsPage'),
 });
 const profileRoute = createRoute({
-  getParentRoute: () => playerLayoutRoute,
+  getParentRoute: () => signedInRoute,
   path: '/profile',
-  beforeLoad: requireSignedInUser,
   component: lazyRouteComponent(async () => await import('@/pages/ProfilePage'), 'ProfilePage'),
 });
 // Demo page and its form libraries: registered in development only, so the production build drops them.
@@ -125,10 +129,8 @@ export const routeTree = rootRoute.addChildren([
   landingRoute,
   visitorLayoutRoute.addChildren([registerRoute, loginRoute]),
   playerLayoutRoute.addChildren([
-    playerHomeRoute,
+    signedInRoute.addChildren([playerHomeRoute, myHuntsRoute, profileRoute]),
     catalogueRoute,
-    myHuntsRoute,
-    profileRoute,
     ...designSystemRoutes,
   ]),
   backOfficeLayoutRoute.addChildren([organizerRoute, adminRoute]),
