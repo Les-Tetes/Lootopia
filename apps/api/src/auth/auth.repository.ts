@@ -9,7 +9,6 @@ import { DatabaseService } from '../database/database.service';
 
 import { isAccountActive, toAccountStatus } from './account-status';
 
-import type { Queryable } from '../database/database.service';
 import type { AccountStatus } from './account-status';
 
 export const PLAYER_ROLE = 'JOUEUR';
@@ -59,8 +58,8 @@ export type RotationOutcome =
   | { status: 'UNKNOWN' | 'CLOSED' | 'REUSED' | 'INACTIVE' };
 
 interface LockedSession {
-  tokenHash: string;
-  previousTokenHash: string | null;
+  isCurrentToken: boolean;
+  isPreviousToken: boolean;
   revokedAt: Date | null;
   expiresAt: Date;
   userId: string;
@@ -75,15 +74,6 @@ function requiredRow<Row>(row: Row | undefined): Row {
     throw new Error('INSERT returned no row');
   }
   return row;
-}
-
-// Role codes of an account, read again at each refresh: a role granted or withdrawn applies then.
-async function readRoles(database: Queryable, userId: string): Promise<string[]> {
-  const roles = await database.query<{ code: string }>(
-    'SELECT code_role AS "code" FROM posseder WHERE id_utilisateur = $1 ORDER BY code_role',
-    [userId],
-  );
-  return roles.map((role) => role.code);
 }
 
 @Injectable()
@@ -191,20 +181,21 @@ export class AuthRepository {
 
   /*
   Rotation of the refresh token (RG-17, Figure 8), in one transaction. The session row is locked
-  (FOR UPDATE): two refreshes with the same token run one after the other, and the second finds it as
-  the previous hash. The previous token closes the session (reuse); any other wrong secret is only refused.
+  (FOR NO KEY UPDATE, no foreign key points at session): two refreshes with the same token run one after the other, and the second finds it as
+  the previous hash. The secret is compared in SQL: hashes never reach the application. The roles come back
+  in the UPDATE (read again at each refresh: a role granted or withdrawn applies then). The previous token closes the session (reuse); any other wrong secret is only refused.
   */
   public async rotateSession(rotation: SessionRotation): Promise<RotationOutcome> {
     return await this.database.transaction(async (transaction) => {
       const [session] = await transaction.query<LockedSession>(
-        `SELECT s.jeton_hash AS "tokenHash", s.jeton_hash_precedent AS "previousTokenHash",
+        `SELECT s.jeton_hash = $2 AS "isCurrentToken", s.jeton_hash_precedent = $2 AS "isPreviousToken",
                 s.date_revocation AS "revokedAt",
                 s.date_expiration AS "expiresAt", s.id_utilisateur AS "userId", u.pseudo AS "nickname",
                 u.statut_compte::text AS "accountStatus", u.fin_suspension AS "suspensionEndsAt"
          FROM session s JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur
          WHERE s.id_session = $1
-         FOR UPDATE OF s`,
-        [rotation.sessionId],
+         FOR NO KEY UPDATE OF s`,
+        [rotation.sessionId, rotation.presentedHash],
       );
       if (session === undefined) {
         return { status: 'UNKNOWN' };
@@ -213,7 +204,7 @@ export class AuthRepository {
         return { status: 'CLOSED' };
       }
       // The token replaced by the last renewal comes back: stolen or replayed, the session closes.
-      if (session.previousTokenHash === rotation.presentedHash) {
+      if (session.isPreviousToken) {
         await transaction.query('UPDATE session SET date_revocation = $2 WHERE id_session = $1', [
           rotation.sessionId,
           rotation.now,
@@ -222,7 +213,7 @@ export class AuthRepository {
       }
       // A secret never issued for this session (or older than the last renewal): refused, but the session
       // is left as it is, so that knowing a session id is not enough to close it.
-      if (session.tokenHash !== rotation.presentedHash) {
+      if (!session.isCurrentToken) {
         return { status: 'UNKNOWN' };
       }
       const account = { ...session, accountStatus: toAccountStatus(session.accountStatus) };
@@ -230,16 +221,26 @@ export class AuthRepository {
         return { status: 'INACTIVE' };
       }
       // The new token is valid 30 days: the session lasts as long as its cookie (RG-17).
-      await transaction.query(
+      const [rotated] = await transaction.query<{ roles: string[] }>(
         `UPDATE session SET jeton_hash_precedent = jeton_hash, jeton_hash = $2,
                 date_derniere_utilisation = $3, date_expiration = $4
-         WHERE id_session = $1`,
-        [rotation.sessionId, rotation.next.tokenHash, rotation.now, rotation.next.expiresAt],
+         WHERE id_session = $1
+         RETURNING ARRAY(SELECT code_role FROM posseder WHERE id_utilisateur = $5 ORDER BY code_role)::text[] AS "roles"`,
+        [
+          rotation.sessionId,
+          rotation.next.tokenHash,
+          rotation.now,
+          rotation.next.expiresAt,
+          session.userId,
+        ],
       );
-      const roles = await readRoles(transaction, session.userId);
       return {
         status: 'ROTATED',
-        user: { id: session.userId, nickname: session.nickname ?? '', roles },
+        user: {
+          id: session.userId,
+          nickname: session.nickname ?? '',
+          roles: requiredRow(rotated).roles,
+        },
       };
     });
   }

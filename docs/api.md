@@ -169,7 +169,7 @@ created with the Player role only (`JOUEUR`); `cgu_acceptees_le` records when th
 accepted; the login updates `derniere_connexion_le`.
 
 - **Renewal (RG-17, cahier § 8.3, Figure 8).** `POST /auth/refresh` reads the session named by the cookie, under a
-  row lock (`SELECT ... FOR UPDATE`, one transaction), and compares the SHA-256 of the secret with
+  row lock (`SELECT ... FOR NO KEY UPDATE`, one transaction), and compares the SHA-256 of the secret (in SQL, hashes are not read back) with
   `session.jeton_hash`. If it matches, the token is replaced (single use): the old hash moves to
   `jeton_hash_precedent`, then new `jeton_hash`, `date_derniere_utilisation` and `date_expiration` (30 days from now,
   like the new cookie: the expiry slides, team decision), new access token with the roles read again. If the secret is
