@@ -2,11 +2,13 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   Inject,
   NotFoundException,
   Param,
   ParseUUIDPipe,
   Req,
+  Res,
   StreamableFile,
 } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
@@ -21,6 +23,24 @@ function fileNotFound(): NotFoundException {
   return new NotFoundException({ detail: 'The file does not exist or is not visible to you.' });
 }
 
+// The part of the HTTP response used here (an Express response).
+interface ResponseWriter {
+  status: (code: number) => unknown;
+  setHeader: (name: string, value: string) => unknown;
+}
+
+// A file never changes under its id (an uploaded image is stored once and replaced by a new id), so the id
+// is its entity tag. A client that holds the copy asks again with it: the access check still runs first.
+function entityTag(fileId: string): string {
+  return `"${fileId}"`;
+}
+
+function hasCopy(ifNoneMatch: string | undefined, fileId: string): boolean {
+  return (ifNoneMatch ?? '')
+    .split(',')
+    .some((tag) => tag.trim().replace(/^W\//u, '') === entityTag(fileId));
+}
+
 @ApiTags('files')
 @Controller('files')
 export class FilesController {
@@ -32,7 +52,7 @@ export class FilesController {
   // Served after the access check, with the rights of the resource the file is attached to (cahier § 8.6).
   @Get(':id')
   // The file may be personal: no shared cache keeps it, the browser checks the rights again before
-  // reusing its copy, and it never guesses another type.
+  // reusing its copy (a 304 answers while it still holds the file), and it never guesses another type.
   @Header('Cache-Control', 'private, no-cache')
   @Header('X-Content-Type-Options', 'nosniff')
   // Opened directly, the file is shown as an image and nothing else: no script, no resource, no
@@ -46,11 +66,19 @@ export class FilesController {
   public async read(
     @Param('id', new ParseUUIDPipe({ version: '4', exceptionFactory: fileNotFound })) id: string,
     @Req() request: unknown,
-  ): Promise<StreamableFile> {
+    @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Res({ passthrough: true }) response: ResponseWriter,
+  ): Promise<StreamableFile | undefined> {
     // The files are saved under a lowercase UUID; ParseUUIDPipe also accepts uppercase.
     const fileId = id.toLowerCase();
     if (!(await canReadFile(this.policies, fileId, request))) {
       throw fileNotFound();
+    }
+    // Not changed since the copy of the client: 304 without reading the file from the disk.
+    response.setHeader('ETag', entityTag(fileId));
+    if (hasCopy(ifNoneMatch, fileId)) {
+      response.status(304);
+      return undefined;
     }
     const file = await this.storage.read(fileId);
     if (file === undefined) {

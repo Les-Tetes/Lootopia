@@ -58,12 +58,13 @@ export class FileStorageService {
     return path.join(this.directory, `${id}.${type}`);
   }
 
-  // Checks and re-encodes the image (400 when refused), saves it and returns its id.
-  public async storeImage(upload: UploadedImage | undefined): Promise<string> {
+  // Checks and re-encodes the image (400 when refused), saves it and returns its id. `squareSide`: the image is
+  // cropped to a square of that side at most (an avatar shown at 64 px does not need the 5 MB photo).
+  public async storeImage(upload: UploadedImage | undefined, squareSide?: number): Promise<string> {
     if (upload === undefined) {
       throw invalidImage();
     }
-    const image = await processImage(upload);
+    const image = await processImage(upload, squareSide);
     const id = randomUUID();
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- configured base directory (FILES_DIRECTORY), no user input
     await mkdir(this.directory, { recursive: true, mode: DIRECTORY_MODE });
@@ -95,6 +96,28 @@ export class FileStorageService {
       throw error;
     }
     return id;
+  }
+
+  /*
+  Removes the file (a replaced avatar, for example): a personal photo is not kept once nothing points to it.
+  An unknown or malformed id does nothing. A failure is logged by the id and not thrown: the change of
+  the resource is already saved, the file is then removed by hand.
+  */
+  public async remove(id: string): Promise<void> {
+    if (!UUID_PATTERN.test(id)) {
+      return;
+    }
+    for (const type of IMAGE_CONTENT_TYPES.keys()) {
+      await cleanUp(
+        async () => {
+          await rm(this.path(id, type), { force: true });
+        },
+        (error: unknown) => {
+          const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+          this.logger.warn(`File ${id}.${type} could not be removed (${code}).`);
+        },
+      );
+    }
   }
 
   // The file and its content type, or undefined when the id is unknown or malformed.

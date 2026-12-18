@@ -16,6 +16,7 @@ export interface ApiClientOptions {
 export interface ApiClient {
   /**
   `signal` lets the caller cancel the call (TanStack Query passes its own); every call also stops after `REQUEST_TIMEOUT_MS`.
+  A `FormData` body is sent as multipart/form-data (and stops after `BLOB_TIMEOUT_MS`), any other body as JSON.
   */
   request: <T>(
     method: HttpMethod,
@@ -34,7 +35,7 @@ A stalled connection ends in a `NETWORK_ERROR` instead of a loading state that n
 */
 export const REQUEST_TIMEOUT_MS = 15_000;
 // An image of up to 5 MiB on a slow mobile link needs longer than a JSON answer (5 MiB in 15 s asks
-// for 2.8 Mbit/s): the download of a file gets 60 s (about 0.7 Mbit/s).
+// for 2.8 Mbit/s): the download or upload of a file gets 60 s (about 0.7 Mbit/s).
 export const BLOB_TIMEOUT_MS = 60_000;
 
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR';
@@ -239,11 +240,17 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     assertSafePath(path);
     const headers = buildHeaders(options.getAccessToken(), JSON_ACCEPT);
     const init: RequestInit = { method, headers };
-    if (body !== undefined) {
+    // A FormData (a file upload) is sent as multipart/form-data: the browser sets the Content-Type and its boundary.
+    // Sending up to 5 MiB on a slow mobile link takes as long as a download: same 60 s budget.
+    const isUpload = body instanceof FormData;
+    if (isUpload) {
+      init.body = body;
+    } else if (body !== undefined) {
       headers.set('Content-Type', 'application/json');
       init.body = JSON.stringify(body);
     }
-    return (await send(path, init, signal, readSuccessBody)) as T;
+    const timeoutMs = isUpload ? BLOB_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+    return (await send(path, init, signal, readSuccessBody, timeoutMs)) as T;
   }
 
   async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {

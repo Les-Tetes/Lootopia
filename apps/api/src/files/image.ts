@@ -112,29 +112,42 @@ const runDecode = limitConcurrency(MAX_PARALLEL_DECODES, MAX_WAITING_DECODES, up
 // phones produce) is accepted; the re-encoding writes it anew. Same options to read the header and to decode.
 const DECODE_OPTIONS = { failOn: 'error', limitInputPixels: MAX_IMAGE_PIXELS } as const;
 
-// Size of the decoded image, read from its header without decoding it.
-async function decodedBytes(buffer: Buffer): Promise<number> {
+// Header of the image, read without decoding it: its size, and its size once decoded.
+async function readHeader(
+  buffer: Buffer,
+): Promise<{ width: number; height: number; decodedBytes: number }> {
   const { width, height, channels, depth } = await sharp(buffer, DECODE_OPTIONS).metadata();
-  return width * height * channels * (SAMPLE_BYTES.get(depth) ?? LARGEST_SAMPLE_BYTES);
+  const decodedBytes =
+    width * height * channels * (SAMPLE_BYTES.get(depth) ?? LARGEST_SAMPLE_BYTES);
+  return { width, height, decodedBytes };
 }
 
 // rotate() applies the EXIF orientation first, so that the photo keeps its direction without it.
-async function reencode(buffer: Buffer, type: ImageType): Promise<Buffer> {
-  const size = await decodedBytes(buffer);
+// With `squareSide`, the image is also cropped to a centred square of that side (an avatar), or of its
+// shorter side when smaller: never enlarged, always square (a 100x1000 image gives 100x100).
+async function reencode(buffer: Buffer, type: ImageType, squareSide?: number): Promise<Buffer> {
+  const { width, height, decodedBytes } = await readHeader(buffer);
   // A size that is not a number (a value missing from the header) is refused too.
-  if (!Number.isFinite(size) || size > MAX_DECODED_BYTES) {
+  if (!Number.isFinite(decodedBytes) || decodedBytes > MAX_DECODED_BYTES) {
     throw invalidImage();
   }
-  return await sharp(buffer, DECODE_OPTIONS)
+  const pipeline = sharp(buffer, DECODE_OPTIONS)
     .timeout({ seconds: DECODE_TIMEOUT_SECONDS })
-    .rotate()
-    .toFormat(type)
-    .toBuffer();
+    .rotate();
+  if (squareSide !== undefined) {
+    // The EXIF rotation swaps width and height, which does not change the shorter side.
+    const side = Math.min(width, height, squareSide);
+    pipeline.resize(side, side, { fit: 'cover' });
+  }
+  return await pipeline.toFormat(type).toBuffer();
 }
 
 // Refuses a file that is too big, of another type, or whose declared type lies about its content,
 // then re-encodes it: sharp drops every metadata (EXIF, GPS position, XMP, ICC profile...) unless asked to keep it.
-export async function processImage(upload: UploadedImage): Promise<ProcessedImage> {
+export async function processImage(
+  upload: UploadedImage,
+  squareSide?: number,
+): Promise<ProcessedImage> {
   if (upload.buffer.length > MAX_IMAGE_BYTES) {
     throw invalidImage();
   }
@@ -145,7 +158,7 @@ export async function processImage(upload: UploadedImage): Promise<ProcessedImag
   // 503 when too many uploads already wait: the file is not decoded.
   const content = await runDecode(async () => {
     try {
-      return await reencode(upload.buffer, type);
+      return await reencode(upload.buffer, type, squareSide);
     } catch {
       // A truncated or corrupt file behind a valid signature, an image above the limits, or a decode too slow.
       throw invalidImage();

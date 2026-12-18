@@ -128,12 +128,47 @@ lives in `apps/api/src/files/`.
   file is attached to. An unknown file, a malformed id and a file the caller may not see all answer the same 404.
 - **Access check.** Each resource type that holds files gives a `FileAccessPolicy` (`file-access-policy.ts`):
   `canRead(fileId, request)` says whether the file is attached to a resource of this type that the caller may see.
-  The file is served when one policy grants it. The policies are passed to `FilesModule.forRoot(directory, policies)`
-  in `app.module.ts`. None exists yet (the resources come with later tickets): until then every
-  file answers 404. Like every protected route, it first needs a session (see Authentification); the policies find the
+  The file is served when one policy grants it. The policy classes are passed to `FilesModule.forRoot(directory,
+  policies)` in `app.module.ts`: they are providers, so they get their dependencies (`DatabaseService`) by injection.
+  A file that no policy grants answers 404. Avatars (`AvatarFilePolicy`) are visible to every signed-in user, since
+  they are shown to the other players (leaderboard). `FileStorageService.remove(id)` deletes a file that nothing uses
+  any more (a replaced avatar); a failure is logged by the id, not thrown. Like every protected route, it first needs a session (see Authentification); the policies find the
   caller in `request.user`. An `<img src>` cannot send the `Authorization` header: the PWA shows these images with the
   `ProtectedImage` component (`apps/web/src/components/ProtectedImage.tsx`), which fetches the file with the access
   token (`api.requestBlob`) and displays it from an object URL, released when the image leaves the page.
+
+## Profil
+
+The profile of the caller (CU6.1). The code lives in `apps/api/src/profile/`. No route takes a user id: the user
+always comes from the session, so a user reads and changes their own profile only.
+
+- `GET /me` answers `{ id, email, nickname, avatarFileId, crownBalance, createdAt, consents }`, where `consents`
+  holds `geolocation` and `notificationsEmail`, each `{ granted, changedAt }` (`changedAt` null and `granted` false
+  when the user never chose: opt-in, RG-05). Every change route answers the same body.
+- `PATCH /me` accepts `nickname` only (3 to 30 letters, digits, dots, hyphens, underscores). Any other field (role,
+  status, crown balance, e-mail...) is refused with 400 `VALIDATION_FAILED` and nothing is saved. A nickname used by
+  another account, whatever the case, answers 409 `NICKNAME_TAKEN` with an `errors` entry on `nickname`. Against
+  look-alike nicknames, the nickname is stored in its NFKC form (fullwidth `Ａｄｍｉｎ` or bold `𝐀𝐝𝐦𝐢𝐧` become
+  `Admin`, so they collide with `Admin`) and may not mix Latin, Greek and Cyrillic letters (400 on `nickname`).
+- `PUT /me/avatar` takes the image in the field `file` (see Fichiers) and no other field (400 `VALIDATION_FAILED`).
+  `utilisateur.avatar_url` holds the URL of the
+  file in the API (`/api/v1/files/<id>`); the previous avatar file is removed. Only the re-encoded square, 256 px (or the shorter
+  side of a smaller image), is stored (no metadata, original not kept). Any code that clears or replaces `utilisateur.avatar_url` (anonymisation,
+  CU1.6 and RG-20; reset by a moderator, CU8.9) must also call `FileStorageService.remove(fileIdOf(url))`: the photo
+  must not outlive the erasure. A file whose removal failed (logged by its id) or that the server left behind when it
+  stopped between the save and the removal is attached to nothing: the nightly purge of P001-062 must also delete
+  the files that no row points to.
+- `PUT /me/consents` takes `geolocation` and `notificationsEmail` (booleans, both optional). Each value that changes
+  adds one row to `consentement`, dated by the database (`clock_timestamp()`); an unchanged value adds nothing. The
+  saves of one user are ordered by a lock on the account row, so the last row of a type is the current choice. The
+  validation of Position steps (CU3.1) will have to read it: a withdrawn consent blocks them. A row is the proof of
+  consent (type, value, date; kept for the life of the account, cahier § 8.7) and goes into the export of P001-061.
+  The PWA does not save the consents with the profile form: each switch sends its own choice as soon as the user
+  changes it (one consent per request, one request at a time) and then shows the choice as returned, so a stale
+  form can never send a consent back.
+- Besides the global limit per IP address, each user has a limit per hour on each kind of write (`PATCH /me` 10,
+  `PUT /me/avatar` 10, `PUT /me/consents` 30, `profile-write-limits.ts`): beyond it, 429 `TOO_MANY_REQUESTS` with
+  `Retry-After`. One account can then neither keep the image decode queue busy nor fill its consent history.
 
 ## Authentification
 

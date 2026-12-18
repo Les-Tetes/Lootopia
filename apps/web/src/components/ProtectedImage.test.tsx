@@ -106,4 +106,15 @@ describe('ProtectedImage released early', () => {
 
     expect(createObjectURL).not.toHaveBeenCalled();
   });
+
+  it('render_refusedFileWithFallback_showsTheFallbackInstead', async () => {
+    requestBlob.mockRejectedValue(
+      new ApiError({ status: 404, code: 'NOT_FOUND', title: 'Not Found' }),
+    );
+
+    render(<ProtectedImage fileId="file-1" alt="Visuel" fallback={<span>EX</span>} />);
+
+    expect(await screen.findByText('EX')).toBeTruthy();
+    expect(screen.queryByText('Image indisponible')).toBeNull();
+  });
 });

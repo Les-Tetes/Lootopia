@@ -2,7 +2,7 @@ import { mkdir, open, readdir, rm, stat, symlink, writeFile } from 'node:fs/prom
 import path from 'node:path';
 
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import sharp from 'sharp';
 
 import { FileStorageService } from './file-storage.service';
@@ -176,5 +176,45 @@ describe('FileStorageService.read', () => {
     const storage = new FileStorageService(DIRECTORY);
 
     await expect(storage.read(KNOWN_ID)).rejects.toMatchObject({ code: 'EISDIR' });
+  });
+});
+
+describe('FileStorageService.remove', () => {
+  it('remove_storedFile_deletesIt', async () => {
+    const storage = new FileStorageService(UPLOADS);
+    const id = await storage.storeImage({ buffer: await createPng(), mimetype: 'image/png' });
+
+    await storage.remove(id);
+
+    await expect(readdir(UPLOADS)).resolves.toEqual([]);
+  });
+
+  it.each(['../secret.png', 'not-a-uuid'])('remove_malformedId %j_touchesNothing', async (id) => {
+    await mkdir(DIRECTORY, { recursive: true });
+    await writeFile(path.join(DIRECTORY, 'secret.png'), 'private');
+    const storage = new FileStorageService(UPLOADS);
+
+    await storage.remove(id);
+
+    await expect(readdir(DIRECTORY)).resolves.toEqual(['secret.png']);
+  });
+
+  it('remove_unknownId_resolves', async () => {
+    const storage = new FileStorageService(UPLOADS);
+
+    await expect(storage.remove(KNOWN_ID)).resolves.toBeUndefined();
+  });
+
+  it('remove_diskError_logsTheIdWithoutThrowing', async () => {
+    // A directory in place of the file: it cannot be removed as a file.
+    await mkdir(path.join(DIRECTORY, `${KNOWN_ID}.png`), { recursive: true });
+    const storage = new FileStorageService(DIRECTORY);
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockReturnValue();
+
+    await expect(storage.remove(KNOWN_ID)).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`${KNOWN_ID}.png could not be removed`),
+    );
   });
 });

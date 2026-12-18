@@ -18,7 +18,7 @@ import { UploadImage } from './upload-image.decorator';
 
 import type { FileAccessPolicy } from './file-access-policy';
 import type { UploadedImage } from './image';
-import type { DynamicModule, INestApplication } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 
 const INVALID_IMAGE = {
   status: 400,
@@ -30,10 +30,11 @@ const NOT_FOUND = {
   code: 'NOT_FOUND',
   detail: 'The file does not exist or is not visible to you.',
 };
-const GRANT_ALL: FileAccessPolicy = {
-  resourceType: 'test',
-  canRead: jest.fn<FileAccessPolicy['canRead']>().mockResolvedValue(true),
-};
+class GrantAll implements FileAccessPolicy {
+  public readonly resourceType = 'test';
+  public readonly canRead = jest.fn<FileAccessPolicy['canRead']>().mockResolvedValue(true);
+}
+const GRANT_ALL: Type<FileAccessPolicy> = GrantAll;
 // Ignored by git (uploads/), removed after each test.
 const DIRECTORY = path.resolve('apps/api/uploads/files-integration-spec');
 
@@ -66,7 +67,7 @@ afterEach(async () => {
   await rm(DIRECTORY, { recursive: true, force: true });
 });
 
-async function startApp(policies: readonly FileAccessPolicy[]): Promise<string> {
+async function startApp(policies: readonly Type<FileAccessPolicy>[]): Promise<string> {
   const moduleReference = await Test.createTestingModule({
     imports: [testModule(FilesModule.forRoot(DIRECTORY, policies))],
   }).compile();
@@ -152,6 +153,42 @@ describe('Files: upload then read (integration)', () => {
       await expect(response.json()).resolves.toMatchObject(NOT_FOUND);
     },
   );
+});
+
+describe('Files: revalidation (integration)', () => {
+  it('answers 304 without the body to a client that holds the file, after the access check', async () => {
+    const baseUrl = await startApp([GRANT_ALL]);
+    const created = await upload(baseUrl, await createJpegWithGps(), 'image/jpeg', 'photo.jpg');
+    const { id } = (await created.json()) as { id: string };
+    const first = await fetch(`${baseUrl}/files/${id}`);
+    const tag = first.headers.get('etag') ?? '';
+    expect(tag).toBe(`"${id}"`);
+
+    const again = await fetch(`${baseUrl}/files/${id}`, { headers: { 'If-None-Match': tag } });
+    const weak = await fetch(`${baseUrl}/files/${id}`, {
+      headers: { 'If-None-Match': `W/${tag}` },
+    });
+    const other = await fetch(`${baseUrl}/files/${id}`, { headers: { 'If-None-Match': '"x"' } });
+
+    expect(again.status).toBe(304);
+    expect(again.headers.get('cache-control')).toBe('private, no-cache');
+    const body = await again.arrayBuffer();
+    expect(body.byteLength).toBe(0);
+    expect(weak.status).toBe(304);
+    expect(other.status).toBe(200);
+  });
+
+  it('does not answer 304 to a caller without right on the file', async () => {
+    const baseUrl = await startApp([]);
+    const created = await upload(baseUrl, await createJpegWithGps(), 'image/jpeg', 'photo.jpg');
+    const { id } = (await created.json()) as { id: string };
+
+    const response = await fetch(`${baseUrl}/files/${id}`, {
+      headers: { 'If-None-Match': `"${id}"` },
+    });
+
+    expect(response.status).toBe(404);
+  });
 });
 
 describe('Files: refused uploads (integration)', () => {
