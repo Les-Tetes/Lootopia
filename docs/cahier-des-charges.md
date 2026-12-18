@@ -1642,7 +1642,7 @@ Postcondition
 
 ## 7.1 Modèle conceptuel
 
-Le modèle compte vingt-quatre relations, auxquelles s'ajoute une table technique (§ 7.2). Pour rester lisible à l'impression, il est présenté en deux vues qui partagent l'entité UTILISATEUR : les comptes, la sécurité et l'administration d'une part (Figure 2), les chasses et le jeu d'autre part (Figure 3). Les attributs détaillés et leurs types PostgreSQL figurent dans le schéma relationnel du § 7.2 ; les sources Graphviz des deux figures sont dans `docs/figures/src`.
+Le modèle compte vingt-quatre relations, auxquelles s'ajoute une table technique (§ 7.2). Pour rester lisible à l'impression, il est présenté en deux vues qui partagent l'entité UTILISATEUR : les comptes, la sécurité et l'administration d'une part (Figure 2), les chasses et le jeu d'autre part (Figure 3). Chaque attribut y porte son type PostgreSQL, détaillé dans le schéma relationnel du § 7.2 ; les sources Graphviz des deux figures sont dans `docs/figures/src`.
 
 | **Vue** | **Entités** | **Associations porteuses de données** |
 |--------------|--------------------------------------------|-----------------|
@@ -2067,7 +2067,7 @@ Le prototype est déployé sur le serveur de l'équipe, sous forme de conteneurs
 | Démonstration | Pré-recette, recette et démonstration | Serveur de l'équipe, HTTPS, jeu de données de démonstration ; version figée avant le jalon 5 (R16). |
 
 - **Secrets.** Aucun secret dans le dépôt (contrôle Gitleaks). Les secrets de déploiement sont des secrets GitHub Actions ; ceux de l'application sont dans un fichier d'environnement présent sur le seul serveur, lisible par le seul compte de service. Tout secret exposé est renouvelé (R14).
-- **Livraison.** À chaque version (§ 11.4), la CI construit les images, les publie dans le registre de conteneurs de GitHub, puis déploie par SSH : sauvegarde de la base, application des migrations (`npm run db:migrate`, qui applique dans l'ordre les fichiers SQL non encore passés, chacun dans sa transaction, et refuse un fichier modifié après son application), redémarrage des conteneurs, contrôle de `/health`.
+- **Livraison.** À chaque version (§ 11.4), la CI construit les images, les publie dans le registre de conteneurs de GitHub, puis déploie par SSH : sauvegarde de la base, application des migrations (`npm run db:migrate`, lancé dans l'image construite, qui applique dans l'ordre les fichiers SQL non encore passés, chacun dans sa transaction, et refuse un fichier modifié après son application), redémarrage des conteneurs, contrôle de `/health`.
 - **Retour arrière.** Redéploiement de l'image précédente. Pendant le prototype, les migrations sont additives (ajout de tables ou de colonnes) : l'image précédente reste compatible avec le schéma courant.
 - **Sauvegardes.** Les fichiers et la base résident sur une seule machine. Un export de la base et une archive du volume de fichiers sont produits chaque nuit, copiés hors du serveur et conservés 7 jours. Une restauration complète est testée avant le jalon 5 (R17).
 - **Supervision.** La route `/health` contrôle l'API et sa connexion à la base. Une sonde externe l'interroge à intervalle régulier et alerte l'équipe par e-mail. Le détail de la supervision est arrêté au jalon 4.
