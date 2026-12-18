@@ -4,15 +4,17 @@ import { validateEnvironment } from './environment';
 
 const DATABASE_URL = 'postgresql://user:password@localhost:5432/lootopia';
 // The other required variables, so that each test isolates the mail settings.
-const ORIGINS = {
+const REQUIRED_VARIABLES = {
   PWA_ORIGIN: 'https://lootopia.example',
   MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org',
+  // Test value only, never used to sign a real token.
+  JWT_SECRET: 'test-secret-of-at-least-32-chars!',
 };
 
 function mailSettings(
   variables: NodeJS.ProcessEnv,
 ): ReturnType<typeof validateEnvironment>['mail'] {
-  return validateEnvironment({ ...ORIGINS, DATABASE_URL, ...variables }).mail;
+  return validateEnvironment({ ...REQUIRED_VARIABLES, DATABASE_URL, ...variables }).mail;
 }
 
 describe('validateEnvironment (mail settings)', () => {

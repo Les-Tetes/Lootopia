@@ -7,5 +7,10 @@ Placeholder of the administration space: its screens come with the administratio
 */
 export function AdminHomePage(): JSX.Element {
   usePageTitle('Administration');
-  return <h1 className="text-2xl font-bold">Administration</h1>;
+  return (
+    <>
+      <h1 className="text-2xl font-bold">Administration</h1>
+      <p className="mt-2 text-muted-foreground">Cet espace sera bientôt disponible.</p>
+    </>
+  );
 }

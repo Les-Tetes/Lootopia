@@ -6,15 +6,22 @@ import { validateEnvironment } from './environment';
 
 const VALID_URL = 'postgresql://user:password@localhost:5432/lootopia';
 // The other required variables, so that each test isolates the one it checks.
-const ORIGINS = {
+// Test value only, never used to sign a real token.
+const JWT_SECRET = 'test-secret-of-at-least-32-chars!';
+const REQUIRED_VARIABLES = {
   PWA_ORIGIN: 'https://lootopia.example',
   MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org',
+  JWT_SECRET,
 };
-const VALID_VARIABLES = { ...ORIGINS, DATABASE_URL: VALID_URL };
+const VALID_VARIABLES = { ...REQUIRED_VARIABLES, DATABASE_URL: VALID_URL };
 
 describe('validateEnvironment', () => {
   it('returns the port and the database URL when both are valid', () => {
-    const environment = validateEnvironment({ ...ORIGINS, PORT: '4000', DATABASE_URL: VALID_URL });
+    const environment = validateEnvironment({
+      ...REQUIRED_VARIABLES,
+      PORT: '4000',
+      DATABASE_URL: VALID_URL,
+    });
 
     expect(environment).toEqual({
       port: 4000,
@@ -25,6 +32,8 @@ describe('validateEnvironment', () => {
       mapTileOrigin: 'https://tile.openstreetmap.org',
       rateLimit: { limit: 60, windowMs: 60_000 },
       trustedProxyHops: 0,
+      jwtSecret: JWT_SECRET,
+      isRefreshCookieSecure: true,
       mail: {
         host: 'localhost',
         port: 1025,
@@ -42,55 +51,64 @@ describe('validateEnvironment', () => {
     ],
     ['a percent-encoded password', 'postgresql://user:p%40ss@localhost:5432/db'],
   ])('accepts %s', (_case, url) => {
-    expect(validateEnvironment({ ...ORIGINS, DATABASE_URL: url }).databaseUrl).toBe(url);
+    expect(validateEnvironment({ ...REQUIRED_VARIABLES, DATABASE_URL: url }).databaseUrl).toBe(url);
   });
 
   it('defaults the port to 3000 when PORT is missing or invalid', () => {
-    expect(validateEnvironment({ ...ORIGINS, DATABASE_URL: VALID_URL }).port).toBe(3000);
-    expect(validateEnvironment({ ...ORIGINS, PORT: 'abc', DATABASE_URL: VALID_URL }).port).toBe(
-      3000,
-    );
+    expect(validateEnvironment({ ...REQUIRED_VARIABLES, DATABASE_URL: VALID_URL }).port).toBe(3000);
+    expect(
+      validateEnvironment({ ...REQUIRED_VARIABLES, PORT: 'abc', DATABASE_URL: VALID_URL }).port,
+    ).toBe(3000);
   });
 });
 
 describe('validateEnvironment: database URL', () => {
   it('throws when DATABASE_URL is missing', () => {
-    expect(() => validateEnvironment(ORIGINS)).toThrow('DATABASE_URL is missing');
+    expect(() => validateEnvironment(REQUIRED_VARIABLES)).toThrow('DATABASE_URL is missing');
   });
 
   it('throws when DATABASE_URL is blank', () => {
-    expect(() => validateEnvironment({ ...ORIGINS, DATABASE_URL: ' '.repeat(3) })).toThrow(
-      'DATABASE_URL is missing',
-    );
+    expect(() =>
+      validateEnvironment({ ...REQUIRED_VARIABLES, DATABASE_URL: ' '.repeat(3) }),
+    ).toThrow('DATABASE_URL is missing');
   });
 
   it('throws when DATABASE_URL is not a URL', () => {
-    expect(() => validateEnvironment({ ...ORIGINS, DATABASE_URL: 'not a url' })).toThrow(
+    expect(() => validateEnvironment({ ...REQUIRED_VARIABLES, DATABASE_URL: 'not a url' })).toThrow(
       'DATABASE_URL must be a PostgreSQL URL',
     );
   });
 
   it('throws when DATABASE_URL is not a PostgreSQL URL', () => {
     expect(() =>
-      validateEnvironment({ ...ORIGINS, DATABASE_URL: 'mysql://user@localhost/lootopia' }),
+      validateEnvironment({
+        ...REQUIRED_VARIABLES,
+        DATABASE_URL: 'mysql://user@localhost/lootopia',
+      }),
     ).toThrow('DATABASE_URL must be a PostgreSQL URL');
   });
 
   it('returns the URL without surrounding whitespace', () => {
-    expect(validateEnvironment({ ...ORIGINS, DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl).toBe(
-      VALID_URL,
-    );
+    expect(
+      validateEnvironment({ ...REQUIRED_VARIABLES, DATABASE_URL: ` ${VALID_URL}\r` }).databaseUrl,
+    ).toBe(VALID_URL);
   });
 
   it('never puts the URL, which holds the password, in the error message', () => {
     expect(() =>
-      validateEnvironment({ ...ORIGINS, DATABASE_URL: 'mysql://user:s3cret@localhost/db' }),
+      validateEnvironment({
+        ...REQUIRED_VARIABLES,
+        DATABASE_URL: 'mysql://user:s3cret@localhost/db',
+      }),
     ).not.toThrow(/s3cret/);
   });
 
   it('throws when the password has an invalid percent-encoding', () => {
     expect(() =>
-      validateEnvironment({ ...ORIGINS, DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db' }),
+      validateEnvironment({
+        ...REQUIRED_VARIABLES,
+        DATABASE_URL: 'postgresql://user:p%ZZ@localhost:5432/db',
+      }),
     ).toThrow('DATABASE_URL must be a PostgreSQL URL');
   });
 });
@@ -101,7 +119,7 @@ describe('validateEnvironment: FILES_DIRECTORY', () => {
     (filesDirectory) => {
       expect(
         validateEnvironment({
-          ...ORIGINS,
+          ...REQUIRED_VARIABLES,
           FILES_DIRECTORY: filesDirectory,
           DATABASE_URL: VALID_URL,
         }).filesDirectory,
@@ -113,12 +131,18 @@ describe('validateEnvironment: FILES_DIRECTORY', () => {
     const absolute = path.resolve('data', 'files');
 
     expect(
-      validateEnvironment({ ...ORIGINS, FILES_DIRECTORY: ' data/files ', DATABASE_URL: VALID_URL })
-        .filesDirectory,
+      validateEnvironment({
+        ...REQUIRED_VARIABLES,
+        FILES_DIRECTORY: ' data/files ',
+        DATABASE_URL: VALID_URL,
+      }).filesDirectory,
     ).toBe(absolute);
     expect(
-      validateEnvironment({ ...ORIGINS, FILES_DIRECTORY: absolute, DATABASE_URL: VALID_URL })
-        .filesDirectory,
+      validateEnvironment({
+        ...REQUIRED_VARIABLES,
+        FILES_DIRECTORY: absolute,
+        DATABASE_URL: VALID_URL,
+      }).filesDirectory,
     ).toBe(absolute);
   });
 });
@@ -128,8 +152,11 @@ describe('validateEnvironment: API documentation', () => {
     'serves the API docs when NODE_ENV is %j',
     (nodeEnvironment) => {
       expect(
-        validateEnvironment({ ...ORIGINS, NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
-          .isApiDocumentationServed,
+        validateEnvironment({
+          ...REQUIRED_VARIABLES,
+          NODE_ENV: nodeEnvironment,
+          DATABASE_URL: VALID_URL,
+        }).isApiDocumentationServed,
       ).toBe(true);
     },
   );
@@ -138,8 +165,11 @@ describe('validateEnvironment: API documentation', () => {
     'hides the API docs when NODE_ENV is %j (fail closed)',
     (nodeEnvironment) => {
       expect(
-        validateEnvironment({ ...ORIGINS, NODE_ENV: nodeEnvironment, DATABASE_URL: VALID_URL })
-          .isApiDocumentationServed,
+        validateEnvironment({
+          ...REQUIRED_VARIABLES,
+          NODE_ENV: nodeEnvironment,
+          DATABASE_URL: VALID_URL,
+        }).isApiDocumentationServed,
       ).toBe(false);
     },
   );

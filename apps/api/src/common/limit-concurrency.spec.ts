@@ -2,7 +2,7 @@ import { once } from 'node:events';
 
 import { describe, expect, it } from '@jest/globals';
 
-import { limitConcurrency } from './image';
+import { limitConcurrency } from './limit-concurrency';
 
 async function flushPromises(): Promise<void> {
   await new Promise((resolve) => {

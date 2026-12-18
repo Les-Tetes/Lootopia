@@ -23,12 +23,19 @@ export interface ApiClient {
     body?: unknown,
     signal?: AbortSignal,
   ) => Promise<T>;
+  /**
+  GET of a binary resource (a protected image) with the same header, timeout and errors.
+  */
+  requestBlob: (path: string, signal?: AbortSignal) => Promise<Blob>;
 }
 
 /**
 A stalled connection ends in a `NETWORK_ERROR` instead of a loading state that never stops.
 */
 export const REQUEST_TIMEOUT_MS = 15_000;
+// An image of up to 5 MiB on a slow mobile link needs longer than a JSON answer (5 MiB in 15 s asks
+// for 2.8 Mbit/s): the download of a file gets 60 s (about 0.7 Mbit/s).
+export const BLOB_TIMEOUT_MS = 60_000;
 
 const UNKNOWN_ERROR_CODE = 'UNKNOWN_ERROR';
 const NETWORK_ERROR_CODE = 'NETWORK_ERROR';
@@ -101,6 +108,18 @@ async function readSuccessBody(response: Response): Promise<unknown> {
   }
 }
 
+async function readBlob(response: Response): Promise<Blob> {
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiError({
+      status: 0,
+      code: NETWORK_ERROR_CODE,
+      title: 'Le serveur est injoignable.',
+    });
+  }
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   const fallback = {
     status: response.status,
@@ -121,6 +140,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     title: problem.title ?? fallback.title,
     detail: problem.detail,
     errors: toFieldErrors(problem.errors),
+    extensions: problem.extensions,
   });
 }
 
@@ -131,7 +151,10 @@ Single entry point for API calls: adds the `Authorization` header and reads Prob
 Aborts when the caller cancels or after the timeout. Written with `AbortController` and `setTimeout`:
 `AbortSignal.any` and `AbortSignal.timeout` are missing from older mobile browsers.
 */
-function withTimeout(callerSignal: AbortSignal | undefined): {
+function withTimeout(
+  callerSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): {
   signal: AbortSignal;
   clear: () => void;
 } {
@@ -139,7 +162,7 @@ function withTimeout(callerSignal: AbortSignal | undefined): {
   const abort = (): void => {
     controller.abort();
   };
-  const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(abort, timeoutMs);
   if (callerSignal?.aborted === true) {
     abort();
   }
@@ -153,8 +176,10 @@ function withTimeout(callerSignal: AbortSignal | undefined): {
   };
 }
 
-function buildHeaders(accessToken: string | null): Headers {
-  const headers = new Headers({ Accept: 'application/json, application/problem+json' });
+const JSON_ACCEPT = 'application/json, application/problem+json';
+
+function buildHeaders(accessToken: string | null, accept: string): Headers {
+  const headers = new Headers({ Accept: accept });
   if (accessToken !== null) {
     try {
       headers.set('Authorization', `Bearer ${accessToken}`);
@@ -175,26 +200,19 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     throw new TypeError(`The API base URL must be a same-origin path: ${options.baseUrl}`);
   }
 
-  async function request<T>(
-    method: HttpMethod,
+  // One call: safe path, token, timeout, Problem Details errors; `read` reads the body before the timeout ends.
+  async function send<T>(
     path: string,
-    body?: unknown,
-    signal?: AbortSignal,
+    init: RequestInit,
+    signal: AbortSignal | undefined,
+    read: (response: Response) => Promise<T>,
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
-    assertSafePath(path);
-    const headers = buildHeaders(options.getAccessToken());
-    const init: RequestInit = { method, headers };
-    if (body !== undefined) {
-      headers.set('Content-Type', 'application/json');
-      init.body = JSON.stringify(body);
-    }
-
-    const timeout = withTimeout(signal);
-    init.signal = timeout.signal;
+    const timeout = withTimeout(signal, timeoutMs);
     try {
       let response: Response;
       try {
-        response = await fetch(`${options.baseUrl}${path}`, init);
+        response = await fetch(`${options.baseUrl}${path}`, { ...init, signal: timeout.signal });
       } catch {
         // No response at all (offline, DNS, CORS, timeout, cancel): same error type, so screens handle one case.
         throw new ApiError({
@@ -206,11 +224,33 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (!response.ok) {
         throw await toApiError(response);
       }
-      return (await readSuccessBody(response)) as T;
+      return await read(response);
     } finally {
       timeout.clear();
     }
   }
 
-  return { request };
+  async function request<T>(
+    method: HttpMethod,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    assertSafePath(path);
+    const headers = buildHeaders(options.getAccessToken(), JSON_ACCEPT);
+    const init: RequestInit = { method, headers };
+    if (body !== undefined) {
+      headers.set('Content-Type', 'application/json');
+      init.body = JSON.stringify(body);
+    }
+    return (await send(path, init, signal, readSuccessBody)) as T;
+  }
+
+  async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+    assertSafePath(path);
+    const headers = buildHeaders(options.getAccessToken(), `image/*, ${JSON_ACCEPT}`);
+    return await send(path, { method: 'GET', headers }, signal, readBlob, BLOB_TIMEOUT_MS);
+  }
+
+  return { request, requestBlob };
 }

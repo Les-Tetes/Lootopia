@@ -69,10 +69,12 @@ async function readVariables(): Promise<NodeJS.ProcessEnv> {
   } catch {
     // No .env file: the environment (CI) gives the variables.
   }
-  // The origins are required by the configuration but unused here.
+  // The origins and the token secret are required by the configuration but unused here.
   return {
     PWA_ORIGIN: 'http://localhost:5173',
     MAP_TILE_ORIGIN: 'https://tile.openstreetmap.org',
+    // Test value only, never used to sign a real token.
+    JWT_SECRET: 'test-secret-of-at-least-32-chars!',
     ...fileVariables,
     ...process.env,
   };

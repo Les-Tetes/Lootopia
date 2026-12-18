@@ -3,6 +3,8 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import sharp from 'sharp';
 
+import { limitConcurrency } from '../common/limit-concurrency';
+
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // A small file can hold a huge image (a PNG of one color compresses well): decoding is limited to
 // 50 megapixels, above the photos of current phones, so that one upload cannot exhaust the memory.
@@ -91,39 +93,6 @@ function normalizeDeclaredType(mimetype: string): string {
 function isDeclaredTypeConsistent(type: ImageType, mimetype: string): boolean {
   const declared = normalizeDeclaredType(mimetype);
   return UNDECLARED_TYPES.has(declared) || IMAGE_CONTENT_TYPES.get(type) === declared;
-}
-
-// Runs at most `max` tasks at once; at most `maxWaiting` next ones wait, in their order of arrival,
-// and a task beyond them is refused at once with the error given by `whenFull`.
-export function limitConcurrency(
-  max: number,
-  maxWaiting: number,
-  whenFull: () => Error,
-): <T>(task: () => Promise<T>) => Promise<T> {
-  let running = 0;
-  const waiting: (() => void)[] = [];
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    if (running < max) {
-      running += 1;
-    } else if (waiting.length >= maxWaiting) {
-      throw whenFull();
-    } else {
-      // The slot is handed over by the task that ends, without being released in between.
-      await new Promise<void>((resolve) => {
-        waiting.push(resolve);
-      });
-    }
-    try {
-      return await task();
-    } finally {
-      const next = waiting.shift();
-      if (next === undefined) {
-        running -= 1;
-      } else {
-        next();
-      }
-    }
-  };
 }
 
 export function invalidImage(): BadRequestException {

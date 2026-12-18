@@ -100,6 +100,19 @@ describe('apiClient.request errors', () => {
     });
   });
 
+  it('request_problemWithExtensionMembers_keepsThemOnTheError', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json(
+        { title: 'Forbidden', status: 403, code: 'ACCOUNT_BANNED', reason: 'Triche' },
+        { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    );
+
+    const actual = clientWithToken(null).request('POST', '/auth/login', {});
+
+    await expect(actual).rejects.toMatchObject({ extensions: { reason: 'Triche' } });
+  });
+
   it('request_nonProblemErrorResponse_throwsApiErrorWithStatusAndFallbackTitle', async () => {
     fetchMock.mockResolvedValue(
       new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }),
