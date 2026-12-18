@@ -20,6 +20,8 @@ const config: Config = {
   // Generated Prisma Client is not our code.
   coveragePathIgnorePatterns: ['/node_modules/', '/generated/'],
   coverageProvider: 'v8',
+  // Line coverage of the API must stay at 70 % or more (cahier § 11.2); the test job fails below it.
+  coverageThreshold: { './apps/api/src/': { lines: 70 } },
   projects: [
     {
       ...shared,
