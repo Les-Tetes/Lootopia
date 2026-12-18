@@ -177,6 +177,8 @@ accepted; the login updates `derniere_connexion_le`.
     value is stored in clear, and changing the secret resets the counters.
   - An IP address gets 20 attempts in any 15 minutes, all e-mails together, successful logins included. This counter
     is in memory: it holds for a single API instance and restarts from zero with it.
+  - In both limits, an IPv6 client counts as its /64 block (`client-network.ts`): one client usually owns the whole
+    block and could otherwise change address to get new counters. The global rate limit still counts exact addresses.
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
   without being hashed. A flood of sign-ups thus cannot make logins fail. Sign-up and login are under the global

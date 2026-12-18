@@ -1,9 +1,11 @@
 // Limits of the login attempts (RG-18, cahier § 8.3): five failures of the same (e-mail typed, IP address)
 // pair block the pair for 15 minutes, and an IP address gets 20 attempts per 15 minutes, all e-mails together.
+// An IPv6 client counts as its /64 block in both.
 import { createHmac } from 'node:crypto';
 
 import { HttpException, HttpStatus } from '@nestjs/common';
 
+import { clientNetwork } from '../http/client-network';
 import { rateLimitKey } from '../http/rate-limit-key';
 
 import type { LoginThrottleRepository } from './login-throttle.repository';
@@ -90,8 +92,9 @@ export class LoginThrottle {
     ip: string,
     checkPassword: () => Promise<T | undefined>,
   ): Promise<T | undefined> {
-    await this.countIpAttempt(ip);
-    const key = loginPairKey(this.secret, email, ip);
+    const network = clientNetwork(ip);
+    await this.countIpAttempt(network);
+    const key = loginPairKey(this.secret, email, network);
     await this.reserveAttempt(key);
     let result: T | undefined;
     try {

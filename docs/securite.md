@@ -56,7 +56,8 @@ la PWA et l'API partagent la même origine (Caddy relaie `/api`), et en dévelop
   les joueurs partagent la même adresse, donc 20 connexions par quart d'heure pour tout le site (RG-18, ci-dessous).
 - `POST /auth/login` a en plus ses propres limites (RG-18, P001-012) : cinq échecs pour un même couple (adresse e-mail
   saisie, adresse IP) bloquent ce couple 15 minutes, et une adresse IP a droit à 20 tentatives par quart d'heure. Réponse
-  `429` (`code: LOGIN_BLOCKED`), identique que l'adresse corresponde ou non à un compte. Détail :
+  `429` (`code: LOGIN_BLOCKED`), identique que l'adresse corresponde ou non à un compte. Un client IPv6 est compté par
+  bloc /64, car il peut changer d'adresse dans son bloc ; la limite globale compte encore par adresse exacte. Détail :
   [docs/api.md](api.md#authentification).
 - Envois de fichiers (renvoyé par la PR #107, P001-007) : la limite globale couvre aussi la route d'envoi. Le nombre
   d'envois en cours et une part équitable par utilisateur demandent l'authentification : à traiter avec elle

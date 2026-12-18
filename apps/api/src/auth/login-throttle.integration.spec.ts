@@ -214,6 +214,33 @@ describe('POST /auth/login: attempts of an IP address (RG-18)', () => {
   });
 });
 
+// An IPv6 client usually owns a /64 block: changing address inside it must not give new counters.
+describe('POST /auth/login: IPv6 clients (RG-18)', () => {
+  it('login_pairBlockedFromAnotherAddressOfTheSame64Block_returns429', async () => {
+    const { email } = await auth.registeredPlayer();
+    for (let attempt = 1; attempt <= MAX_LOGIN_FAILURES; attempt += 1) {
+      await logIn(email, WRONG_PASSWORD, `2001:db8:0:1::${String(attempt)}`);
+    }
+
+    const sameBlock = await logIn(email, PASSWORD, '2001:db8:0:1:a:b:c:d');
+    const otherBlock = await logIn(email, PASSWORD, '2001:db8:0:2::1');
+
+    expect([sameBlock.status, otherBlock.status]).toEqual([429, 200]);
+  });
+
+  it('login_twentyFirstAttemptOfA64Block_returns429', async () => {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt <= MAX_LOGIN_ATTEMPTS_PER_IP; attempt += 1) {
+      const ip = `2001:db8:0:3::${attempt.toString(16)}`;
+      const response = await logIn(unknownEmail(), WRONG_PASSWORD, ip);
+      statuses.push(response.status);
+    }
+
+    expect(statuses.filter((status) => status === 401)).toHaveLength(MAX_LOGIN_ATTEMPTS_PER_IP);
+    expect(statuses.at(-1)).toBe(429);
+  });
+});
+
 // Never blocks an IP address: only the limit of the pair is tested below.
 const UNLIMITED_IP: ThrottlerStorage = {
   increment: jest.fn<ThrottlerStorage['increment']>().mockResolvedValue({
