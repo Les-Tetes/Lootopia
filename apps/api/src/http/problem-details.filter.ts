@@ -1,7 +1,16 @@
 // Global exception filter: every error leaves the API as Problem Details (RFC 9457, cahier § 8.6).
 import { STATUS_CODES } from 'node:http';
 
-import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import {
+  Catch,
+  HttpException,
+  HttpStatus,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { DatabaseError } from 'pg';
+
+import { describeDatabaseError, isPoolTimeout } from '../database/database-errors';
 
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
@@ -47,6 +56,10 @@ const RESERVED_MEMBERS = new Set([
   'code',
   'errors',
 ]);
+
+export const DATABASE_BUSY_CODE = 'DATABASE_BUSY';
+// About the time a saturated connection pool takes to drain.
+export const DATABASE_BUSY_RETRY_AFTER_SECONDS = 2;
 
 const UNEXPECTED_ERROR_DETAIL = 'An unexpected error occurred.';
 // The messages of these parse errors quote the request (body or path): they never reach the client.
@@ -125,22 +138,17 @@ function readHttpOverrides(exception: HttpException, status: number): ProblemOve
   return readOverrides(exception.getResponse(), status >= 500);
 }
 
-// Prisma messages may repeat the query with its values (e-mail, hash): only the error class,
-// its code and the stack frames are logged for them.
+// Database messages may repeat the query values (e-mail, hash), and a connection error (a Node
+// system error with a code: ECONNREFUSED, ENOTFOUND...) names the host and port: only the error
+// class, its code and the stack frames are logged for them.
 function describeForLog(exception: unknown): string {
   if (!(exception instanceof Error)) {
     return String(exception);
   }
-  if (!exception.name.startsWith('Prisma')) {
-    return exception.stack ?? exception.message;
-  }
   const { code } = exception as { code?: unknown };
-  const frames = (exception.stack ?? '')
-    .split('\n')
-    .filter((line) => line.trimStart().startsWith('at '));
-  return [typeof code === 'string' ? `${exception.name} ${code}` : exception.name, ...frames].join(
-    '\n',
-  );
+  return typeof code === 'string' || exception instanceof DatabaseError
+    ? describeDatabaseError(exception)
+    : (exception.stack ?? exception.message);
 }
 
 export function toProblemDetails(exception: unknown, instance: string): ProblemDetails {
@@ -181,16 +189,29 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       httpAdapter.end(response);
       return;
     }
+    // No database connection became free in time: a temporary overload (503 and Retry-After), not a bug (500).
+    const isDatabaseBusy = isPoolTimeout(exception);
     // The path only: the query string may carry personal data. Nest's "Cannot GET <url>" detail
     // of an unknown route repeats the full URL, so it gets the path too.
     const url = String(httpAdapter.getRequestUrl(request));
     const queryStart = url.indexOf('?');
     const instance = queryStart === -1 ? url : url.slice(0, queryStart);
-    const problem = toProblemDetails(exception, instance);
+    const problem = toProblemDetails(
+      isDatabaseBusy
+        ? new ServiceUnavailableException({
+            code: DATABASE_BUSY_CODE,
+            detail: 'The service is busy, try again shortly.',
+          })
+        : exception,
+      instance,
+    );
     if (queryStart !== -1) {
       problem.detail = problem.detail.replaceAll(url, () => instance);
     }
     httpAdapter.setHeader(response, 'Content-Type', PROBLEM_CONTENT_TYPE);
+    if (isDatabaseBusy) {
+      httpAdapter.setHeader(response, 'Retry-After', String(DATABASE_BUSY_RETRY_AFTER_SECONDS));
+    }
     httpAdapter.reply(response, problem, problem.status);
   }
 }

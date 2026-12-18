@@ -3,13 +3,13 @@ import { ServiceUnavailableException } from '@nestjs/common';
 
 import { AppController } from './app.controller';
 
-import type { PrismaService } from './prisma/prisma.service';
+import type { DatabaseService } from './database/database.service';
 
 function createController(isReachable: boolean): AppController {
-  const prisma = {
+  const database = {
     isDatabaseReachable: jest.fn<() => Promise<boolean>>().mockResolvedValue(isReachable),
   };
-  return new AppController(prisma as unknown as PrismaService);
+  return new AppController(database as unknown as DatabaseService);
 }
 
 describe('AppController.getHealth', () => {

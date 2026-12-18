@@ -1,12 +1,11 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { ConflictException } from '@nestjs/common';
-
-import { Prisma } from '../generated/prisma/client';
+import { DatabaseError } from 'pg';
 
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 
-import type { PrismaService } from '../prisma/prisma.service';
+import type { AuthRepository } from './auth.repository';
 import type { PasswordHasher } from './password-hasher';
 import type { AccessTokenService } from './session-tokens';
 
@@ -18,25 +17,24 @@ const INPUT = Object.assign(new RegisterDto(), {
   confirmMinimumAge: true,
 });
 
-function uniqueViolation(): Prisma.PrismaClientKnownRequestError {
-  return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-    code: 'P2002',
-    clientVersion: 'test',
-  });
+function uniqueViolation(): DatabaseError {
+  const error = new DatabaseError('duplicate key value violates unique constraint', 0, 'error');
+  error.code = '23505';
+  return error;
 }
 
 // The address and the nickname look free on both checks, but the insert hits a unique index.
 function serviceWithRolledBackCompetitor(): AuthService {
-  const prisma = {
-    $queryRaw: jest
+  const repository = {
+    findTakenIdentifiers: jest
       .fn<() => Promise<unknown>>()
-      .mockResolvedValue([{ email: false, nickname: false }]),
-    user: { create: jest.fn<() => Promise<unknown>>().mockRejectedValue(uniqueViolation()) },
-  } as unknown as PrismaService;
+      .mockResolvedValue({ email: false, nickname: false }),
+    createPlayer: jest.fn<() => Promise<unknown>>().mockRejectedValue(uniqueViolation()),
+  } as unknown as AuthRepository;
   const passwords = {
     hash: jest.fn<() => Promise<string>>().mockResolvedValue('hash'),
   } as unknown as PasswordHasher;
-  return new AuthService(prisma, passwords, {} as unknown as AccessTokenService);
+  return new AuthService(repository, passwords, {} as unknown as AccessTokenService);
 }
 
 describe('AuthService.register', () => {

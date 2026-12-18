@@ -10,6 +10,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { DatabaseError } from 'pg';
 
 import {
   PROBLEM_CONTENT_TYPE,
@@ -177,10 +178,16 @@ describe('toProblemDetails (no internal text for the client)', () => {
 
 const REQUEST_URL = '/api/v1/hunts?email=a@b.c';
 
-// Same name and code shape as the Prisma Client error class.
-class PrismaClientKnownRequestError extends Error {
-  public override readonly name = 'PrismaClientKnownRequestError';
-  public readonly code = 'P2002';
+// A unique violation as pg reports it: the detail repeats the value of the row.
+function uniqueViolation(): DatabaseError {
+  const error = new DatabaseError(
+    'duplicate key value violates unique constraint "utilisateur_email_lower_key"',
+    0,
+    'error',
+  );
+  error.code = '23505';
+  error.detail = 'Key (lower(email::text))=(alice@example.com) already exists.';
+  return error;
 }
 
 function createHttpAdapter(isStarted: boolean): Record<string, jest.Mock> {
@@ -228,19 +235,67 @@ describe('ProblemDetailsFilter.catch', () => {
     error.mockRestore();
   });
 
-  it('logs a Prisma error by class, code and frames, without its message', () => {
+  it('logs a database error by class, code and frames, without its message or detail', () => {
     const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
     const filter = new ProblemDetailsFilter({
       httpAdapter: createHttpAdapter(false),
     } as unknown as HttpAdapterHost);
-    filter.catch(
-      new PrismaClientKnownRequestError('create({ data: { email: "alice@example.com" } })'),
-      host,
-    );
+    filter.catch(uniqueViolation(), host);
 
     const logged = String(error.mock.calls[0]?.[0]);
-    expect(logged).toMatch(/^PrismaClientKnownRequestError P2002\n\s+at /u);
+    expect(logged).toMatch(/^DatabaseError 23505\n\s+at /u);
     expect(logged).not.toContain('alice@example.com');
+    expect(logged).not.toContain('utilisateur_email_lower_key');
+    error.mockRestore();
+  });
+
+  it('logs a connection error by class, code and frames, without the host it names', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const filter = new ProblemDetailsFilter({
+      httpAdapter: createHttpAdapter(false),
+    } as unknown as HttpAdapterHost);
+    const refused = Object.assign(new Error('connect ECONNREFUSED db.internal:5432'), {
+      code: 'ECONNREFUSED',
+    });
+    filter.catch(refused, host);
+
+    const logged = String(error.mock.calls[0]?.[0]);
+    expect(logged).toMatch(/^Error ECONNREFUSED\n\s+at /u);
+    expect(logged).not.toContain('db.internal');
+    error.mockRestore();
+  });
+});
+
+describe('ProblemDetailsFilter.catch (database busy)', () => {
+  it('replies 503 DATABASE_BUSY with Retry-After when no connection became free in time', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const httpAdapter = createHttpAdapter(false);
+    const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);
+
+    filter.catch(new Error('timeout exceeded when trying to connect'), host);
+
+    expect(httpAdapter['setHeader']).toHaveBeenCalledWith({}, 'Retry-After', '2');
+    expect(httpAdapter['reply']).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ status: 503, code: 'DATABASE_BUSY' }),
+      503,
+    );
+    error.mockRestore();
+  });
+
+  it('does not add Retry-After to another unexpected error', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+    const httpAdapter = createHttpAdapter(false);
+    const filter = new ProblemDetailsFilter({ httpAdapter } as unknown as HttpAdapterHost);
+
+    filter.catch(new Error('disk full'), host);
+
+    expect(httpAdapter['setHeader']).not.toHaveBeenCalledWith({}, 'Retry-After', expect.anything());
+    expect(httpAdapter['reply']).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ status: 500 }),
+      500,
+    );
     error.mockRestore();
   });
 

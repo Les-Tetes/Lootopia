@@ -118,7 +118,7 @@
 <title>api&#45;&gt;db</title>
 <path fill="none" stroke="#5b6780" stroke-width="0.9" d="M158.08,-148.17C147.5,-141.94 136.78,-134.5 128,-126.06 120.18,-118.55 113.2,-109.26 107.31,-100.08"/>
 <polygon fill="#5b6780" stroke="#5b6780" stroke-width="0.9" points="109.36,-98.74 103.6,-94.08 105.19,-101.32 109.36,-98.74"/>
-<text text-anchor="middle" x="157" y="-118.86" font-family="Inter" font-size="9.00" fill="#1a2233">ORM Prisma &#160;</text>
+<text text-anchor="middle" x="157" y="-118.86" font-family="Inter" font-size="9.00" fill="#1a2233">SQL (pg) &#160;</text>
 </g>
 <!-- files -->
 <g id="node7" class="node">
