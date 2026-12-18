@@ -32,12 +32,16 @@ jobs:
           # Without it git refuses the repository and gitleaks reports "0 commits scanned" with
           # a success exit code, which would hide any secret. The job only passes when the log shows
           # a positive number of scanned commits, so a scan that did not run (or a changed log) fails.
-          set -o pipefail
+          # --log-opts keeps gitleaks' default range (--full-history --all) and adds -m: without it
+          # `git log -p` shows no diff for merge commits, so a secret added while merging (conflict
+          # resolution, `git merge --no-commit` then edit) would never be scanned.
+          set -eo pipefail
           docker run --rm \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
             -v "$PWD:/repo" \
             zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            git --no-banner --no-color --redact --verbose /repo 2>&1 | tee gitleaks.log
+            git --no-banner --no-color --redact --verbose \
+            --log-opts="--full-history --all -m" /repo 2>&1 | tee gitleaks.log
           if ! grep -Eq "INF [1-9][0-9]* commits scanned" gitleaks.log; then
             echo "Gitleaks scanned no commit: the history was not read" >&2
             exit 1
