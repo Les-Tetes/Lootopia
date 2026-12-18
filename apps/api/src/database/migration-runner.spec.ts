@@ -30,10 +30,9 @@ function fakeDatabase({ recorded = [] }: FakeOptions = {}): FakeDatabase {
   let isReleased = false;
   // Rows answered to a read, undefined for a write.
   function rowsRead(sql: string): unknown[] | undefined {
-    if (sql.startsWith('SELECT nom AS name')) {
-      return [...committed].map(([name, checksum]) => ({ name, checksum }));
-    }
-    return undefined;
+    return sql.startsWith('SELECT nom AS name')
+      ? [...committed].map(([name, checksum]) => ({ name, checksum }))
+      : undefined;
   }
   function write(sql: string, values: string[]): void {
     if (sql.startsWith('INSERT INTO migration_schema')) {

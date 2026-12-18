@@ -100,10 +100,12 @@ describe('data model: closed lists of codes', () => {
   it.each(ACCEPTED)('$constraint accepts $code', async ({ code, insert }) => {
     await database.inRolledBackTransaction(async (tx) => {
       // Success, or a foreign key error for the placeholder ids: anything but the CHECK constraint.
-      const errorCode = await tx.query(insert, [code]).then(
-        () => 'none',
-        (error: unknown) => (error as { code?: string }).code,
-      );
+      let errorCode = 'none';
+      try {
+        await tx.query(insert, [code]);
+      } catch (error: unknown) {
+        errorCode = String((error as { code?: unknown }).code);
+      }
 
       expect(errorCode).not.toBe(CHECK_VIOLATION);
     });
