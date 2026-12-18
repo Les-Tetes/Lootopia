@@ -83,6 +83,15 @@ Prisma Migrate has no down migration: to undo a migration locally, run `npx pris
 
 - On Pull Requests to `develop`, only the light checks run: `quality` (lint, complexity,
   duplication, formatting, types), `test` (unit and integration tests, with an ephemeral PostgreSQL), `pr-title`.
+- On every Pull Request, `security.yml` runs the `security` job: Gitleaks on the whole git history (the image is pinned by digest) and
+  `npm audit --omit=dev --audit-level=high`. Both block the PR: a secret, or a high or critical advisory on a production dependency.
+  Advisories on development tools are followed without blocking. A false positive is handled by a traced exception
+  (`.gitleaksignore` for Gitleaks, with the reason in the commit and the PR; R11 of the specification), never by disabling the job.
+- The `test` job fails when the line coverage of the API (`apps/api/src`) is below 70 % (`coverageThreshold` in `jest.config.ts`).
+  It uploads the artifact `test-and-coverage-report` (`coverage/`: `test-results.json`, `lcov-report/`, `lcov.info`), even on failure.
+- The `build` job uploads the artifact `openapi` (`openapi.json`, written by `npm run build`).
+- Every GitHub Action is pinned to a commit SHA (the version is in a comment). To update one, resolve the new tag to its SHA
+  (`gh api repos/<owner>/<action>/git/ref/tags/<tag>`) and change both.
 - On Pull Requests to `main`, `pre-release.yml` runs `quality`, `test`, `build` and `e2e`
   (reused through `workflow_call`), then the pre-release version when the PR comes from `develop`.
   `pr-title` runs on its own.
