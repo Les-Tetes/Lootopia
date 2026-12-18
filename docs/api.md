@@ -182,8 +182,14 @@ hour of SMTP outage covered), then the job is left `failed`. Each SMTP call is b
 deleted about 1 day after it is sent or abandoned (1 day plus up to 1 hour for the maintenance). The SMTP connection
 is kept open between two e-mails. With `SMTP_SECURE=false`, the API requires STARTTLS (the e-mails and the
 credentials never travel in clear), except towards a server on the same machine without credentials (`localhost`,
-the local Mailpit). The logs name the mail job by its id, never the recipient, and the error by its class and code
-only.
+`127.0.0.1` or `::1`, the local Mailpit): a relay without STARTTLS on another host (another container,
+`host.docker.internal`) is refused and its e-mails end `failed`. The logs name the mail job by its id, never the
+recipient, and the error by its class and code only; the job output keeps only that description too, never the
+SMTP error (it quotes the address).
+
+The job data holds the whole message, links included, for about 1 day in the `pgboss.job` table: a link carrying a
+one-time token (password reset, address verification) can be read there by anyone with access to the database or
+its backups while the token is still valid. Give such tokens a short lifetime.
 
 - **SMTP settings**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` / `SMTP_PASSWORD`, `MAIL_FROM`
   (`apps/api/.env.example`). By default the e-mails go to the Mailpit of `compose.yaml`: read them on

@@ -229,6 +229,9 @@ describe('e-mails and job queue (integration)', () => {
 
     expect(job.retryCount).toBe(2);
     expect(job.deleteAfterSeconds).toBe(86_400);
+    // The job output keeps the error of the last attempt: only its description, never the recipient address.
+    expect(job.output).toMatchObject({ message: expect.stringMatching(/^E-mail not sent \(/u) });
+    expect(JSON.stringify(job.output)).not.toContain('@example.org');
     expect(logger.lines.filter((line) => line.includes('not sent'))).toHaveLength(3);
     expect(logger.lines.join('\n')).not.toContain(to);
     expect(logger.lines.join('\n')).not.toContain('@example.org');

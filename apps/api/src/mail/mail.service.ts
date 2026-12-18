@@ -40,7 +40,7 @@ const MAIL_JOB_EXPIRE_SECONDS = 600;
 // the hourly maintenance of the queue to pass (RGPD, risk R12).
 const MAIL_JOB_DELETE_AFTER_SECONDS = 86_400;
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1']);
 
 function isLoopbackHost(host: string): boolean {
   return LOOPBACK_HOSTS.has(host.toLowerCase());
@@ -84,18 +84,28 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     this.from = environment.mail.from;
   }
 
-  private async deliver(job: Job<MailMessage>): Promise<void> {
-    const { to, subject, text, html } = job.data;
-    // The logs name the job, never the recipient: even masked, an address on a personal domain points to the person
-    // (cahier § 8.7, technical logs kept 6 months without personal data in clear).
+  // Sends one e-mail; on failure, returns the description of the error (class and code) instead of the error.
+  private async sendOnce({ to, subject, text, html }: MailMessage): Promise<string | undefined> {
     try {
       await this.transport.sendMail({ from: this.from, to, subject, text, html });
+      return undefined;
     } catch (error: unknown) {
-      // Rethrown: the queue retries the job until the retry limit, then marks it failed.
+      return describeError(error);
+    }
+  }
+
+  private async deliver(job: Job<MailMessage>): Promise<void> {
+    const failure = await this.sendOnce(job.data);
+    // The logs name the job, never the recipient: even masked, an address on a personal domain points to the person
+    // (cahier § 8.7, technical logs kept 6 months without personal data in clear).
+    if (failure !== undefined) {
       this.logger.warn(
-        `E-mail job ${job.id} not sent, attempt ${String(job.retryCount + 1)} (${describeError(error)})`,
+        `E-mail job ${job.id} not sent, attempt ${String(job.retryCount + 1)} (${failure})`,
       );
-      throw error;
+      // Thrown so that the queue retries the job until the retry limit, then marks it failed. Not the SMTP error: the
+      // queue stores the thrown error, its cause included, in the job output, and the message and fields of the SMTP
+      // error (rejected recipients, server response) quote the address.
+      throw new Error(`E-mail not sent (${failure})`);
     }
     this.logger.log(`E-mail job ${job.id} sent`);
   }

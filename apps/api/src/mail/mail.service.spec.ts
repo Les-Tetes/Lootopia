@@ -138,7 +138,7 @@ describe('MailService worker', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('rethrows an SMTP failure so that the queue retries, and logs it without the address', async () => {
+  it('fails the job on an SMTP failure so that the queue retries, without the address in the log or the error', async () => {
     const failure = Object.assign(new Error('550 <camille.martin@example.org> rejected'), {
       code: 'EENVELOPE',
     });
@@ -146,7 +146,10 @@ describe('MailService worker', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockReturnValue();
     const deliver = await startWorker();
 
-    await expect(deliver(mailJob(2))).rejects.toBe(failure);
+    // A new error, without cause nor SMTP fields: the queue stores it in the job output.
+    await expect(deliver(mailJob(2))).rejects.toStrictEqual(
+      new Error('E-mail not sent (Error EENVELOPE)'),
+    );
     expect(warn).toHaveBeenCalledWith('E-mail job job-1 not sent, attempt 3 (Error EENVELOPE)');
   });
 });
