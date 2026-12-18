@@ -9,7 +9,7 @@
     "build": "nest build && node dist/openapi.js",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "nest build && node --env-file-if-exists=.env dist/database/migrate.js"
+    "db:migrate": "node --env-file-if-exists=.env dist/database/migrate.js"
   },
   "dependencies": {
     "@nestjs/common": "12.6.0",

@@ -1,5 +1,5 @@
 // URL of the database of the integration tests: DATABASE_URL from the environment (CI) or from
-// apps/api/.env (`docker compose up -d`, then `npm run db:migrate`).
+// apps/api/.env (`docker compose up -d`, `npm run build`, then `npm run db:migrate`).
 import { readFile } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
 

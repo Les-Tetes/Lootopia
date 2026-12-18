@@ -13,6 +13,7 @@ Requires Node.js >= 24.15 (see `.nvmrc`), npm 11.19.1 exactly (`packageManager` 
 npm install
 docker compose up -d                      # PostgreSQL (port 5432) and Mailpit (http://localhost:8025)
 cp apps/api/.env.example apps/api/.env    # local settings, never committed
+npm run build                             # compile the API (db:migrate runs from apps/api/dist)
 npm run db:migrate                        # apply the SQL migrations to the local database
 npm run dev:api   # http://localhost:3000/health
 npm run dev:web   # http://localhost:5173
@@ -39,19 +40,21 @@ them to English properties with `AS` (cahier § 7.7).
 
 The schema lives in numbered SQL files, `apps/api/migrations/0001_baseline.sql`, `0002_…`:
 
-- `npm run db:migrate` (needs `DATABASE_URL`, read from `apps/api/.env` when present): applies, in name order, the files
+- `npm run db:migrate` (needs `DATABASE_URL`, read from `apps/api/.env` when present, and a compiled API: run
+  `npm run build` first; it does not rebuild, so a running API keeps its `dist`): applies, in name order, the files
   not applied yet, each in its own transaction, and records their name and SHA-256 checksum in the table
   `migration_schema`. It refuses to run when an applied file was changed or removed, and stops at the first error
-  (non-zero exit code, the failing file rolled back).
+  (non-zero exit code, the failing file rolled back). A `.sql` file whose name does not follow `0004_lowercase_words.sql`
+  also stops the run, instead of being skipped.
 - To change the schema, add a new file with the next number; never edit an applied one. There is no down migration:
   to fix a deployed database, write a new forward migration; locally, `docker compose down -v` recreates the database.
 - Delivery runs `npm run db:migrate` before restarting the API (cahier § 8.9).
 
 **Database created by Prisma (before P001-082).** `npm run db:migrate` recognises it: when the table
 `_prisma_migrations` holds exactly the two migrations `20261215143945_init` and `20261216105351_data_model`, all
-finished, the runner records `0001_baseline` as applied without running it (tables and rows are kept) and applies the
-next files. Any other Prisma history stops the run without touching the database. Procedure, local or deployed: back
-up the database (`pg_dump`), deploy the new code, run `npm run db:migrate`, check `/health`. The table
+finished and with the checksum of their final files (LF or CRLF checkout), the runner records `0001_baseline` as
+applied without running it (tables and rows are kept) and applies the next files. Any other Prisma history stops the run without touching the database. Procedure, local or deployed: back
+up the database (`pg_dump`), deploy the new code, build it, run `npm run db:migrate`, check `/health`. The table
 `_prisma_migrations` is no longer read afterwards; it can be dropped by hand (`DROP TABLE _prisma_migrations;`).
 
 `apps/api/scripts/representative-dataset.sql` loads a large data set (20,000 accounts, 400 hunts…) into an empty local
