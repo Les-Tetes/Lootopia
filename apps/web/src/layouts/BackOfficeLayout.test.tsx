@@ -47,15 +47,15 @@ describe('BackOfficeLayout menu', () => {
     expect(await renderLayoutFor(Role.Organizer)).toEqual(['Organisateur', 'Espace joueur']);
   });
 
-  it('render_administratorWithoutOrganizer_showsAdministrationAndPlayerSpace', async () => {
-    expect(await renderLayoutFor(Role.Administrator)).toEqual(['Administration', 'Espace joueur']);
-  });
-
-  it('render_administratorAndOrganizer_showsEverySpace', async () => {
+  it('render_administrator_showsEverySpace', async () => {
     expect(await renderLayoutFor(Role.Administrator)).toEqual([
       'Organisateur',
       'Administration',
       'Espace joueur',
     ]);
+  });
+
+  it('render_player_showsOnlyThePlayerSpace', async () => {
+    expect(await renderLayoutFor(Role.Player)).toEqual(['Espace joueur']);
   });
 });
