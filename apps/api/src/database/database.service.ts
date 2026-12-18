@@ -19,10 +19,10 @@ const POOL_IDLE_TIMEOUT_MS = 300_000;
 const STATEMENT_TIMEOUT_MS = 10_000;
 // A transaction left open between two statements (a hung callback) is ended by the server too.
 const IDLE_IN_TRANSACTION_TIMEOUT_MS = 15_000;
-// Set when a connection opens (not as startup parameters, which a connection pooler such as PgBouncer
-// refuses unless told to ignore them).
-const SESSION_SETTINGS = `SET statement_timeout = ${String(STATEMENT_TIMEOUT_MS)};
-SET idle_in_transaction_session_timeout = ${String(IDLE_IN_TRANSACTION_TIMEOUT_MS)}`;
+// Both are startup parameters of every connection: no connection can exist without them (a SET sent
+// after connecting could fail silently, and would not hold across the transactions of a pooler such
+// as PgBouncer in transaction mode). Behind PgBouncer, list them in ignore_startup_parameters and set
+// the same values on the API role (ALTER ROLE ... SET), see docs/securite.md.
 
 // What the repositories need: the pool itself, or the client of a transaction.
 export interface Queryable {
@@ -67,26 +67,14 @@ export class DatabaseService implements Queryable, OnModuleDestroy {
       idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
       // Detects a connection silently dropped by a firewall, instead of failing on the next query.
       keepAlive: true,
+      statement_timeout: STATEMENT_TIMEOUT_MS,
+      idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_TIMEOUT_MS,
     });
     // An idle connection dropped by the server is reported here; without a listener, the process stops.
     pool.on('error', (error) => {
       this.logger.warn(`Idle database connection lost (${error.name})`);
     });
-    // Queued on the connection: runs before the first query that asked for it.
-    pool.on('connect', (client) => {
-      void this.applySessionSettings(client);
-    });
     return pool;
-  }
-
-  private async applySessionSettings(client: PoolClient): Promise<void> {
-    try {
-      await client.query(SESSION_SETTINGS);
-    } catch (error: unknown) {
-      this.logger.warn(
-        `Database session settings not applied (${error instanceof Error ? error.name : 'unknown error'})`,
-      );
-    }
   }
 
   private async checkDatabaseOnce(): Promise<boolean> {

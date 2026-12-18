@@ -92,6 +92,33 @@ Limites, à connaître :
 
 Une erreur de base de données (`DatabaseError` du pilote `pg`) n'est journalisée que par sa classe, son code SQLSTATE et sa pile (P001-003, P001-082) : son message et son détail peuvent reprendre des valeurs de la ligne.
 
+## Rôles de base de données
+
+Le code ne fixe aucun rôle : chaque commande lit `DATABASE_URL`. Le déploiement (P001-069, #84) doit en donner deux,
+au moindre privilège :
+
+- **migration** (`npm run db:migrate`) : propriétaire du schéma, seul à pouvoir créer ou modifier les tables et à
+  écrire dans `migration_schema` (nom et empreinte SHA-256 de chaque fichier appliqué) ;
+- **API** (`npm start`) : `SELECT`, `INSERT`, `UPDATE`, `DELETE` sur les tables de l'application et `USAGE` sur le
+  schéma, sans droit de DDL ni aucun droit sur `migration_schema`. Une injection SQL ou un hôte d'API compromis ne
+  peut alors ni supprimer une table ni réécrire une empreinte pour faire passer un fichier de migration modifié.
+
+En développement local, un seul rôle (celui de `docker-compose.yml`) sert aux deux. Les `GRANT` du rôle de l'API ne
+sont pas dans `0001_init.sql` : ils dépendent des noms de rôles de la plateforme, choisis au déploiement (décision de
+l'équipe). TLS se règle dans `DATABASE_URL` (`?sslmode=verify-full`, avec le certificat de l'autorité si besoin), jamais
+dans le code.
+
+Chaque connexion de l'API s'ouvre avec `statement_timeout` (10 s) et `idle_in_transaction_session_timeout` (15 s) en
+paramètres de démarrage : une requête bloquée ou une transaction abandonnée libère sa connexion. Derrière PgBouncer,
+ajouter ces deux paramètres à `ignore_startup_parameters` et poser les mêmes valeurs sur le rôle de l'API
+(`ALTER ROLE … SET statement_timeout = '10s'`), seul réglage qui tienne en mode transaction.
+
+`npm run db:migrate` n'applique que les fichiers `NNNN_nom.sql` du dossier `migrations` livré avec le script (chemin
+résolu depuis le script, pas depuis le dossier courant), chacun dans sa transaction, sous verrou consultatif ; un
+fichier qui contient lui-même `BEGIN`, `COMMIT`, `ROLLBACK` ou `CONCURRENTLY` est refusé avant toute connexion. En
+cas d'échec, il n'affiche que la classe et le code SQLSTATE d'une erreur de connexion ou d'authentification, et le
+message d'une erreur SQL du fichier (jamais son détail, qui peut reprendre des valeurs de ligne).
+
 ## Revue OWASP Top 10:2025
 
 État de chaque mesure du § 8.3 : **fait** (déjà livré), **ce ticket** (P001-063, #78) ou **ticket futur**.

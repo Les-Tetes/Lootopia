@@ -43,6 +43,27 @@ function compareNames(first: string, second: string): number {
   return first < second ? -1 : 1;
 }
 
+// The migrations folder shipped with the script (dist/database/migrate.js or src/database/...):
+// apps/api/migrations, whatever the current directory. A `migrations` folder elsewhere is never run.
+export function migrationsDirectoryOf(scriptPath: string): string {
+  return path.resolve(path.dirname(scriptPath), '..', '..', 'migrations');
+}
+
+// Comments, then quoted strings and dollar-quoted bodies (PL/pgSQL BEGIN ... END), hide no statement.
+// A guard against a mistake in a file of the team, not a SQL parser.
+const COMMENT = /--[^\n]*|\/\*[\s\S]*?\*\//gu;
+const QUOTED = /'(?:[^']|'')*'|\$(\w*)\$[\s\S]*?\$\1\$/gu;
+// Statements that end or open a transaction (or need to run outside one) would break the
+// transaction of the runner: what ran before them stays committed, the file is not recorded.
+const TRANSACTION_STATEMENT =
+  /(?:^|;)\s*(?:begin|commit|rollback|end|abort|(?:start|prepare)\s+transaction)\b/iu;
+const CONCURRENTLY = /\bconcurrently\b/iu;
+
+export function hasTransactionControl(sql: string): boolean {
+  const statements = sql.replaceAll(COMMENT, ' ').replaceAll(QUOTED, ' ');
+  return TRANSACTION_STATEMENT.test(statements) || CONCURRENTLY.test(statements);
+}
+
 export async function readMigrations(directory: string): Promise<Migration[]> {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- migrations directory of the repository, no user input
   const entries = await readdir(directory);
@@ -54,13 +75,39 @@ export async function readMigrations(directory: string): Promise<Migration[]> {
     );
   }
   const files = entries.filter((file) => MIGRATION_FILE.test(file)).toSorted(compareNames);
-  return await Promise.all(
+  const migrations = await Promise.all(
     files.map(async (file) => {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- file name listed above and matching MIGRATION_FILE
       const sql = await readFile(path.join(directory, file), 'utf8');
       return { name: file.slice(0, -'.sql'.length), sql, checksum: checksumOf(sql) };
     }),
   );
+  const uncontained = migrations.find((migration) => hasTransactionControl(migration.sql));
+  if (uncontained !== undefined) {
+    throw new Error(
+      `Migration ${uncontained.name} controls its own transaction (BEGIN, COMMIT, ROLLBACK or CONCURRENTLY): the runner already runs each file in one transaction.`,
+    );
+  }
+  return migrations;
+}
+
+/*
+How a failure of `db:migrate` is printed. An error of the runner itself (no code) says what to fix.
+A server error prints its class and SQLSTATE code; only a class 42 error of a migration (syntax error,
+unknown table or column) adds its message, which names objects of the file, never a row value. A
+connection or authentication error (classes 08, 28, 3D...) never prints its message: it can name the
+host, the user or the database.
+*/
+export function describeFailure(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return 'unknown error';
+  }
+  const { code, severity } = error as { code?: unknown; severity?: unknown };
+  if (typeof code !== 'string') {
+    return `${error.name}: ${error.message}`;
+  }
+  const label = `${error.name} ${code}`;
+  return severity === 'ERROR' && code.startsWith('42') ? `${label}: ${error.message}` : label;
 }
 
 async function appliedChecksums(client: PoolClient): Promise<Map<string, string>> {

@@ -1,31 +1,19 @@
 /*
 `npm run db:migrate`: applies the pending SQL migrations of apps/api/migrations to DATABASE_URL
-(read from the environment, or from apps/api/.env). Run from apps/api (npm does it). Exits with 1
-on the first failure, the failed migration rolled back.
+(read from the environment, or from apps/api/.env). The folder is found from the script, not from
+the current directory. Exits with 1 on the first failure, the failed migration rolled back.
 */
-import path from 'node:path';
-
 import { Pool } from 'pg';
 
-import { readMigrations, runMigrations } from './migration-runner';
+import {
+  describeFailure,
+  migrationsDirectoryOf,
+  readMigrations,
+  runMigrations,
+} from './migration-runner';
 
 function write(message: string): void {
   process.stdout.write(`${message}\n`);
-}
-
-// A server error names the statement that failed (never a row value: those are in its `detail`,
-// which is not printed), and an error of the runner itself (no code) says what to fix. A connection
-// error prints its class and code only: its message can name the host or the user.
-function describe(error: unknown): string {
-  if (!(error instanceof Error)) {
-    return 'unknown error';
-  }
-  const { code, severity } = error as { code?: unknown; severity?: unknown };
-  if (typeof code !== 'string') {
-    return `${error.name}: ${error.message}`;
-  }
-  const label = `${error.name} ${code}`;
-  return typeof severity === 'string' ? `${label}: ${error.message}` : label;
 }
 
 function writeError(message: string): void {
@@ -33,6 +21,10 @@ function writeError(message: string): void {
 }
 
 async function main(): Promise<void> {
+  const scriptPath = process.argv[1];
+  if (scriptPath === undefined) {
+    throw new Error('Run this script with node (dist/database/migrate.js).');
+  }
   const connectionString = process.env['DATABASE_URL'];
   if (connectionString === undefined || connectionString === '') {
     throw new Error('DATABASE_URL is required.');
@@ -49,7 +41,7 @@ async function main(): Promise<void> {
     process.stderr.write(`Idle database connection lost (${error.name})\n`);
   });
   try {
-    const migrations = await readMigrations(path.resolve('migrations'));
+    const migrations = await readMigrations(migrationsDirectoryOf(scriptPath));
     const applied = await runMigrations(pool, migrations, write, writeError);
     write(applied.length === 0 ? 'Database up to date' : `${String(applied.length)} applied`);
   } finally {
@@ -58,6 +50,6 @@ async function main(): Promise<void> {
 }
 
 void main().catch((error: unknown) => {
-  process.stderr.write(`Migration failed: ${describe(error)}\n`);
+  process.stderr.write(`Migration failed: ${describeFailure(error)}\n`);
   process.exitCode = 1;
 });

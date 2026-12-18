@@ -134,43 +134,27 @@ describe('DatabaseService health check (sharing)', () => {
     await service.onModuleDestroy();
   });
 
-  it('constructor_newConnection_setsTheSessionTimeoutsWithoutStartupParameters', async () => {
+  it('constructor_newPool_setsTheSessionTimeoutsAsStartupParametersOfEveryConnection', async () => {
     const service = createService();
-    const query = jest.fn<(text: string) => Promise<unknown>>().mockResolvedValue({});
-    (service as unknown as { pool: Pool }).pool.emit('connect', { query });
 
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('SET statement_timeout = 10000'));
-    expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('SET idle_in_transaction_session_timeout = 15000'),
-    );
-    const { options } = (service as unknown as { pool: { options: Record<string, unknown> } }).pool;
-    expect(options).not.toHaveProperty('statement_timeout');
+    const pools = [
+      (service as unknown as { pool: { options: Record<string, unknown> } }).pool,
+      healthPoolOf(service) as unknown as { options: Record<string, unknown> },
+    ];
+
+    for (const { options } of pools) {
+      expect(options).toMatchObject({
+        statement_timeout: 10_000,
+        idle_in_transaction_session_timeout: 15_000,
+      });
+    }
     await service.onModuleDestroy();
   });
 });
 
-describe('DatabaseService session settings', () => {
+describe('DatabaseService lifecycle', () => {
   afterEach(() => {
     jest.restoreAllMocks();
-  });
-
-  it('constructor_timeoutsNotApplied_logsOnlyTheErrorClass', async () => {
-    const service = createService();
-    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {
-      // Silenced: the call itself is asserted.
-    });
-    const query = jest.fn(async () => {
-      await Promise.resolve();
-      throw new Error('secret-host refused');
-    });
-
-    (service as unknown as { pool: Pool }).pool.emit('connect', { query });
-    await new Promise((resolve) => {
-      setImmediate(resolve);
-    });
-
-    expect(warn).toHaveBeenCalledWith('Database session settings not applied (Error)');
-    await service.onModuleDestroy();
   });
 
   it('closes the pool when the module is destroyed', async () => {
