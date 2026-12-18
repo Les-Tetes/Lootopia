@@ -16,6 +16,7 @@ export interface ApiClientOptions {
 export interface ApiClient {
   /**
   `signal` lets the caller cancel the call (TanStack Query passes its own); every call also stops after `REQUEST_TIMEOUT_MS`.
+  A `FormData` body is sent as multipart/form-data, any other body as JSON.
   */
   request: <T>(
     method: HttpMethod,
@@ -239,7 +240,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     assertSafePath(path);
     const headers = buildHeaders(options.getAccessToken(), JSON_ACCEPT);
     const init: RequestInit = { method, headers };
-    if (body !== undefined) {
+    // A FormData (a file upload) is sent as multipart/form-data: the browser sets the Content-Type and its boundary.
+    if (body instanceof FormData) {
+      init.body = body;
+    } else if (body !== undefined) {
       headers.set('Content-Type', 'application/json');
       init.body = JSON.stringify(body);
     }

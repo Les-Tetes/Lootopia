@@ -48,6 +48,16 @@ describe('apiClient.request success', () => {
     expect(sentHeaders().get('Content-Type')).toBe('application/json');
   });
 
+  it('request_formDataBody_sendsItAsIsWithoutJsonContentType', async () => {
+    const form = new FormData();
+    form.append('file', new Blob(['image'], { type: 'image/png' }), 'avatar.png');
+
+    await clientWithToken('token').request('PUT', '/me/avatar', form);
+
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(form);
+    expect(sentHeaders().has('Content-Type')).toBe(false);
+  });
+
   it('request_okJsonResponse_returnsParsedBody', async () => {
     const actual = await clientWithToken(null).request<{ id: string }>('GET', '/hunts/hunt-1');
 
