@@ -54,6 +54,11 @@
 }
 
 @layer base {
+  /* The fixed player bar must not hide the focused element (WCAG 2.4.11). */
+  html {
+    scroll-padding-bottom: 6rem;
+  }
+
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }

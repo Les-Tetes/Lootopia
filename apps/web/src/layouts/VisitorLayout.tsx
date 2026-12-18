@@ -5,7 +5,8 @@ import { AppHeader } from '@/components/AppHeader';
 import type { JSX } from 'react';
 
 /**
-Template of the sign-up and login forms (mockup J02): the player header, without the navigation bar of a signed-in player.
+Template of the sign-up and login forms: the J02 header only, without the navigation bar of a signed-in player.
+The J02 form restyle (tabs, subtitle) is not part of this template.
 */
 export function VisitorLayout(): JSX.Element {
   return (

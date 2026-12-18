@@ -19,7 +19,7 @@ export function PlayerHomePage(): JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl leading-tight font-bold">
+        <h1 className="text-2xl leading-tight font-bold break-words">
           {user === null ? 'Bonjour' : `Bonjour ${user.nickname}`}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">Prêt pour une nouvelle quête ?</p>

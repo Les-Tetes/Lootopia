@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-router';
 import { render, screen } from '@testing-library/react';
 
+import { AppHeader } from '@/components/AppHeader';
 import { PlayerNavigation } from '@/components/PlayerNavigation';
 import { startSession } from '@/features/auth/auth-session';
 import { setAccessToken } from '@/lib/access-token';
@@ -128,16 +129,62 @@ describe('PlayerNavigation', () => {
   });
 });
 
+describe('PlayerNavigation for a visitor', () => {
+  it('render_visitor_showsOnlyTheCatalogueEntry', async () => {
+    await renderPage(() => (
+      <>
+        <h1>Page</h1>
+        <PlayerNavigation visitor />
+      </>
+    ));
+
+    const navigation = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(Array.from(navigation.querySelectorAll('a'), (link) => link.textContent)).toEqual([
+      'Chasses',
+    ]);
+  });
+});
+
+describe('AppHeader', () => {
+  it('render_default_hasNoLoginLink', async () => {
+    await renderPage(() => (
+      <>
+        <AppHeader />
+        <h1>Page</h1>
+      </>
+    ));
+
+    expect(screen.queryByRole('link', { name: 'Se connecter' })).toBeNull();
+  });
+
+  it('render_showLogin_linksToTheLoginForm', async () => {
+    await renderPage(() => (
+      <>
+        <AppHeader showLogin />
+        <h1>Page</h1>
+      </>
+    ));
+
+    expect(hrefOf('Se connecter')).toBe('/login');
+  });
+});
+
 describe('empty screens', () => {
   it.each([
-    [CataloguePage, 'Catalogue des chasses', /catalogue n'est pas encore disponible/],
-    [MyHuntsPage, 'Mes chasses', /n'est pas encore disponible/],
-    [ProfilePage, 'Profil', /n'est pas encore disponible/],
-  ])('render_%#_showsTitleAndExplicitMessage', async (Page, title, message) => {
+    [
+      CataloguePage,
+      'Catalogue des chasses',
+      /catalogue sera bientôt disponible/,
+      "Retour à l'accueil",
+    ],
+    [MyHuntsPage, 'Mes chasses', /ne participez à aucune chasse/, 'Découvrir les chasses'],
+    [ProfilePage, 'Profil', /profil sera bientôt disponible/, "Retour à l'accueil"],
+  ])('render_%#_showsTitleMessageAndWayOut', async (Page, title, message, action) => {
     await renderPage(Page);
 
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
     expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.getByRole('link', { name: action })).toBeTruthy();
     expect(document.title).toBe(`${title} - Lootopia`);
   });
 });

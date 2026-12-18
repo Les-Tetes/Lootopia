@@ -9,7 +9,8 @@ export function ProfilePage(): JSX.Element {
   return (
     <EmptyScreen
       title="Profil"
-      message="Cet écran n'est pas encore disponible : votre profil apparaîtra ici."
+      message="Votre profil sera bientôt disponible. Vous pourrez y retrouver vos informations et vos récompenses."
+      action={{ label: "Retour à l'accueil", to: '/home' }}
     />
   );
 }

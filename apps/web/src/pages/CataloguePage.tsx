@@ -9,7 +9,8 @@ export function CataloguePage(): JSX.Element {
   return (
     <EmptyScreen
       title="Catalogue des chasses"
-      message="Le catalogue n'est pas encore disponible : les chasses publiées apparaîtront ici."
+      message="Le catalogue sera bientôt disponible : les chasses publiées apparaîtront ici."
+      action={{ label: "Retour à l'accueil", to: '/' }}
     />
   );
 }

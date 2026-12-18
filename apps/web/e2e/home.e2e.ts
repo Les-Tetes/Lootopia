@@ -6,14 +6,14 @@ import type { Page } from '@playwright/test';
 Landing page (mockup J01) and player home (mockup J03). The E2E job serves the built PWA without the API:
 the login answer is stubbed with the body of the real route (apps/api/src/auth).
 */
-async function logInAsPlayer(page: Page): Promise<void> {
+async function logInAsPlayer(page: Page, nickname = 'Kim'): Promise<void> {
   await page.route('**/api/v1/auth/login', async (route) => {
     await route.fulfill({
       status: 200,
       json: {
         accessToken: 'header.payload.signature',
         expiresIn: 900,
-        user: { id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', nickname: 'Kim', roles: ['JOUEUR'] },
+        user: { id: '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00', nickname, roles: ['JOUEUR'] },
       },
     });
   });
@@ -94,4 +94,36 @@ test('la page de présentation et l’accueil ne débordent pas à 360 px', asyn
 
   await expect(page.getByRole('heading', { level: 1, name: 'Bonjour Kim' })).toBeVisible();
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test('un pseudo de 30 caractères ne fait pas déborder l’accueil à 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await logInAsPlayer(page, 'Explorateur_des_Traboules_2026');
+
+  await expect(page.getByRole('heading', { level: 1, name: /^Bonjour Explorateur/ })).toBeVisible();
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test('un visiteur sur le catalogue peut se connecter et ne voit que l’entrée Chasses', async ({
+  page,
+}) => {
+  await page.goto('/hunts');
+  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
+
+  await expect(navigation.getByRole('link')).toHaveCount(1);
+  await expect(navigation.getByRole('link', { name: 'Chasses', exact: true })).toBeVisible();
+  await page.getByRole('banner').getByRole('link', { name: 'Se connecter' }).click();
+  await expect(page).toHaveURL('/login');
+});
+
+test('l’écran « Mes chasses » vide mène au catalogue', async ({ page }) => {
+  await logInAsPlayer(page);
+  await page
+    .getByRole('navigation', { name: 'Navigation principale' })
+    .getByRole('link', { name: 'Mes chasses' })
+    .click();
+
+  await page.getByRole('main').getByRole('link', { name: 'Découvrir les chasses' }).click();
+
+  await expect(page).toHaveURL('/hunts');
 });

@@ -14,4 +14,4 @@ export const navLinkOnDarkClass =
 Links of the player bottom bar (mockup J03): icon above the label, the current page in copper and bold.
 */
 export const bottomNavLinkClass =
-  'flex min-h-14 flex-col items-center justify-center gap-1 rounded-md text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[status=active]:font-bold data-[status=active]:text-accent';
+  'flex min-h-14 flex-col items-center justify-center gap-1 rounded-md text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[status=active]:font-bold data-[status=active]:text-accent data-[status=active]:hover:bg-transparent';

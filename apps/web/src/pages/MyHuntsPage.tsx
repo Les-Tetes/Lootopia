@@ -9,7 +9,8 @@ export function MyHuntsPage(): JSX.Element {
   return (
     <EmptyScreen
       title="Mes chasses"
-      message="Cet écran n'est pas encore disponible : les chasses auxquelles vous participez apparaîtront ici."
+      message="Vous ne participez à aucune chasse pour le moment. Les chasses que vous rejoindrez apparaîtront ici."
+      action={{ label: 'Découvrir les chasses', to: '/hunts' }}
     />
   );
 }
