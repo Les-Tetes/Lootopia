@@ -1,0 +1,48 @@
+# Secrets and dependency vulnerabilities, on every pull request (cahier § 11.2, § 11.5, CR-7, R11).
+# A false positive is handled by a traced exception (.gitleaksignore with the reason in the
+# commit, or an `npm audit` advisory documented in the PR), never by disabling the job.
+name: Security
+on:
+  pull_request:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Secrets and dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Whole history: a secret removed by a later commit is still leaked
+          fetch-depth: 0
+          persist-credentials: false
+      # Gitleaks CLI image pinned by digest (v8.30.1). The official action asks for a paid
+      # licence on an organisation repository.
+      - name: Gitleaks (no secret in the history)
+        run: |
+          # safe.directory: the container runs as root on a checkout owned by the runner user.
+          # Without it git refuses the repository and gitleaks reports "0 commits scanned" with
+          # a success exit code, which would hide any secret: that case fails the job below.
+          set -o pipefail
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$PWD:/repo" \
+            zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --no-banner --no-color --redact --verbose /repo 2>&1 | tee gitleaks.log
+          if grep -q "INF 0 commits scanned" gitleaks.log; then
+            echo "Gitleaks scanned no commit: the history was not read" >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      # Production dependencies only: dev tool alerts are followed without blocking (issue #82)
+      - name: npm audit (high and critical, production dependencies)
+        run: npm audit --omit=dev --audit-level=high
