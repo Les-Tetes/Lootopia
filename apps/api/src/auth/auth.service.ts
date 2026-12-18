@@ -5,6 +5,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { sanctionError } from './account-status';
+import { LoginThrottle } from './login-throttle';
 import { PasswordHasher } from './password-hasher';
 import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
@@ -75,6 +76,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordHasher,
     private readonly accessTokens: AccessTokenService,
+    private readonly loginThrottle: LoginThrottle,
   ) {}
 
   // lower(email) = lower($1) uses the unique index on lower(email) (see schema.prisma).
@@ -136,6 +138,17 @@ export class AuthService {
     };
   }
 
+  // Undefined when the credentials match no usable account.
+  private async checkCredentials(input: LoginDto): Promise<LoginCandidate | undefined> {
+    const candidate = await this.findLoginCandidate(input.email);
+    // Without a usable account, a dummy hash is checked: same work, same delay, same answer.
+    const isPasswordValid =
+      candidate === undefined || candidate.passwordHash === null
+        ? await this.passwords.verifyDummy(input.password)
+        : await this.passwords.verify(candidate.passwordHash, input.password);
+    return isPasswordValid && candidate?.accountStatus !== 'ANONYMIZED' ? candidate : undefined;
+  }
+
   public async register(input: RegisterDto, userAgent: string | undefined): Promise<OpenedSession> {
     // Hashed before the checks: a used address answers after the same delay as a new one.
     const passwordHash = await this.passwords.hash(input.password);
@@ -171,14 +184,18 @@ export class AuthService {
     return await this.openedSession(user, sessionId, refreshToken);
   }
 
-  public async login(input: LoginDto, userAgent: string | undefined): Promise<OpenedSession> {
-    const candidate = await this.findLoginCandidate(input.email);
-    // Without a usable account, a dummy hash is checked: same work, same delay, same answer.
-    const isPasswordValid =
-      candidate === undefined || candidate.passwordHash === null
-        ? await this.passwords.verifyDummy(input.password)
-        : await this.passwords.verify(candidate.passwordHash, input.password);
-    if (!isPasswordValid || candidate === undefined || candidate.accountStatus === 'ANONYMIZED') {
+  public async login(
+    input: LoginDto,
+    ip: string,
+    userAgent: string | undefined,
+  ): Promise<OpenedSession> {
+    // Blocked after too many failures (RG-18): refused before any password check.
+    const candidate = await this.loginThrottle.attempt(
+      input.email,
+      ip,
+      async () => await this.checkCredentials(input),
+    );
+    if (candidate === undefined) {
       throw invalidCredentials();
     }
     // The status is only revealed once the password is verified (CU1.2, RG-13).

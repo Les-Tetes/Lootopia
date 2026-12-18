@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Ip,
   Post,
   Res,
   UseInterceptors,
@@ -18,18 +19,19 @@ import {
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { ENVIRONMENT } from '../config/environment';
 
-import { AuthBusyInterceptor } from './auth-busy.interceptor';
 import { AuthService } from './auth.service';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { Public } from './public.decorator';
 import { setRefreshCookie } from './refresh-cookie';
+import { RetryAfterInterceptor } from './retry-after.interceptor';
 
 import type { Environment } from '../config/environment';
 import type { OpenedSession } from './auth.service';
@@ -44,7 +46,7 @@ type AuthResponseBody = Omit<OpenedSession, 'refreshToken'>;
 @ApiServiceUnavailableResponse({
   description: 'AUTH_BUSY: too many passwords are being checked, with Retry-After.',
 })
-@UseInterceptors(AuthBusyInterceptor)
+@UseInterceptors(RetryAfterInterceptor)
 @Controller('auth')
 export class AuthController {
   public constructor(
@@ -94,11 +96,16 @@ export class AuthController {
     description:
       'ACCOUNT_SUSPENDED (with `reason` and `suspensionEndsAt`) or ACCOUNT_BANNED (with `reason`), after the password is verified (RG-13).',
   })
+  @ApiTooManyRequestsResponse({
+    description:
+      'LOGIN_BLOCKED, with Retry-After: 5 failures for this e-mail and IP address (blocked 15 minutes), or 20 attempts in 15 minutes from this IP address (RG-18). Same answer whether the e-mail matches an account or not. TOO_MANY_REQUESTS: global rate limit.',
+  })
   public async login(
     @Body() body: LoginDto,
+    @Ip() ip: string,
     @Headers('user-agent') userAgent: string | undefined,
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<AuthResponseBody> {
-    return this.sendSession(response, await this.auth.login(body, userAgent));
+    return this.sendSession(response, await this.auth.login(body, ip, userAgent));
   }
 }

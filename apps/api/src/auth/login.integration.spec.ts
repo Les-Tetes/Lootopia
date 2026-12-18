@@ -6,7 +6,9 @@ import { describe, expect, it } from '@jest/globals';
 
 import { PASSWORD, useAuthTestApp, WRONG_PASSWORD } from './testing/auth-test-app';
 
-const auth = useAuthTestApp();
+const auth = useAuthTestApp({ trustedProxyHops: 1 });
+// The delay test has its own client: an IP address gets 20 login attempts only (RG-18).
+const DELAY_TEST_IP = '203.0.113.2';
 
 async function protectedStatus(accessToken: string): Promise<number> {
   const response = await auth.getProtected(accessToken);
@@ -15,7 +17,7 @@ async function protectedStatus(accessToken: string): Promise<number> {
 
 async function timeWrongLogin(email: string): Promise<number> {
   const start = performance.now();
-  await logIn(email, WRONG_PASSWORD);
+  await logIn(email, WRONG_PASSWORD, DELAY_TEST_IP);
   return performance.now() - start;
 }
 
@@ -23,8 +25,8 @@ function median(values: number[]): number {
   return values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 }
 
-async function logIn(email: string, password: string): Promise<Response> {
-  return await auth.post('/auth/login', { email, password });
+async function logIn(email: string, password: string, clientIp?: string): Promise<Response> {
+  return await auth.post('/auth/login', { email, password }, clientIp);
 }
 
 describe('POST /auth/login (CU1.2)', () => {
@@ -74,8 +76,9 @@ describe('POST /auth/login (CU1.2)', () => {
 describe('POST /auth/login: delay (CU1.2)', () => {
   it('login_unknownEmail_takesAboutAsLongAsWrongPassword', async () => {
     const { email } = await auth.registeredPlayer();
-    // Warm-up, then the median of several runs of each.
-    await timeWrongLogin(email);
+    // Warm-up, then the median of several runs of each: five failures at most for the known e-mail, the
+    // sixth would be blocked without a password check.
+    await timeWrongLogin(`nobody-${randomUUID()}@example.test`);
     const known: number[] = [];
     const unknown: number[] = [];
     for (let run = 0; run < 5; run += 1) {

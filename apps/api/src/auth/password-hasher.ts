@@ -7,7 +7,7 @@ import { hash, verify } from '@node-rs/argon2';
 
 import { limitConcurrency } from '../common/limit-concurrency';
 
-import { AUTH_BUSY_CODE } from './auth-busy.interceptor';
+import { AUTH_BUSY_CODE } from './retry-after.interceptor';
 
 import type { OnModuleInit } from '@nestjs/common';
 

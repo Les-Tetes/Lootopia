@@ -308,8 +308,7 @@ model Setting {
 
 // Technical table, not linked to a user (RG-18): the key is a keyed hash, HMAC-SHA256 with a server
 // secret, of (e-mail typed, IP address): a plain hash could be reversed by enumerating IP addresses.
-// The second RG-18 limit (attempts per IP address, all e-mails) uses the same table with the key
-// HMAC-SHA256('ip:' + IP address).
+// The second RG-18 limit (attempts per IP address, all e-mails) is kept in memory by the API.
 model LoginThrottle {
   key            String    @id @map("cle")
   failures       Int       @default(0) @map("echecs")
