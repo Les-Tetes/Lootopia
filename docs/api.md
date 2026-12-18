@@ -169,8 +169,9 @@ example `stop_grace_period: 40s` in Docker Compose); an interrupted job is retri
   ```
 
   A queue name is unique: letters, digits, `-`, `_` or `.`. Log through the Nest `Logger`, never with an e-mail
-  address or other personal data in clear (`maskEmail()` in `apps/api/src/mail/`, `describeError()` in
-  `apps/api/src/logging/`).
+  address or other personal data in clear: log an identifier (user id, job id); if an address must appear, mask it
+  with `maskEmail()` (`c***@***.org`, in `apps/api/src/mail/`); log errors with `describeError()`
+  (`apps/api/src/logging/`).
 
 ## E-mails
 
@@ -179,8 +180,9 @@ sends it by SMTP with Nodemailer. A failed sending is retried 5 times, 1 minute 
 hour of SMTP outage covered), then the job is left `failed`. Each SMTP call is bounded (connection and greeting
 10 s, inactivity 30 s); a job still active after 10 minutes is retried. A mail job holds the whole e-mail: it is
 deleted about 1 day after it is sent or abandoned (1 day plus up to 1 hour for the maintenance). The SMTP connection
-is kept open between two e-mails. With `SMTP_USER` set and `SMTP_SECURE=false`, the API requires
-STARTTLS and never sends the credentials in clear. The logs show the address masked (`c***@example.org`) and the error by its class and code
+is kept open between two e-mails. With `SMTP_SECURE=false`, the API requires STARTTLS (the e-mails and the
+credentials never travel in clear), except towards a server on the same machine without credentials (`localhost`,
+the local Mailpit). The logs name the mail job by its id, never the recipient, and the error by its class and code
 only.
 
 - **SMTP settings**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` / `SMTP_PASSWORD`, `MAIL_FROM`
