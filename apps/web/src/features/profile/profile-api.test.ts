@@ -53,10 +53,37 @@ describe('saveProfile', () => {
 
   it('saveProfile_nicknameRefused_sendsNothingElse', async () => {
     request.mockRejectedValue(new Error('refused'));
+    const avatar = new File(['png'], 'avatar.png', { type: 'image/png' });
 
-    await expect(saveProfile({ nickname: 'Pris', geolocation: false })).rejects.toThrow('refused');
+    await expect(saveProfile({ nickname: 'Pris', avatar })).rejects.toThrow('refused');
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('saveProfile_consentAndNickname_sendsTheConsentsFirst', async () => {
+    request.mockResolvedValue(aProfile());
+
+    await saveProfile({ nickname: 'Pirate', geolocation: false });
+
+    expect(request.mock.calls.map(([method, path]) => `${method} ${path}`)).toEqual([
+      'PUT /me/consents',
+      'PATCH /me',
+    ]);
+  });
+
+  it('saveProfile_withdrawalThenNicknameRefused_recordsTheWithdrawal', async () => {
+    request.mockResolvedValueOnce(aProfile());
+    request.mockRejectedValueOnce(new Error('nickname taken'));
+
+    await expect(saveProfile({ nickname: 'Pris', geolocation: false })).rejects.toMatchObject({
+      name: 'PartialSaveError',
+      saved: ['preferences'],
+    });
+    expect(request.mock.calls[0]).toEqual([
+      'PUT',
+      '/me/consents',
+      { geolocation: false, notificationsEmail: undefined },
+    ]);
   });
 });
 

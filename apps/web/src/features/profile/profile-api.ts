@@ -67,7 +67,8 @@ export class PartialSaveError extends Error {
 }
 
 /**
-Saves the changes, the nickname first: a nickname already used stops the save before anything else is changed.
+Saves the changes, the consents first: a withdrawal is recorded even when the nickname or the image is refused
+(withdrawing must be as easy as consenting, RGPD art. 7(3)). Then the nickname, then the avatar.
 `onStepSaved` receives the profile as stored after each request; when a later request fails, the error
 tells which parts were saved (`PartialSaveError`). Returns the profile as saved.
 */
@@ -86,15 +87,6 @@ export async function saveProfile(
     savedParts.push(part);
     onStepSaved?.(saved);
   };
-  if (changes.nickname !== undefined) {
-    const nickname = changes.nickname;
-    await save('nickname', async () => await api.request<Profile>('PATCH', '/me', { nickname }));
-  }
-  if (changes.avatar !== undefined) {
-    const form = new FormData();
-    form.append('file', changes.avatar);
-    await save('avatar', async () => await api.request<Profile>('PUT', '/me/avatar', form));
-  }
   if (changes.geolocation !== undefined || changes.notificationsEmail !== undefined) {
     const consents = {
       geolocation: changes.geolocation,
@@ -104,6 +96,15 @@ export async function saveProfile(
       'preferences',
       async () => await api.request<Profile>('PUT', '/me/consents', consents),
     );
+  }
+  if (changes.nickname !== undefined) {
+    const nickname = changes.nickname;
+    await save('nickname', async () => await api.request<Profile>('PATCH', '/me', { nickname }));
+  }
+  if (changes.avatar !== undefined) {
+    const form = new FormData();
+    form.append('file', changes.avatar);
+    await save('avatar', async () => await api.request<Profile>('PUT', '/me/avatar', form));
   }
   return saved;
 }

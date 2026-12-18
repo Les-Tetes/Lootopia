@@ -1,80 +1,26 @@
 /**
 @jest-environment jsdom
 */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Link,
-  RouterProvider,
-} from '@tanstack/react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from '@jest/globals';
+import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 import { ApiError } from '@/lib/api-error';
 
 import { PartialSaveError } from './profile-api';
-import { aProfile } from './profile-test-data';
-import { ProfileForm } from './ProfileForm';
-
-import type { ProfileChanges } from './profile-api';
-import type { JSX } from 'react';
-
-const onSubmit = jest.fn<(changes: ProfileChanges) => Promise<void>>();
-const onSaved = jest.fn<(wasChanged: boolean) => void>();
-
-// The form blocks the navigation of the router: it renders inside one, with a link to leave.
-async function renderForm(): Promise<void> {
-  const rootRoute = createRootRoute();
-  const formRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/',
-    component: (): JSX.Element => (
-      <>
-        <Link to="/hunts">Quitter</Link>
-        <ProfileForm profile={aProfile()} onSubmit={onSubmit} onSaved={onSaved} />
-      </>
-    ),
-  });
-  const elsewhereRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/hunts',
-    component: (): JSX.Element => <h1>Ailleurs</h1>,
-  });
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([formRoute, elsewhereRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  });
-  render(<RouterProvider router={router} />);
-  await screen.findByLabelText('Pseudo');
-}
-
-async function replaceNickname(nickname: string): Promise<void> {
-  await userEvent.clear(screen.getByLabelText('Pseudo'));
-  await userEvent.type(screen.getByLabelText('Pseudo'), nickname);
-}
-
-async function save(): Promise<void> {
-  await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-}
-
-function consentSwitch(name: RegExp): HTMLInputElement {
-  return screen.getByRole<HTMLInputElement>('switch', { name });
-}
-
-const revokeObjectURL = jest.fn<(url: string) => void>();
+import {
+  consentSwitch,
+  onSaved,
+  onSubmit,
+  renderForm,
+  replaceNickname,
+  resetFormMocks,
+  revokeObjectURL,
+  save,
+} from './profile-form-harness';
 
 beforeEach(() => {
-  jest.clearAllMocks();
-  onSubmit.mockResolvedValue();
-  // jsdom has no object URLs.
-  let previewCount = 0;
-  Object.assign(URL, {
-    createObjectURL: () => `blob:preview-${String(++previewCount)}`,
-    revokeObjectURL,
-  });
+  resetFormMocks();
 });
 
 describe('ProfileForm: input', () => {
@@ -207,7 +153,7 @@ describe('ProfileForm: consents and avatar', () => {
     await renderForm();
 
     const geolocation = consentSwitch(/Position pendant les chasses/);
-    const description = screen.getByText(/étapes de position/);
+    const description = screen.getByText(/étape de position/);
     expect(geolocation.getAttribute('aria-describedby')).toBe(description.id);
     await userEvent.click(geolocation);
     expect(geolocation.checked).toBe(false);

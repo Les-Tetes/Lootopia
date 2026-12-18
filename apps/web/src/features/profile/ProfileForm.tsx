@@ -18,7 +18,7 @@ import { AVATAR_RULES_MESSAGE, changesFrom, initialValues, profileSchema } from 
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 import type { Profile, ProfileChanges, SavedPart } from './profile-api';
-import type { ProfileValues } from './profile-schema';
+import type { ProfileField, ProfileValues } from './profile-schema';
 import type { FormSubmitErrors } from '@/lib/form-errors';
 import type { AnyFormApi } from '@tanstack/react-form';
 import type { JSX, ReactNode, SyntheticEvent } from 'react';
@@ -36,12 +36,13 @@ export interface ProfileFormProperties {
   onSaved: (wasChanged: boolean) => void;
 }
 
+// What each consent is for, as the cahier § 8.7 states it (purposes and retention of the GPS coordinates).
 const CONSENTS = [
   {
     name: 'geolocation',
     title: 'Position pendant les chasses',
     description:
-      'Utilisée seulement en jeu, pour valider les étapes de position. Sans elle, ces étapes ne peuvent pas être validées.',
+      'Envoyée seulement quand vous validez une étape de position, pour vérifier la validation et traiter une éventuelle contestation, puis effacée 30 jours après la fin de la partie. Sans elle, ces étapes ne peuvent pas être validées.',
   },
   {
     name: 'notificationsEmail',
@@ -50,6 +51,8 @@ const CONSENTS = [
       'Facultatifs : rappels et réponses. Les e-mails qui touchent à votre compte sont toujours envoyés.',
   },
 ] as const;
+const CONSENTS_HINT_MESSAGE =
+  'Désactivés tant que vous ne les activez pas. Vous pouvez retirer chaque accord ici à tout moment.';
 const EMAIL_HINT_MESSAGE = 'Cette adresse ne se modifie pas depuis cette page.';
 
 const SAVED_PART_LABELS = new Map<SavedPart, string>([
@@ -108,8 +111,29 @@ function SaveButton({ isSubmitting }: Readonly<{ isSubmitting: boolean }>): JSX.
   );
 }
 
-function hasChanges(profile: Profile, values: ProfileValues): boolean {
-  return Object.keys(changesFrom(profile, values)).length > 0;
+type FieldMetas = Partial<Record<ProfileField, { isDirty: boolean } | undefined>>;
+
+// The fields the user changed in this form: a value the saved profile changed meanwhile is not one of them.
+function changedByUser(fieldMeta: FieldMetas): (field: ProfileField) => boolean {
+  const changed = new Set<ProfileField>();
+  if (fieldMeta.nickname?.isDirty === true) {
+    changed.add('nickname');
+  }
+  if (fieldMeta.geolocation?.isDirty === true) {
+    changed.add('geolocation');
+  }
+  if (fieldMeta.notificationsEmail?.isDirty === true) {
+    changed.add('notificationsEmail');
+  }
+  return (field) => changed.has(field);
+}
+
+function hasChanges(
+  profile: Profile,
+  values: ProfileValues,
+  isChangedByUser: (field: ProfileField) => boolean,
+): boolean {
+  return Object.keys(changesFrom(profile, values, isChangedByUser)).length > 0;
 }
 
 // A titled part of the form.
@@ -141,7 +165,8 @@ function submitForm(
   event.preventDefault();
   const formElement = event.currentTarget;
   const values = profileSchema.safeParse(form.state.values);
-  const wasChanged = values.success && hasChanges(profile, values.data);
+  const wasChanged =
+    values.success && hasChanges(profile, values.data, changedByUser(form.state.fieldMeta));
   void form.handleSubmit().then(() => {
     if (form.state.isSubmitSuccessful) {
       onSaved(wasChanged);
@@ -155,10 +180,11 @@ function submitForm(
 async function submitChanges(
   profile: Profile,
   onSubmit: ProfileFormProperties['onSubmit'],
-  values: ProfileValues,
+  form: AnyFormApi,
 ): Promise<FormSubmitErrors | undefined> {
   try {
-    await onSubmit(changesFrom(profile, profileSchema.parse(values)));
+    const values = profileSchema.parse(form.state.values);
+    await onSubmit(changesFrom(profile, values, changedByUser(form.state.fieldMeta)));
     return;
   } catch (error: unknown) {
     return toProfileSubmitErrors(error);
@@ -178,7 +204,7 @@ export function ProfileForm({
     defaultValues: initialValues(profile),
     validators: {
       onSubmit: profileSchema,
-      onSubmitAsync: async ({ value }) => await submitChanges(profile, onSubmit, value),
+      onSubmitAsync: async ({ formApi }) => await submitChanges(profile, onSubmit, formApi),
     },
     listeners: { onChange: clearSubmitError },
   });
@@ -205,6 +231,7 @@ export function ProfileForm({
         <EmailDisplay email={profile.email} />
       </FormSection>
       <FormSection id="profile-privacy" title="Données et confidentialité">
+        <p className="text-sm text-muted-foreground">{CONSENTS_HINT_MESSAGE}</p>
         {CONSENTS.map(({ name, title, description }) => (
           <form.Field key={name} name={name}>
             {(field) => <ConsentSwitch field={field} title={title} description={description} />}
@@ -214,7 +241,9 @@ export function ProfileForm({
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(isSubmitting) => <SaveButton isSubmitting={isSubmitting} />}
       </form.Subscribe>
-      <form.Subscribe selector={(state) => hasChanges(profile, state.values)}>
+      <form.Subscribe
+        selector={(state) => hasChanges(profile, state.values, changedByUser(state.fieldMeta))}
+      >
         {(isChanged) => <UnsavedChangesDialog shouldBlock={() => isChanged} />}
       </form.Subscribe>
     </form>

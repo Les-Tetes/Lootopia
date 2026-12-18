@@ -34,15 +34,30 @@ export function initialValues(profile: Profile): ProfileValues {
 }
 
 /**
-What changed from the saved profile: only these values are sent.
+A field of the form, as `changesFrom` asks whether the user changed it.
 */
-export function changesFrom(profile: Profile, values: ProfileValues): ProfileChanges {
-  const initial = initialValues(profile);
+export type ProfileField = keyof ProfileValues;
+
+/**
+What to send: a field the user changed (`isChangedByUser`) whose value differs from the saved profile. A value
+the user never touched is not sent even when the saved profile changed meanwhile (another tab, another device):
+the form must not record a choice, a consent above all, that the user did not make here.
+*/
+export function changesFrom(
+  profile: Profile,
+  values: ProfileValues,
+  isChangedByUser: (field: ProfileField) => boolean = () => true,
+): ProfileChanges {
+  const saved = initialValues(profile);
+  const isChanged = (field: ProfileField, value: unknown, savedValue: unknown): boolean =>
+    value !== savedValue && isChangedByUser(field);
   return {
-    ...(values.nickname !== initial.nickname && { nickname: values.nickname }),
+    ...(isChanged('nickname', values.nickname, saved.nickname) && { nickname: values.nickname }),
     ...(values.avatar !== null && { avatar: values.avatar }),
-    ...(values.geolocation !== initial.geolocation && { geolocation: values.geolocation }),
-    ...(values.notificationsEmail !== initial.notificationsEmail && {
+    ...(isChanged('geolocation', values.geolocation, saved.geolocation) && {
+      geolocation: values.geolocation,
+    }),
+    ...(isChanged('notificationsEmail', values.notificationsEmail, saved.notificationsEmail) && {
       notificationsEmail: values.notificationsEmail,
     }),
   };

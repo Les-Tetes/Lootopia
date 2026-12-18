@@ -39,4 +39,23 @@ describe('changesFrom', () => {
 
     expect(changesFrom(profile, values)).toEqual({ nickname: 'Pirate', geolocation: false });
   });
+
+  it('changesFrom_savedConsentChangedButUserDidNotTouchIt_isEmpty', () => {
+    const withdrawn = aProfile({
+      consents: {
+        geolocation: { granted: false, changedAt: '2026-03-15T10:00:00.000Z' },
+        notificationsEmail: { granted: false, changedAt: null },
+      },
+    });
+    const values = { ...initialValues(withdrawn), geolocation: true };
+
+    expect(changesFrom(withdrawn, values, () => false)).toEqual({});
+  });
+
+  it('changesFrom_userChangedValueEqualToSaved_isEmpty', () => {
+    const saved = aProfile({ nickname: 'Pirate' });
+    const values = { ...initialValues(saved), nickname: 'Pirate' };
+
+    expect(changesFrom(saved, values, () => true)).toEqual({});
+  });
 });

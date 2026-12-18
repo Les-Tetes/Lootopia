@@ -149,11 +149,19 @@ always comes from the session, so a user reads and changes their own profile onl
   status, crown balance, e-mail...) is refused with 400 `VALIDATION_FAILED` and nothing is saved. A nickname used by
   another account, whatever the case, answers 409 `NICKNAME_TAKEN` with an `errors` entry on `nickname`.
 - `PUT /me/avatar` takes the image in the field `file` (see Fichiers). `utilisateur.avatar_url` holds the URL of the
-  file in the API (`/api/v1/files/<id>`); the previous avatar file is removed.
+  file in the API (`/api/v1/files/<id>`); the previous avatar file is removed. Only the 256 px re-encoded square is
+  stored (no metadata, original not kept). Any code that clears or replaces `utilisateur.avatar_url` (anonymisation,
+  CU1.6 and RG-20; reset by a moderator, CU8.9) must also call `FileStorageService.remove(fileIdOf(url))`: the photo
+  must not outlive the erasure. A file whose removal failed (logged by its id) or that the server left behind when it
+  stopped between the save and the removal is attached to nothing: the nightly purge of P001-062 must also delete
+  the files that no row points to.
 - `PUT /me/consents` takes `geolocation` and `notificationsEmail` (booleans, both optional). Each value that changes
   adds one row to `consentement`, dated by the database (`clock_timestamp()`); an unchanged value adds nothing. The
   saves of one user are ordered by a lock on the account row, so the last row of a type is the current choice. The
-  validation of Position steps (CU3.1) will have to read it: a withdrawn consent blocks them.
+  validation of Position steps (CU3.1) will have to read it: a withdrawn consent blocks them. A row is the proof of
+  consent (type, value, date; kept for the life of the account, cahier § 8.7) and goes into the export of P001-061.
+  The PWA saves the consents before the nickname and the avatar, so that a refused nickname or image never stops a
+  withdrawal, and it sends only the choices the user changed in the form.
 
 ## Authentification
 
