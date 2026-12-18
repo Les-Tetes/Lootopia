@@ -20,6 +20,10 @@ function nicknameTaken(): ConflictException {
   });
 }
 
+function accountMissing(): NotFoundException {
+  return new NotFoundException({ detail: 'The account does not exist.' });
+}
+
 // Profile of the caller (CU6.1). The user id always comes from the session, never from the request.
 @Injectable()
 export class ProfileService {
@@ -32,7 +36,7 @@ export class ProfileService {
     const profile = await this.repository.findProfile(userId);
     // The guard only lets active accounts through: a missing one was anonymized meanwhile.
     if (profile === undefined) {
-      throw new NotFoundException({ detail: 'The account does not exist.' });
+      throw accountMissing();
     }
     return profile;
   }
@@ -55,15 +59,20 @@ export class ProfileService {
   // The image is checked and re-encoded (400 INVALID_IMAGE), then replaces the previous avatar, whose file is removed.
   public async replaceAvatar(userId: string, upload: UploadedImage | undefined): Promise<Profile> {
     const fileId = await this.storage.storeImage(upload);
-    let previousUrl: string | null;
+    let replaced: Awaited<ReturnType<ProfileRepository['replaceAvatarUrl']>>;
     try {
-      previousUrl = await this.repository.replaceAvatarUrl(userId, avatarUrlOf(fileId));
+      replaced = await this.repository.replaceAvatarUrl(userId, avatarUrlOf(fileId));
     } catch (error: unknown) {
       // Not saved: the new file would be attached to nothing.
       await this.storage.remove(fileId);
       throw error;
     }
-    const previousFileId = fileIdOf(previousUrl);
+    if (replaced === undefined) {
+      // The account was anonymized after the guard: the new file is attached to nothing.
+      await this.storage.remove(fileId);
+      throw accountMissing();
+    }
+    const previousFileId = fileIdOf(replaced.previousUrl);
     if (previousFileId !== null) {
       await this.storage.remove(previousFileId);
     }

@@ -644,10 +644,15 @@ CREATE TRIGGER "audit_log_no_truncate" BEFORE TRUNCATE ON "journal_audit"
 
 -- A consent is dated by the database at insertion: the application cannot back-date one.
 -- clock_timestamp(), not the start of the transaction: a save that waited for the lock of the account
--- row (CU6.1) is dated after the one it waited for, so the last row of a type is the current choice.
+-- row (CU6.1) is dated after the one it waited for. The column keeps milliseconds, so the date is also
+-- at least 1 ms after the previous row of the same user and type: the last row is always the current choice.
 CREATE FUNCTION "set_consent_date"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    previous TIMESTAMPTZ;
 BEGIN
-    NEW."date_consentement" := clock_timestamp();
+    SELECT max("date_consentement") INTO previous FROM "consentement"
+        WHERE "id_utilisateur" = NEW."id_utilisateur" AND "type" = NEW."type";
+    NEW."date_consentement" := GREATEST(clock_timestamp(), previous + interval '1 millisecond');
     RETURN NEW;
 END;
 $$;

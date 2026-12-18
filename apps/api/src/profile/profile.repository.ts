@@ -97,32 +97,45 @@ export class ProfileRepository {
     return row === undefined ? undefined : toProfile(row);
   }
 
-  // Throws the unique violation of utilisateur_pseudo_lower_key when the nickname is taken.
+  /*
+  Throws the unique violation of utilisateur_pseudo_lower_key when the nickname is taken. An unchanged
+  nickname writes nothing (no dead row version); an anonymized account is never written.
+  */
   public async updateNickname(userId: string, nickname: string): Promise<void> {
-    await this.database.query('UPDATE utilisateur SET pseudo = $2 WHERE id_utilisateur = $1', [
-      userId,
-      nickname,
-    ]);
+    await this.database.query(
+      `UPDATE utilisateur SET pseudo = $2
+       WHERE id_utilisateur = $1 AND statut_compte <> 'ANONYMISE' AND pseudo IS DISTINCT FROM $2`,
+      [userId, nickname],
+    );
   }
 
-  // Sets the new avatar and returns the previous one, read under the row lock of the same statement.
-  public async replaceAvatarUrl(userId: string, avatarUrl: string): Promise<string | null> {
+  /*
+  Sets the new avatar and returns the previous URL (null without avatar), read under the row lock of the
+  same statement. Undefined when no active account matches (anonymized meanwhile): nothing is written.
+  */
+  public async replaceAvatarUrl(
+    userId: string,
+    avatarUrl: string,
+  ): Promise<{ previousUrl: string | null } | undefined> {
     const [row] = await this.database.query<{ previousUrl: string | null }>(
       `WITH previous AS (
-         SELECT avatar_url FROM utilisateur WHERE id_utilisateur = $1 FOR NO KEY UPDATE
+         SELECT avatar_url FROM utilisateur
+         WHERE id_utilisateur = $1 AND statut_compte <> 'ANONYMISE' FOR NO KEY UPDATE
        )
        UPDATE utilisateur SET avatar_url = $2 FROM previous
        WHERE id_utilisateur = $1
        RETURNING previous.avatar_url AS "previousUrl"`,
       [userId, avatarUrl],
     );
-    return row?.previousUrl ?? null;
+    return row;
   }
 
   /*
   Adds one dated row per consent whose value changes (cahier § 8.7: the history is the proof); an
   unchanged value adds nothing. The lock on the account row orders two saves of the same user, so the
-  last row of each type is always the current choice.
+  last row of each type is always the current choice. The lock is a statement of its own, not a CTE of the
+  insert: the insert must read the last consent after the wait, and a statement keeps the snapshot it
+  started with. Nothing is written for an anonymized account.
   */
   public async recordConsents(userId: string, choices: ConsentChoices): Promise<void> {
     const changes = [
@@ -133,10 +146,14 @@ export class ProfileRepository {
       return;
     }
     await this.database.transaction(async (transaction) => {
-      await transaction.query(
-        'SELECT 1 FROM utilisateur WHERE id_utilisateur = $1 FOR NO KEY UPDATE',
+      const active = await transaction.query(
+        `SELECT 1 FROM utilisateur
+         WHERE id_utilisateur = $1 AND statut_compte <> 'ANONYMISE' FOR NO KEY UPDATE`,
         [userId],
       );
+      if (active.length === 0) {
+        return;
+      }
       await transaction.query(
         `INSERT INTO consentement (type, accorde, id_utilisateur)
          SELECT wanted.type, wanted.granted, $1
