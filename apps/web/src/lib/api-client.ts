@@ -21,6 +21,10 @@ export interface ApiClientOptions {
   call can be sent again with the new token (RG-17). Without it, the 401 is thrown as is.
   */
   renewSession?: () => Promise<boolean>;
+  /**
+  Called when the call sent again after a renewal still answers 401: the session was closed meanwhile.
+  */
+  onSessionLost?: () => void;
 }
 
 export interface ApiClient {
@@ -265,7 +269,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (renewSession === undefined || !isSessionExpiry(error, path) || !(await renewSession())) {
         throw error;
       }
-      return await fetchApi(url, init(), signal, read, timeoutMs);
+      try {
+        return await fetchApi(url, init(), signal, read, timeoutMs);
+      } catch (replayError: unknown) {
+        if (isSessionExpiry(replayError, path)) {
+          options.onSessionLost?.();
+        }
+        throw replayError;
+      }
     }
   }
 

@@ -38,6 +38,25 @@ function renewingClient(isRenewed: boolean): {
   return { client, renewSession: canReplay };
 }
 
+async function canAlwaysReplay(): Promise<boolean> {
+  await Promise.resolve();
+  return true;
+}
+
+function clientReportingLoss(): {
+  client: ReturnType<typeof createApiClient>;
+  onSessionLost: ReturnType<typeof jest.fn<() => void>>;
+} {
+  const onSessionLost = jest.fn<() => void>();
+  const client = createApiClient({
+    baseUrl: '/api/v1',
+    getAccessToken: () => 'token',
+    renewSession: canAlwaysReplay,
+    onSessionLost,
+  });
+  return { client, onSessionLost };
+}
+
 function authorizationOfCall(index: number): string | null {
   return new Headers(fetchMock.mock.calls.at(index)?.[1]?.headers).get('Authorization');
 }
@@ -121,5 +140,25 @@ describe('apiClient: renewal of the session on a 401', () => {
 
     await expect(client.request('GET', '/me')).rejects.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('apiClient: session closed between the renewal and the replay', () => {
+  it('request_replayAnswers401Again_reportsTheLostSession', async () => {
+    fetchMock.mockResolvedValueOnce(unauthorized()).mockResolvedValueOnce(unauthorized());
+    const { client, onSessionLost } = clientReportingLoss();
+
+    await expect(client.request('GET', '/me')).rejects.toMatchObject({ status: 401 });
+    expect(onSessionLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('request_replayAnswers500_doesNotReportALostSession', async () => {
+    fetchMock
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(new Response(null, { status: 500 }));
+    const { client, onSessionLost } = clientReportingLoss();
+
+    await expect(client.request('GET', '/me')).rejects.toMatchObject({ status: 500 });
+    expect(onSessionLost).not.toHaveBeenCalled();
   });
 });

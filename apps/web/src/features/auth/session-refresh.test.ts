@@ -4,7 +4,12 @@ import { getAccessToken, setAccessToken } from '@/lib/access-token';
 import { navigation } from '@/lib/navigation';
 
 import { getSessionUser, startSession } from './auth-session';
-import { canReplayAfterRenewal, refreshSession, restoreSession } from './session-refresh';
+import {
+  canReplayAfterRenewal,
+  leaveClosedSession,
+  refreshSession,
+  restoreSession,
+} from './session-refresh';
 
 const USER = { id: 'user-1', nickname: 'Explorer', roles: ['JOUEUR'] };
 const fetchMock = jest.spyOn(globalThis, 'fetch');
@@ -132,5 +137,16 @@ describe('canReplayAfterRenewal (401 of a call)', () => {
 
     await expect(canReplayAfterRenewal()).resolves.toBe(false);
     expect(goToLogin).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaveClosedSession (401 after a renewal)', () => {
+  it('leaveClosedSession_session_endsItAndRedirectsToLogin', () => {
+    startSession({ accessToken: 'token', expiresIn: 900, user: USER });
+
+    leaveClosedSession();
+
+    expect(getSessionUser()).toBeNull();
+    expect(goToLogin).toHaveBeenCalledTimes(1);
   });
 });

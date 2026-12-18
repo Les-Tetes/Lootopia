@@ -1,4 +1,4 @@
-import { canReplayAfterRenewal } from '@/features/auth/session-refresh';
+import { canReplayAfterRenewal, leaveClosedSession } from '@/features/auth/session-refresh';
 
 import { getAccessToken } from './access-token';
 import { API_BASE_URL, createApiClient } from './api-client';
@@ -11,4 +11,5 @@ export const api = createApiClient({
   baseUrl: API_BASE_URL,
   getAccessToken,
   renewSession: canReplayAfterRenewal,
+  onSessionLost: leaveClosedSession,
 });

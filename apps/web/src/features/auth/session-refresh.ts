@@ -16,7 +16,9 @@ export type RefreshOutcome = 'refreshed' | 'rejected' | 'failed';
 const refreshClient = createApiClient({ baseUrl: API_BASE_URL, getAccessToken: () => null });
 
 // Shared by every tab of the browser (Web Locks API): a tab waits for the other's refresh, then sends the
-// new cookie. Two refreshes with the same token would close the session (reuse detection).
+// new cookie. Two refreshes with the same token would close the session (reuse detection). Web Locks exist
+// in secure contexts only: in production (https) always; over plain http on a LAN address (development on a
+// phone) two tabs refreshing together can still close the session.
 const REFRESH_LOCK = 'lootopia-session-refresh';
 
 async function underRefreshLock<T>(work: () => Promise<T>): Promise<T> {
@@ -75,7 +77,9 @@ export async function restoreSession(): Promise<void> {
 }
 
 /**
-Renewal asked by the API client after a 401: when the session is refused, back to the login screen.
+Renewal asked by the API client after a 401: when the session is refused, back to the login screen. A
+failure that says nothing about the session (network, 5xx, 429) keeps it, without redirect: offline, the
+PWA goes on with what it has in cache (cahier § 8.3, RG-07).
 */
 export async function canReplayAfterRenewal(): Promise<boolean> {
   const outcome = await refreshSession();
@@ -83,4 +87,12 @@ export async function canReplayAfterRenewal(): Promise<boolean> {
     navigation.goToLogin();
   }
   return outcome === 'refreshed';
+}
+
+/**
+The call sent again after a renewal still answers 401 (session closed meanwhile): back to the login screen.
+*/
+export function leaveClosedSession(): void {
+  endSession();
+  navigation.goToLogin();
 }
