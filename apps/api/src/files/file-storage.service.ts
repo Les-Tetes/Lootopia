@@ -97,6 +97,28 @@ export class FileStorageService {
     return id;
   }
 
+  /*
+  Removes the file (a replaced avatar, for example): a personal photo is not kept once nothing points to it.
+  An unknown or malformed id does nothing. A failure is logged by the id and not thrown: the change of
+  the resource is already saved, the file is then removed by hand.
+  */
+  public async remove(id: string): Promise<void> {
+    if (!UUID_PATTERN.test(id)) {
+      return;
+    }
+    for (const type of IMAGE_CONTENT_TYPES.keys()) {
+      await cleanUp(
+        async () => {
+          await rm(this.path(id, type), { force: true });
+        },
+        (error: unknown) => {
+          const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+          this.logger.warn(`File ${id}.${type} could not be removed (${code}).`);
+        },
+      );
+    }
+  }
+
   // The file and its content type, or undefined when the id is unknown or malformed.
   public async read(id: string): Promise<StoredFile | undefined> {
     if (!UUID_PATTERN.test(id)) {

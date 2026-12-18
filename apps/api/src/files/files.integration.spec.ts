@@ -18,7 +18,7 @@ import { UploadImage } from './upload-image.decorator';
 
 import type { FileAccessPolicy } from './file-access-policy';
 import type { UploadedImage } from './image';
-import type { DynamicModule, INestApplication } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 
 const INVALID_IMAGE = {
   status: 400,
@@ -30,10 +30,11 @@ const NOT_FOUND = {
   code: 'NOT_FOUND',
   detail: 'The file does not exist or is not visible to you.',
 };
-const GRANT_ALL: FileAccessPolicy = {
-  resourceType: 'test',
-  canRead: jest.fn<FileAccessPolicy['canRead']>().mockResolvedValue(true),
-};
+class GrantAll implements FileAccessPolicy {
+  public readonly resourceType = 'test';
+  public readonly canRead = jest.fn<FileAccessPolicy['canRead']>().mockResolvedValue(true);
+}
+const GRANT_ALL: Type<FileAccessPolicy> = GrantAll;
 // Ignored by git (uploads/), removed after each test.
 const DIRECTORY = path.resolve('apps/api/uploads/files-integration-spec');
 
@@ -66,7 +67,7 @@ afterEach(async () => {
   await rm(DIRECTORY, { recursive: true, force: true });
 });
 
-async function startApp(policies: readonly FileAccessPolicy[]): Promise<string> {
+async function startApp(policies: readonly Type<FileAccessPolicy>[]): Promise<string> {
   const moduleReference = await Test.createTestingModule({
     imports: [testModule(FilesModule.forRoot(DIRECTORY, policies))],
   }).compile();

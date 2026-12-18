@@ -5,23 +5,29 @@ import { FILES_DIRECTORY, FileStorageService } from './file-storage.service';
 import { FilesController } from './files.controller';
 
 import type { FileAccessPolicy } from './file-access-policy';
-import type { DynamicModule } from '@nestjs/common';
+import type { DynamicModule, Type } from '@nestjs/common';
 
 // Upload storage and GET /files/{id}. The modules that attach files to their resources import it
-// for FileStorageService and add their FileAccessPolicy to the list below.
+// for FileStorageService and add their FileAccessPolicy class to the list given in app.module.ts.
+// The policies are providers: they get their dependencies (DatabaseService...) by injection.
 @Module({})
 export class FilesModule {
   public static forRoot(
     directory: string,
-    policies: readonly FileAccessPolicy[] = [],
+    policies: readonly Type<FileAccessPolicy>[] = [],
   ): DynamicModule {
     return {
       module: this,
       controllers: [FilesController],
       providers: [
         { provide: FILES_DIRECTORY, useValue: directory },
-        // No policy yet (authentication and the resources come later): every file answers 404.
-        { provide: FILE_ACCESS_POLICIES, useValue: policies },
+        // Without a policy every file answers 404.
+        ...policies,
+        {
+          provide: FILE_ACCESS_POLICIES,
+          useFactory: (...instances: FileAccessPolicy[]): readonly FileAccessPolicy[] => instances,
+          inject: [...policies],
+        },
         FileStorageService,
       ],
       exports: [FileStorageService],
