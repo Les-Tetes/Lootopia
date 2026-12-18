@@ -82,7 +82,7 @@ Le titre de PR est vérifié en CI par `.github/workflows/pr-title.yml` (le chec
 
 ### Revue d'optimisation de la base de données
 
-Cycle de revue supplémentaire, **seulement si le ticket touche à la base** : schéma Prisma, migration, ou requête ajoutée ou modifiée. Sinon, l'agent ne le fait pas et l'indique dans la PR (« pas de changement BDD »).
+Cycle de revue supplémentaire, **seulement si le ticket touche à la base** : schéma SQL, migration, ou requête ajoutée ou modifiée. Sinon, l'agent ne le fait pas et l'indique dans la PR (« pas de changement BDD »).
 
 Avant de livrer, l'agent relit son propre changement sous cet angle et vérifie :
 

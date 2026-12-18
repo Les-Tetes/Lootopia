@@ -1642,7 +1642,7 @@ Postcondition
 
 ## 7.1 Modèle conceptuel
 
-Le modèle compte vingt-quatre relations, auxquelles s'ajoute une table technique (§ 7.2). Pour rester lisible à l'impression, il est présenté en deux vues qui partagent l'entité UTILISATEUR : les comptes, la sécurité et l'administration d'une part (Figure 2), les chasses et le jeu d'autre part (Figure 3). Les attributs détaillés figurent dans le schéma relationnel du § 7.2.
+Le modèle compte vingt-quatre relations, auxquelles s'ajoute une table technique (§ 7.2). Pour rester lisible à l'impression, il est présenté en deux vues qui partagent l'entité UTILISATEUR : les comptes, la sécurité et l'administration d'une part (Figure 2), les chasses et le jeu d'autre part (Figure 3). Les attributs détaillés et leurs types PostgreSQL figurent dans le schéma relationnel du § 7.2 ; les sources Graphviz des deux figures sont dans `docs/figures/src`.
 
 | **Vue** | **Entités** | **Associations porteuses de données** |
 |--------------|--------------------------------------------|-----------------|
@@ -1652,44 +1652,44 @@ Le modèle compte vingt-quatre relations, auxquelles s'ajoute une table techniqu
 Les cardinalités suivent la notation Merise : elles se lisent du côté de l'entité. « 0,n » près d'UTILISATEUR, sur l'association OUVRIR, signifie qu'un utilisateur ouvre de zéro à plusieurs sessions ; « 1,1 » près de SESSION, qu'une session appartient à un utilisateur et à un seul.
 
 ::: paysage
-![Figure 2 – Modèle conceptuel de données : comptes, sécurité et administration](figures/mcd-comptes.svg){.fig-page alt="Modèle conceptuel, première vue : UTILISATEUR, ROLE, SESSION, JETON, CONSENTEMENT, DEMANDE_EXPORT, DEMANDE_ORGA, NOTE_ORGA, NOTIFICATION, JOURNAL_AUDIT et PARAMETRE, avec leurs associations et cardinalités."}
+![Figure 2 – Modèle conceptuel de données : comptes, sécurité et administration](figures/mcd-comptes.svg){.fig-page alt="Modèle conceptuel, première vue : UTILISATEUR, ROLE, SESSION, JETON, CONSENTEMENT, DEMANDE_EXPORT, DEMANDE_ORGA, NOTE_ORGA, NOTIFICATION, JOURNAL_AUDIT et PARAMETRE, avec leurs attributs et le type PostgreSQL de chacun, leurs associations et cardinalités."}
 :::
 
 ::: paysage
-![Figure 3 – Modèle conceptuel de données : chasses et jeu](figures/mcd-jeu.svg){.fig-page alt="Modèle conceptuel, seconde vue : UTILISATEUR, CHASSE, ETAPE, INDICE, OPTION_QCM, PARTICIPATION, TENTATIVE, BADGE et SIGNALEMENT, avec les associations VALIDER, REVELER, OBTENIR et FILTRER et leurs cardinalités."}
+![Figure 3 – Modèle conceptuel de données : chasses et jeu](figures/mcd-jeu.svg){.fig-page alt="Modèle conceptuel, seconde vue : UTILISATEUR, CHASSE, ETAPE, INDICE, OPTION_QCM, PARTICIPATION, TENTATIVE, BADGE et SIGNALEMENT, avec leurs attributs et le type PostgreSQL de chacun, les associations VALIDER, REVELER, OBTENIR et FILTRER et leurs cardinalités."}
 :::
 
 ## 7.2 Schéma relationnel
 
-Les clés primaires sont soulignées ; les clés étrangères sont précédées de #.
+Les clés primaires sont soulignées ; les clés étrangères sont précédées de #. Chaque attribut est suivi de son type PostgreSQL : `uuid` (identifiant tiré par `gen_random_uuid()`), `text` (longueur libre, bornée par l'API ou par une contrainte `CHECK`), `varchar(254)` (adresse e-mail), `integer`, `double precision` (coordonnées WGS 84), `boolean` et `timestamptz(3)` (date et heure avec fuseau, à la milliseconde). Les statuts sont des types énumérés PostgreSQL (`statut_compte`, `statut_chasse`…), dont les valeurs figurent au § 7.5. Le schéma est créé par les migrations SQL de `apps/api/migrations` (§ 8.9).
 
 | **Relation** | **Attributs** |
 |-------------|------------------------------------------------------------------|
-| **ROLE** | [code_role]{.underline}, libelle |
-| **UTILISATEUR** | [id_utilisateur]{.underline}, email, mdp_hash, pseudo, avatar_url, solde_couronnes, statut_compte, fin_suspension, motif_sanction, cgu_acceptees_le, derniere_connexion_le, date_creation |
-| **POSSEDER** | [#id_utilisateur]{.underline}, [#code_role]{.underline} |
-| **SESSION** | [id_session]{.underline}, jeton_hash, agent_utilisateur, date_creation, date_derniere_utilisation, date_expiration, date_revocation (facultatif), #id_utilisateur |
-| **DEMANDE_ORGA** | [id_demande]{.underline}, motivation, statut, date_demande, date_traitement, #id_demandeur, #id_admin (facultatif) |
-| **NOTE_ORGA** | [id_note]{.underline}, contenu, date_creation, #id_auteur, #id_joueur |
-| **CONSENTEMENT** | [id_consentement]{.underline}, type, accorde, date_consentement, #id_utilisateur |
-| **JETON** | [id_jeton]{.underline}, type, jeton_hash, valeur_cible (facultatif), date_expiration, date_utilisation, #id_utilisateur |
-| **DEMANDE_EXPORT** | [id_export]{.underline}, statut, date_demande, date_generation, fichier_url, lien_hash, lien_expire_le, #id_utilisateur |
-| **NOTIFICATION** | [id_notification]{.underline}, type, message, lien_cible (facultatif), date_creation, date_lecture (facultatif), #id_utilisateur |
-| **JOURNAL_AUDIT** | [id_action]{.underline}, type_action, type_cible, id_cible, motif, date_action, #id_acteur |
-| **PARAMETRE** | [code_parametre]{.underline}, valeur, date_modification, #id_admin (facultatif) |
-| **CHASSE** | [id_chasse]{.underline}, titre, description, visuel_url, theme_visuel, thematique, difficulte, duree_estimee, visibilite, type_acces, code_acces, statut, zone_depart_libelle, zone_depart_latitude, zone_depart_longitude, date_apparition (facultatif), date_debut, date_fin (facultatif), nb_places_max (facultatif), nb_gagnants_max (facultatif), recompense_couronnes, penalite_indice_s, date_publication, date_depublication (facultatif), #id_organisateur |
-| **FILTRER** | [#id_chasse]{.underline}, [#id_utilisateur]{.underline}, type_liste, date_ajout |
-| **SIGNALEMENT** | [id_signalement]{.underline}, motif, commentaire (facultatif), statut, date_signalement, date_traitement (facultatif), #id_auteur, #id_chasse (facultatif), #id_utilisateur_signale (facultatif), #id_admin (facultatif) — une seule des deux cibles, chasse ou utilisateur signalé, est renseignée |
-| **ETAPE** | [id_etape]{.underline}, ordre, titre, latitude, longitude, rayon_validation_m, est_cache_finale, mode_validation, type_reponse, code_qr, enigme_question, code_attendu, essais_max (facultatif), delai_blocage_min (facultatif), #id_chasse |
-| **OPTION_QCM** | [id_option]{.underline}, ordre, libelle, est_correcte, #id_etape |
-| **INDICE** | [id_indice]{.underline}, ordre, type, contenu, #id_etape |
-| **PARTICIPATION** | [id_participation]{.underline}, statut, date_inscription, date_debut, date_fin, score, temps_total_s, temps_neutralise_s, rang_arrivee, recompense_attribuee, consentement_gps, consentement_gps_le, #id_utilisateur, #id_chasse — couple (id_utilisateur, id_chasse) unique ; couple (id_chasse, rang_arrivee) unique |
-| **VALIDER** | [#id_participation]{.underline}, [#id_etape]{.underline}, date_validation, latitude (facultatif), longitude (facultatif), mode, hors_ligne |
-| **TENTATIVE** | [id_tentative]{.underline}, date_tentative, reponse_texte (facultatif), photo_url (facultatif), statut, #id_participation, #id_etape, #id_option (facultatif) |
-| **REVELER** | [#id_participation]{.underline}, [#id_indice]{.underline}, date_revelation, penalite_s |
-| **BADGE** | [id_badge]{.underline}, nom, description, visuel_url, portee, condition_obtention, date_retrait, #id_chasse (facultatif) |
-| **OBTENIR** | [#id_utilisateur]{.underline}, [#id_badge]{.underline}, date_obtention, date_revocation |
-| **BLOCAGE_CONNEXION** | [cle]{.underline}, echecs, premier_echec_le, bloque_jusqu_au (facultatif) — table technique, sans lien avec UTILISATEUR : la clé est l'empreinte du couple (adresse e-mail saisie, adresse IP) |
+| **ROLE** | [code_role]{.underline} `text`, libelle `text` |
+| **UTILISATEUR** | [id_utilisateur]{.underline} `uuid`, email `varchar(254)`, mdp_hash `text`, pseudo `text`, avatar_url `text`, solde_couronnes `integer`, statut_compte `statut_compte`, fin_suspension `timestamptz(3)`, motif_sanction `text`, cgu_acceptees_le `timestamptz(3)`, derniere_connexion_le `timestamptz(3)`, date_creation `timestamptz(3)` |
+| **POSSEDER** | [#id_utilisateur]{.underline} `uuid`, [#code_role]{.underline} `text` |
+| **SESSION** | [id_session]{.underline} `uuid`, jeton_hash `text`, agent_utilisateur `text`, date_creation `timestamptz(3)`, date_derniere_utilisation `timestamptz(3)`, date_expiration `timestamptz(3)`, date_revocation `timestamptz(3)` (facultatif), #id_utilisateur `uuid` |
+| **DEMANDE_ORGA** | [id_demande]{.underline} `uuid`, motivation `text`, statut `statut_demande_orga`, date_demande `timestamptz(3)`, date_traitement `timestamptz(3)`, #id_demandeur `uuid`, #id_admin `uuid` (facultatif) |
+| **NOTE_ORGA** | [id_note]{.underline} `uuid`, contenu `text`, date_creation `timestamptz(3)`, #id_auteur `uuid`, #id_joueur `uuid` |
+| **CONSENTEMENT** | [id_consentement]{.underline} `uuid`, type `text`, accorde `boolean`, date_consentement `timestamptz(3)`, #id_utilisateur `uuid` |
+| **JETON** | [id_jeton]{.underline} `uuid`, type `text`, jeton_hash `text`, valeur_cible `text` (facultatif), date_expiration `timestamptz(3)`, date_utilisation `timestamptz(3)`, #id_utilisateur `uuid` |
+| **DEMANDE_EXPORT** | [id_export]{.underline} `uuid`, statut `statut_export`, date_demande `timestamptz(3)`, date_generation `timestamptz(3)`, fichier_url `text`, lien_hash `text`, lien_expire_le `timestamptz(3)`, #id_utilisateur `uuid` |
+| **NOTIFICATION** | [id_notification]{.underline} `uuid`, type `text`, message `text`, lien_cible `text` (facultatif), date_creation `timestamptz(3)`, date_lecture `timestamptz(3)` (facultatif), #id_utilisateur `uuid` |
+| **JOURNAL_AUDIT** | [id_action]{.underline} `uuid`, type_action `text`, type_cible `text`, id_cible `text`, motif `text`, date_action `timestamptz(3)`, #id_acteur `uuid` |
+| **PARAMETRE** | [code_parametre]{.underline} `text`, valeur `text`, date_modification `timestamptz(3)`, #id_admin `uuid` (facultatif) |
+| **CHASSE** | [id_chasse]{.underline} `uuid`, titre `text`, description `text`, visuel_url `text`, theme_visuel `text`, thematique `text`, difficulte `text`, duree_estimee `integer`, visibilite `text`, type_acces `text`, code_acces `text`, statut `statut_chasse`, zone_depart_libelle `text`, zone_depart_latitude `double precision`, zone_depart_longitude `double precision`, date_apparition `timestamptz(3)` (facultatif), date_debut `timestamptz(3)`, date_fin `timestamptz(3)` (facultatif), nb_places_max `integer` (facultatif), nb_gagnants_max `integer` (facultatif), recompense_couronnes `integer`, penalite_indice_s `integer`, date_publication `timestamptz(3)`, date_depublication `timestamptz(3)` (facultatif), #id_organisateur `uuid` |
+| **FILTRER** | [#id_chasse]{.underline} `uuid`, [#id_utilisateur]{.underline} `uuid`, type_liste `text`, date_ajout `timestamptz(3)` |
+| **SIGNALEMENT** | [id_signalement]{.underline} `uuid`, motif `text`, commentaire `text` (facultatif), statut `statut_signalement`, date_signalement `timestamptz(3)`, date_traitement `timestamptz(3)` (facultatif), #id_auteur `uuid`, #id_chasse `uuid` (facultatif), #id_utilisateur_signale `uuid` (facultatif), #id_admin `uuid` (facultatif) — une seule des deux cibles, chasse ou utilisateur signalé, est renseignée |
+| **ETAPE** | [id_etape]{.underline} `uuid`, ordre `integer`, titre `text`, latitude `double precision`, longitude `double precision`, rayon_validation_m `integer`, est_cache_finale `boolean`, mode_validation `text`, type_reponse `text`, code_qr `text`, enigme_question `text`, code_attendu `text`, essais_max `integer` (facultatif), delai_blocage_min `integer` (facultatif), #id_chasse `uuid` |
+| **OPTION_QCM** | [id_option]{.underline} `uuid`, ordre `integer`, libelle `text`, est_correcte `boolean`, #id_etape `uuid` |
+| **INDICE** | [id_indice]{.underline} `uuid`, ordre `integer`, type `text`, contenu `text`, #id_etape `uuid` |
+| **PARTICIPATION** | [id_participation]{.underline} `uuid`, statut `statut_participation`, date_inscription `timestamptz(3)`, date_debut `timestamptz(3)`, date_fin `timestamptz(3)`, score `integer`, temps_total_s `integer`, temps_neutralise_s `integer`, rang_arrivee `integer`, recompense_attribuee `boolean`, consentement_gps `boolean`, consentement_gps_le `timestamptz(3)`, #id_utilisateur `uuid`, #id_chasse `uuid` — couple (id_utilisateur, id_chasse) unique ; couple (id_chasse, rang_arrivee) unique |
+| **VALIDER** | [#id_participation]{.underline} `uuid`, [#id_etape]{.underline} `uuid`, date_validation `timestamptz(3)`, latitude `double precision` (facultatif), longitude `double precision` (facultatif), mode `text`, hors_ligne `boolean` |
+| **TENTATIVE** | [id_tentative]{.underline} `uuid`, date_tentative `timestamptz(3)`, reponse_texte `text` (facultatif), photo_url `text` (facultatif), statut `statut_tentative`, #id_participation `uuid`, #id_etape `uuid`, #id_option `uuid` (facultatif) |
+| **REVELER** | [#id_participation]{.underline} `uuid`, [#id_indice]{.underline} `uuid`, date_revelation `timestamptz(3)`, penalite_s `integer` |
+| **BADGE** | [id_badge]{.underline} `uuid`, nom `text`, description `text`, visuel_url `text`, portee `text`, condition_obtention `text`, date_retrait `timestamptz(3)`, #id_chasse `uuid` (facultatif) |
+| **OBTENIR** | [#id_utilisateur]{.underline} `uuid`, [#id_badge]{.underline} `uuid`, date_obtention `timestamptz(3)`, date_revocation `timestamptz(3)` |
+| **BLOCAGE_CONNEXION** | [cle]{.underline} `text`, echecs `integer`, premier_echec_le `timestamptz(3)`, bloque_jusqu_au `timestamptz(3)` (facultatif) — table technique, sans lien avec UTILISATEUR : la clé est l'empreinte du couple (adresse e-mail saisie, adresse IP) |
 
 ## 7.3 Prise en compte des règles de gestion
 
@@ -1797,32 +1797,29 @@ Le parcours d'une chasse est verrouillé dès qu'une participation a commencé (
 
 ![Figure 5 – Diagramme d'états d'une participation](figures/etats-participation.svg){alt="Diagramme d'états d'une participation : EN_ATTENTE, ACCEPTEE, REFUSEE, EN_COURS, TERMINEE, ABANDONNEE, EXCLUE."}
 
-## 7.7 Correspondance avec le schéma Prisma
+## 7.7 Correspondance avec le code TypeScript
 
-Le § 11.2 impose un code en anglais. Le schéma relationnel reste en français, langue du métier et du présent document : la correspondance est portée par le schéma Prisma, dont les modèles et les champs sont nommés en anglais et reliés aux tables et colonnes françaises par `@@map` et `@map`.
+Le § 11.2 impose un code en anglais. Le schéma relationnel reste en français, langue du métier et du présent document : la correspondance est portée par les fonctions d'accès aux données de l'API (dépôts), qui écrivent leurs requêtes SQL paramétrées avec le pilote `pg` et renomment chaque colonne française en propriété anglaise par un alias (`AS`). Les valeurs des types énumérés sont traduites au même endroit, et une valeur inconnue est refusée.
 
-```prisma
-model Hunt {
-  id          String     @id @default(uuid()) @map("id_chasse")
-  title       String     @map("titre")
-  status      HuntStatus @default(DRAFT) @map("statut")
-  organizerId String     @map("id_organisateur")
-  organizer   User       @relation(fields: [organizerId], references: [id])
-  steps       Step[]
+```typescript
+// Dépôt d'une chasse : colonnes françaises, type TypeScript anglais.
+type HuntStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED' | 'DELETED';
 
-  @@map("chasse")
+interface Hunt {
+  id: string;
+  title: string;
+  status: HuntStatus; // BROUILLON, PUBLIEE, DEPUBLIEE, ARCHIVEE, SUPPRIMEE
+  organizerId: string;
 }
 
-enum HuntStatus {
-  DRAFT       @map("BROUILLON")
-  PUBLISHED   @map("PUBLIEE")
-  UNPUBLISHED @map("DEPUBLIEE")
-  ARCHIVED    @map("ARCHIVEE")
-  DELETED     @map("SUPPRIMEE")
-}
+const rows = await database.query<HuntRow>(
+  `SELECT id_chasse AS id, titre AS title, statut AS status, id_organisateur AS "organizerId"
+   FROM chasse WHERE id_chasse = $1`,
+  [huntId],
+);
 ```
 
-| **Table** | **Modèle Prisma** | **Table** | **Modèle Prisma** |
+| **Table** | **Type TypeScript** | **Table** | **Type TypeScript** |
 |-------------------|-------------------|-------------------|-------------------|
 | UTILISATEUR | `User` | CHASSE | `Hunt` |
 | ROLE | `Role` | FILTRER | `AccessListEntry` |
@@ -1846,7 +1843,7 @@ enum HuntStatus {
 |------------------|------------------------------------------------------------|
 | **Front-end** | React, Vite et TypeScript, sous forme de PWA. Une seule famille de bibliothèques, TanStack, pour la navigation (TanStack Router), les données serveur (TanStack Query : cache, relance, état hors-ligne) et les formulaires (TanStack Form) ; Zod pour la validation des saisies ; Tailwind CSS et composants accessibles Radix UI (shadcn/ui) ; vite-plugin-pwa (Workbox) pour le Service Worker. |
 | **Back-end** | NestJS (TypeScript, Node.js LTS) |
-| **Données** | PostgreSQL ; ORM Prisma, pour des migrations versionnées et typées |
+| **Données** | PostgreSQL ; pilote `pg` et requêtes SQL paramétrées, écrites dans des dépôts typés (§ 7.7) ; migrations en fichiers SQL numérotés, appliquées par un script de l'API (`npm run db:migrate`, § 8.9) |
 | **Cartographie** | Leaflet, OpenStreetMap et API Geolocation du navigateur ; distances calculées par la formule de Haversine (§ 8.8) |
 | **Authentification et sécurité** | JWT (jeton d'accès) et sessions révocables enregistrées en base (jeton de rafraîchissement, RG-17), hachage Argon2id, contrôle d'accès par rôle (Guards NestJS), en-têtes de sécurité (Helmet), limitation de débit (@nestjs/throttler) |
 | **Hors-ligne** | Service Workers et IndexedDB |
@@ -1856,7 +1853,7 @@ enum HuntStatus {
 | **Journalisation et supervision** | Journaux structurés en JSON (Pino), identifiant de corrélation par requête, route de contrôle `/health`, sonde de disponibilité externe |
 | **Documentation de l'API** | OpenAPI 3, générée à partir du code par @nestjs/swagger (§ 8.6) |
 | **Déploiement** | Conteneurs Docker orchestrés par Docker Compose sur le serveur de l'équipe ; reverse proxy Caddy, avec certificat HTTPS automatique (§ 8.9) |
-| **Intégration et qualité** | GitHub Actions (pipeline découpé en 5 jobs : quality, security, test, build, e2e, complétés par un job de release) ; ESLint (incluant eslint-plugin-jsx-a11y pour les contrôles d'accessibilité WCAG/RGAA) et Prettier (`--check`) ; vérification de typage TypeScript (`tsc --noEmit`) et validation du schéma Prisma (prisma validate / prisma generate) ; Gitleaks et npm audit (détection de secrets et audit des vulnérabilités) ; Jest (tests unitaires et d'intégration API avec PostgreSQL isolé) et Playwright (tests de bout en bout). |
+| **Intégration et qualité** | GitHub Actions (pipeline découpé en 5 jobs : quality, security, test, build, e2e, complétés par un job de release) ; ESLint (incluant eslint-plugin-jsx-a11y pour les contrôles d'accessibilité WCAG/RGAA) et Prettier (`--check`) ; vérification de typage TypeScript (`tsc --noEmit`) ; application des migrations SQL sur une base PostgreSQL vierge avant les tests d'intégration ; Gitleaks et npm audit (détection de secrets et audit des vulnérabilités) ; Jest (tests unitaires et d'intégration API avec PostgreSQL isolé) et Playwright (tests de bout en bout). |
 
 ## 8.2 Choix d'une PWA
 
@@ -1873,7 +1870,7 @@ Par rapport à des applications natives, la PWA apporte trois avantages :
 - **Géolocalisation :** consentement explicite et suivi limité à la partie active (RG-05).
 - **Droits des personnes :** suppression définitive du compte (RG-03), export des données (CU6.2) et point de contact pour toute demande. Les traitements, leurs bases légales et leurs durées de conservation sont détaillés au § 8.7.
 - **Journaux :** masquage ou anonymisation des données personnelles dans les logs.
-- **Validation des entrées et erreurs :** contrôle systématique des données entrantes côté API (DTO / class-validator), requêtes paramétrées via Prisma et gestion centralisée des exceptions HTTP sans exposition de stack traces en production.
+- **Validation des entrées et erreurs :** contrôle systématique des données entrantes côté API (DTO / class-validator), requêtes SQL paramétrées via le pilote `pg` (aucune valeur concaténée au texte SQL) et gestion centralisée des exceptions HTTP sans exposition de stack traces en production.
 
 **Sessions (RG-17)**
 
@@ -1895,7 +1892,7 @@ Le blocage par compte seul permettrait à un tiers de verrouiller le compte d'au
 | A02 – Security Misconfiguration | En-têtes posés par Helmet (CSP, HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy limitant la géolocalisation à l'application) ; configuration validée au démarrage ; documentation Swagger et traces d'erreur désactivées en production. |
 | A03 – Software Supply Chain Failures | npm audit bloquant sur les vulnérabilités critiques ou élevées ; fichier de verrouillage versionné et installation par `npm ci` ; images Docker et actions GitHub à version fixée. |
 | A04 – Cryptographic Failures | HTTPS obligatoire (HSTS) ; Argon2id pour les mots de passe ; jetons, liens et clés de blocage stockés sous forme d'empreinte ; secrets hors du dépôt (Gitleaks). |
-| A05 – Injection | Validation des entrées par liste blanche (DTO / class-validator) ; requêtes paramétrées (Prisma) ; échappement par React et CSP ; contrôle du type réel des fichiers reçus. |
+| A05 – Injection | Validation des entrées par liste blanche (DTO / class-validator) ; requêtes SQL paramétrées (`pg`) ; échappement par React et CSP ; contrôle du type réel des fichiers reçus. |
 | A06 – Insecure Design | Validations vérifiées par le serveur et non-divulgation du parcours (RG-15) ; moindre privilège (§ 4.2) ; nombre d'essais limité ; analyse des risques (§ 10). |
 | A07 – Authentication Failures | Politique de mot de passe (RG-01) ; sessions révocables et rotation du jeton de rafraîchissement (RG-17) ; limitation des tentatives (RG-18) ; messages génériques. |
 | A08 – Software or Data Integrity Failures | Branche principale protégée, relecture obligatoire avant fusion (§ 11.1) ; pipeline obligatoire ; images construites par la CI ; migrations versionnées. |
@@ -2046,7 +2043,7 @@ La photo d'une réponse (CU3.5) est envoyée avec la tentative, sur la route `/a
 
 - **Calcul de distance.** La distance entre la position transmise et le repère est calculée dans l'API par la formule de Haversine. À l'échelle d'un rayon de validation de quelques mètres à quelques dizaines de mètres, son écart avec un calcul géodésique exact est négligeable devant l'imprécision du GPS. Une étape en mode Position est validée si cette distance est inférieure ou égale à ETAPE.rayon_validation_m.
 - **Filtre par zone.** Le catalogue filtre d'abord les chasses par un rectangle englobant sur les coordonnées de la zone de départ, qui s'appuie sur un index classique, puis trie le résultat par distance.
-- **Pourquoi pas PostGIS.** Prisma ne gère pas nativement les types géographiques : PostGIS imposerait des requêtes SQL écrites à la main, hors du typage de l'ORM, pour un volume de quelques dizaines de chasses. Les coordonnées restant stockées en latitude et longitude, PostGIS pourra être ajouté plus tard sans changer le modèle.
+- **Pourquoi pas PostGIS.** Pour un volume de quelques dizaines de chasses, PostGIS ajouterait une extension à installer et à maintenir sans gain mesurable : la distance est calculée dans l'API. Les coordonnées restant stockées en latitude et longitude, PostGIS pourra être ajouté plus tard sans changer le modèle.
 - **Précision.** Le cercle de précision du GPS est affiché au joueur ; le rayon de validation est réglable par étape, et les modes Code et Réponse restent disponibles là où le GPS est peu fiable (R05). Le rayon par défaut (5 m) est du même ordre que l'erreur courante d'un GPS de téléphone : l'organisateur l'élargit là où le terrain l'exige (CU7.2).
 - **Tuiles.** Seules les tuiles réellement consultées sont mises en cache, conformément aux conditions d'usage des serveurs OpenStreetMap ; le fournisseur de tuiles est un paramètre de configuration (R08).
 - **Contenu du cache hors-ligne (RG-07).** L'application elle-même, les tuiles consultées, l'étape courante avec ses indices déjà révélés, le dernier classement, le dernier inventaire et les dernières notifications. La file d'attente contient au plus une validation : celle de l'étape courante.
@@ -2070,7 +2067,7 @@ Le prototype est déployé sur le serveur de l'équipe, sous forme de conteneurs
 | Démonstration | Pré-recette, recette et démonstration | Serveur de l'équipe, HTTPS, jeu de données de démonstration ; version figée avant le jalon 5 (R16). |
 
 - **Secrets.** Aucun secret dans le dépôt (contrôle Gitleaks). Les secrets de déploiement sont des secrets GitHub Actions ; ceux de l'application sont dans un fichier d'environnement présent sur le seul serveur, lisible par le seul compte de service. Tout secret exposé est renouvelé (R14).
-- **Livraison.** À chaque version (§ 11.4), la CI construit les images, les publie dans le registre de conteneurs de GitHub, puis déploie par SSH : sauvegarde de la base, application des migrations (`prisma migrate deploy`), redémarrage des conteneurs, contrôle de `/health`.
+- **Livraison.** À chaque version (§ 11.4), la CI construit les images, les publie dans le registre de conteneurs de GitHub, puis déploie par SSH : sauvegarde de la base, application des migrations (`npm run db:migrate`, qui applique dans l'ordre les fichiers SQL non encore passés, chacun dans sa transaction, et refuse un fichier modifié après son application), redémarrage des conteneurs, contrôle de `/health`.
 - **Retour arrière.** Redéploiement de l'image précédente. Pendant le prototype, les migrations sont additives (ajout de tables ou de colonnes) : l'image précédente reste compatible avec le schéma courant.
 - **Sauvegardes.** Les fichiers et la base résident sur une seule machine. Un export de la base et une archive du volume de fichiers sont produits chaque nuit, copiés hors du serveur et conservés 7 jours. Une restauration complète est testée avant le jalon 5 (R17).
 - **Supervision.** La route `/health` contrôle l'API et sa connexion à la base. Une sonde externe l'interroge à intervalle régulier et alerte l'équipe par e-mail. Le détail de la supervision est arrêté au jalon 4.
@@ -2200,7 +2197,7 @@ La capacité des jalons 2 à 5 est brute : les congés ne sont pas déduits. Ell
 | | Compléments du cahier des charges et du modèle | 12 h |
 | | Stratégie de tests | 6 h |
 | | Marge | 6 h |
-| **3. Construction** | Socle : dépôt, pipeline, schéma Prisma, jeu de données | 16 h |
+| **3. Construction** | Socle : dépôt, pipeline, schéma SQL, jeu de données | 16 h |
 | | Comptes, sessions et profil (module 1) | 24 h |
 | | Administration : rôles, comptes, sanctions | 16 h |
 | | Création et publication des chasses (module 3) | 32 h |
@@ -2285,7 +2282,7 @@ Pour chaque risque, le registre indique les mesures de prévention, le plan B à
 | **R08** | **Conditions d'usage des tuiles OpenStreetMap.** Les serveurs de tuiles publics interdisent le préchargement de zones pour un usage hors-ligne ; un usage non conforme peut être bloqué sans préavis. | 2 | 3 | **6** | Ne mettre en cache que les tuiles réellement consultées. Fournisseur de tuiles configurable. Attribution OpenStreetMap affichée. | Basculer vers un fournisseur de tuiles qui autorise le hors-ligne, ou vers des tuiles auto-hébergées. | Pilote des tickets concernés |
 | **R09** | **Triche.** Position GPS falsifiée, partage de codes entre joueurs, lecture des réponses dans le code de l'application. | 3 | 2 | **6** | Validations vérifiées par le serveur. Codes et réponses jamais envoyés au terminal ; contenu des étapes suivantes jamais transmis à l'avance (RG-08, RG-15). Nombre d'essais limité. | Exclusion du joueur par l'organisateur (CU7.6), ce qui le retire du classement. La falsification de position ne peut pas être totalement empêchée dans un navigateur : risque résiduel accepté pour le MVP. | Pilote des tickets concernés |
 | **R10** | **Code généré par IA mal maîtrisé.** Tout le code est produit par des agents IA : régressions, incohérences ou failles peuvent s'y glisser, et l'équipe peut fusionner un code qu'elle ne sait pas expliquer. | 4 | 3 | **12** | Tickets cadrés par l'équipe. Revue systématique avant fusion : le relecteur doit pouvoir expliquer le code. Tests automatisés dans la CI. | Rejet de la pull request. Reprise manuelle du ticket. | Référent de jalon |
-| **R11** | **Contrôles de qualité ou d'audit bloquants.** Des règles ESLint/Prettier trop strictes, des erreurs de typage ou des faux positifs sur npm audit bloquent les fusions à l'approche d'un jalon. | 3 | 2 | **6** | Exécution rapide du job quality (ESLint, Prettier, tsc, Prisma) et du job security (Gitleaks, npm audit ciblé sur les failles critiques/élevées) à chaque pull request. Règles calibrées en équipe. | Dérogation ponctuelle validée par le référent de jalon et consignée dans le journal des décisions ; correction planifiée au jalon suivant. | Référent de jalon |
+| **R11** | **Contrôles de qualité ou d'audit bloquants.** Des règles ESLint/Prettier trop strictes, des erreurs de typage ou des faux positifs sur npm audit bloquent les fusions à l'approche d'un jalon. | 3 | 2 | **6** | Exécution rapide du job quality (ESLint, Prettier, tsc) et du job security (Gitleaks, npm audit ciblé sur les failles critiques/élevées) à chaque pull request. Règles calibrées en équipe. | Dérogation ponctuelle validée par le référent de jalon et consignée dans le journal des décisions ; correction planifiée au jalon suivant. | Référent de jalon |
 | **Sécurité et conformité** | | | | | | | |
 | **R12** | **Non-conformité RGPD.** Position collectée sans consentement ou en dehors d'une partie, effacement incomplet, données personnelles présentes dans les logs. | 2 | 4 | **8** | Consentement explicite et suivi limité à la partie active (RG-05). Anonymisation à la suppression (RG-03). Durées de conservation et purges automatiques (§ 8.7). Logs masqués. Export des données (CU6.2). Registre des données personnelles tenu à jour. | Correction prioritaire. Purge des données collectées à tort. | Référent de jalon |
 | **R13** | **Notes privées sur les joueurs.** Ces notes sont du texte libre portant sur des personnes identifiées : des propos excessifs sont possibles, et elles ne figurent pas dans l'export alors que le joueur peut en demander l'accès. | 2 | 3 | **6** | Rappel à la saisie : remarques factuelles uniquement. Mention dans la politique de confidentialité. Suppression avec le compte du joueur (RG-11). Traitement à faire valider au regard du droit d'accès. | Retirer la fonctionnalité du MVP. | Référent de jalon |
@@ -2353,9 +2350,9 @@ Exemples : `feat/email-sign-up`, `fix/leaderboard-sort`, `ci/set-up-project-ci`.
 
 ## 11.2 Qualité du code
 
-- **Langue :** le code, les variables et les noms de fonctions sont rédigés en anglais. Les routes de l'API et les modèles Prisma suivent la même règle ; les tables et les colonnes de la base restent en français et sont reliées aux modèles par `@@map` et `@map` (§ 7.7).
+- **Langue :** le code, les variables et les noms de fonctions sont rédigés en anglais. Les routes de l'API et les types TypeScript des données suivent la même règle ; les tables et les colonnes de la base restent en français et sont reliées aux propriétés anglaises par des alias SQL (`AS`) dans les dépôts (§ 7.7).
 - **Lint et formatage :** conformité stricte aux règles ESLint (incluant eslint-plugin-jsx-a11y côté React pour l'accessibilité WCAG/RGAA) et vérification du formatage via Prettier (`--check`).
-- **Typage et intégrité du schéma :** compilation TypeScript stricte sans erreur (`tsc --noEmit`) sur le front-end et le back-end, et validation du schéma Prisma (prisma validate + prisma generate).
+- **Typage et intégrité du schéma :** compilation TypeScript stricte sans erreur (`tsc --noEmit`) sur le front-end et le back-end, et application des migrations SQL sur une base vierge en CI.
 - **Sécurité et dépendances :** aucun secret versionné dans le dépôt (contrôle automatisé via Gitleaks) et absence de vulnérabilité critique ou élevée dans les dépendances (npm audit).
 - **Validation des builds :** compilation de production (vite build et nest build) réussie avant toute fusion.
 - **Couverture :** la couverture de lignes des tests de l'API est d'au moins 70 % ; en dessous, le job de test échoue.
@@ -2368,7 +2365,7 @@ Un plan de tests est défini avant le développement de chaque fonctionnalité.
 - **Tests unitaires et d'intégration (Jest) :** exécution sur le back-end (NestJS avec base PostgreSQL de test isolée dans la CI pour valider l'authentification, les droits RBAC, le verrouillage de parcours et le RGPD) et sur les composants critiques du front-end (React).
 - **Tests de bout en bout (Playwright) :** exécutés sur les pull requests, avant la fusion sur la branche principale pour valider les parcours critiques de référence (CR-1 à CR-7).
 - **Tests manuels :** validation par déroulement de scénarios (notamment sur terminal mobile pour le GPS et le mode hors-ligne).
-- **Jeu de données de test :** un script de peuplement Prisma crée, de façon reproductible, un compte par rôle, un compte suspendu, une chasse publique publiée de trois étapes (une par mode de validation) avec sa cache finale, une chasse privée accessible par code et une chasse au statut Brouillon. Il sert aux tests de bout en bout, à la pré-recette et à la démonstration (R16, R17).
+- **Jeu de données de test :** un script de peuplement SQL crée, de façon reproductible, un compte par rôle, un compte suspendu, une chasse publique publiée de trois étapes (une par mode de validation) avec sa cache finale, une chasse privée accessible par code et une chasse au statut Brouillon. Il sert aux tests de bout en bout, à la pré-recette et à la démonstration (R16, R17).
 
 ## 11.4 Versionnement
 
@@ -2378,7 +2375,7 @@ Les versions suivent Semantic Versioning (`MAJEUR.MINEUR.CORRECTIF`). Elles sont
 
 ## 11.5 Pipeline d'intégration continue (CI)
 
-- **quality** : installation (avec cache), ESLint, Prettier (`--check`), `tsc --noEmit`, prisma validate.
+- **quality** : installation (avec cache), ESLint, Prettier (`--check`), `tsc --noEmit`.
 - **security** : scan de secrets (Gitleaks) + audit des dépendances (npm audit).
 - **test-back et test-front** : exécution des suites Jest (avec conteneur PostgreSQL de test pour l'API), contrôle du seuil de couverture (§ 11.2) et génération du rapport de tests.
 - **build** : compilation de production du front-end (vite build) et du back-end (nest build).
@@ -2422,7 +2419,7 @@ Cette annexe récapitule les points que la version précédente laissait ouverts
 | **Sujet** | **Décision** | **Détail** |
 |-----------------------|-----------------------------------------------------|-------------|
 | **Choix techniques** | | |
-| Langue du schéma | Code, routes et modèles Prisma en anglais ; tables et colonnes en français, reliées par `@map`. | § 7.7, § 11.2 |
+| Langue du schéma | Code, routes et types TypeScript en anglais ; tables et colonnes en français, reliées par des alias SQL. | § 7.7, § 11.2 |
 | Sessions et révocation | Sessions enregistrées en base, jeton de rafraîchissement haché et renouvelé à chaque usage, jeton d'accès de 15 minutes. | RG-17, § 8.3, Figure 8 |
 | Stockage des jetons | Jeton de rafraîchissement en cookie `httpOnly` ; jeton d'accès en mémoire. | § 8.3 |
 | Hors-ligne et non-divulgation | Seule l'étape courante est disponible hors-ligne ; une validation au plus en file ; la progression reprend en ligne. | RG-07, RG-15, Figure 10 |

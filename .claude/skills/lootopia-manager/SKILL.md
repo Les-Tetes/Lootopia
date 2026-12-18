@@ -47,7 +47,7 @@ Agents (defined in `.claude/agents/`): `lootopia-worker` (Opus) for implementati
 2. **review cycles** — **one agent = one cycle of one review type**. Types, in this order, each only if relevant:
    - **UI/UX** if `apps/web` screens change;
    - **performance** if API hot paths, front bundle or rendering change;
-   - **database** if the Prisma schema, migrations or queries change (with Skill `postgres-optimisation:postgres-optimisation`);
+   - **database** if the SQL schema, migrations or queries change (with Skill `postgres-optimisation:postgres-optimisation`);
    - **legal** if personal data processing, consent, retention or legal texts change (RGPD);
    - **security** always for code, and always **last**.
    MAJOR = exploitable security or privacy hole, data loss or corruption, wrong result in a normal flow, crash, or a legal text made false, with a concrete scenario; everything else is minor. Cycle 1 reviews the whole branch, cycle k≥2 only the diff since the previous cycle. Every finding is fixed (majors and minors) with tests. A cycle with a major → you launch a fresh agent for the next cycle of the same type; no major → move to the next type. Max 4 cycles per type; a major at cycle 4 → report to the user.

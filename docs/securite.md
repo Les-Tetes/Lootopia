@@ -90,7 +90,7 @@ Limites, à connaître :
 - Les journaux JSON (Pino) et l'identifiant de corrélation relèvent
   de P001-071 (#86) : ils reprendront ce masquage.
 
-Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P001-003).
+Une erreur de base de données (`DatabaseError` du pilote `pg`) n'est journalisée que par sa classe, son code SQLSTATE et sa pile (P001-003, P001-082) : son message et son détail peuvent reprendre des valeurs de la ligne.
 
 ## Revue OWASP Top 10:2025
 
@@ -115,7 +115,7 @@ Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P00
 | | Jetons, liens et clés de blocage stockés sous forme d'empreinte | Fait dans le modèle (colonnes d'empreinte, P001-002) ; usage : P001-010, P001-011, P001-015 (#25, #26, #30) |
 | | Secrets hors du dépôt (Gitleaks) | `.env` non versionné : fait ; Gitleaks en CI : P001-067 (#82) |
 | A05 – Injection | Validation des entrées par liste blanche (DTO / class-validator) | Fait (P001-003) |
-| | Requêtes paramétrées (Prisma) | Fait (P001-001, P001-002) |
+| | Requêtes SQL paramétrées (pilote `pg`, aucune valeur concaténée au texte SQL) | Fait (P001-001, P001-002, P001-082) |
 | | Échappement par React et CSP | React : fait ; CSP : ce ticket |
 | | Contrôle du type réel des fichiers reçus | Fait : P001-007 (#22, PR #107) |
 | A06 – Insecure Design | Validations vérifiées par le serveur, non-divulgation du parcours (RG-15) | Ticket futur : P001-046 à P001-050 (#61 à #65) |
@@ -129,7 +129,7 @@ Une erreur Prisma n'est journalisée que par sa classe, son code et sa pile (P00
 | A08 – Software or Data Integrity Failures | Branche protégée, relecture obligatoire avant fusion | Fait (§ 11.1, réglages du dépôt) |
 | | Pipeline obligatoire | Fait (workflows de qualité et de tests) |
 | | Images construites par la CI | Ticket futur : P001-069 (#84) |
-| | Migrations versionnées | Fait (Prisma Migrate, P001-001) |
+| | Migrations versionnées (fichiers SQL numérotés, empreinte SHA-256 vérifiée, P001-082) | Fait (P001-001, P001-082) |
 | A09 – Security Logging & Alerting Failures | Journal d'audit des actions d'administration | Table : fait (P001-002) ; écriture : tickets d'administration (#40 à #43, #73) |
 | | Journaux structurés sans donnée personnelle en clair | Masquage : ce ticket ; journaux JSON (Pino) : P001-071 (#86) |
 | | Alerte en cas d'indisponibilité ou de pic d'échecs de connexion | Ticket futur : P001-071 (#86) |

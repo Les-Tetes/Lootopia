@@ -1,0 +1,141 @@
+// Source Graphviz de la figure 2 du cahier des charges (§ 7.1), avec le type PostgreSQL de chaque
+// attribut (§ 7.2). Regénérer : dot -Tsvg docs/figures/src/mcd-comptes.dot -o docs/figures/mcd-comptes.svg
+graph G {
+  graph [fontname="Inter", rankdir=LR, nodesep=0.25, ranksep=0.6];
+  node [fontname="Inter", fontsize=8, fontcolor="#1a2233"];
+  edge [fontname="Inter", fontsize=8, fontcolor="#5b4a1a", color="#c8881a"];
+  node [shape=plain];
+
+  UTILISATEUR [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>UTILISATEUR</b></font></td></tr>
+    <tr><td align="left"><b><u>id_utilisateur</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">email</td><td align="left"><font color="#5b6780">varchar(254)</font></td></tr>
+    <tr><td align="left">mdp_hash</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">pseudo</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">avatar_url</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">solde_couronnes</td><td align="left"><font color="#5b6780">integer</font></td></tr>
+    <tr><td align="left">statut_compte</td><td align="left"><font color="#5b6780">statut_compte</font></td></tr>
+    <tr><td align="left">fin_suspension</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">motif_sanction</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">cgu_acceptees_le</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">derniere_connexion_le</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_creation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  ROLE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>ROLE</b></font></td></tr>
+    <tr><td align="left"><b><u>code_role</u></b></td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">libelle</td><td align="left"><font color="#5b6780">text</font></td></tr>
+  </table>>];
+  SESSION [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>SESSION</b></font></td></tr>
+    <tr><td align="left"><b><u>id_session</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">jeton_hash</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">agent_utilisateur</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_creation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_derniere_utilisation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_expiration</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_revocation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  JETON [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>JETON</b></font></td></tr>
+    <tr><td align="left"><b><u>id_jeton</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">type</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">jeton_hash</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">valeur_cible</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_expiration</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_utilisation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  CONSENTEMENT [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>CONSENTEMENT</b></font></td></tr>
+    <tr><td align="left"><b><u>id_consentement</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">type</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">accorde</td><td align="left"><font color="#5b6780">boolean</font></td></tr>
+    <tr><td align="left">date_consentement</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  DEMANDE_EXPORT [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>DEMANDE_EXPORT</b></font></td></tr>
+    <tr><td align="left"><b><u>id_export</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">statut</td><td align="left"><font color="#5b6780">statut_export</font></td></tr>
+    <tr><td align="left">date_demande</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_generation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">fichier_url</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">lien_hash</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">lien_expire_le</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  DEMANDE_ORGA [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>DEMANDE_ORGA</b></font></td></tr>
+    <tr><td align="left"><b><u>id_demande</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">motivation</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">statut</td><td align="left"><font color="#5b6780">statut_demande_orga</font></td></tr>
+    <tr><td align="left">date_demande</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_traitement</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  NOTE_ORGA [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>NOTE_ORGA</b></font></td></tr>
+    <tr><td align="left"><b><u>id_note</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">contenu</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_creation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  NOTIFICATION [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>NOTIFICATION</b></font></td></tr>
+    <tr><td align="left"><b><u>id_notification</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">type</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">message</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">lien_cible</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_creation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+    <tr><td align="left">date_lecture</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  JOURNAL_AUDIT [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>JOURNAL_AUDIT</b></font></td></tr>
+    <tr><td align="left"><b><u>id_action</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
+    <tr><td align="left">type_action</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">type_cible</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">id_cible</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">motif</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_action</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  PARAMETRE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
+    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>PARAMETRE</b></font></td></tr>
+    <tr><td align="left"><b><u>code_parametre</u></b></td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">valeur</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">date_modification</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
+  </table>>];
+  node [shape=ellipse, style=filled, fillcolor="#fcf3df", color="#c8881a", fontcolor="#5b4a1a"];
+
+  posseder [label="POSSÉDER"];
+  ouvrir [label="OUVRIR"];
+  detenir [label="DÉTENIR"];
+  donner [label="DONNER"];
+  demander [label="DEMANDER"];
+  soumettre [label="SOUMETTRE"];
+  traiter [label="TRAITER (admin)"];
+  rediger [label="RÉDIGER (orga)"];
+  concerner [label="CONCERNER (joueur)"];
+  recevoir [label="RECEVOIR"];
+  tracer [label="TRACER"];
+  modifier [label="MODIFIER (admin)"];
+  UTILISATEUR -- posseder [label="1,n"];
+  UTILISATEUR -- ouvrir [label="0,n"];
+  UTILISATEUR -- detenir [label="0,n"];
+  UTILISATEUR -- donner [label="0,n"];
+  UTILISATEUR -- demander [label="0,n"];
+  UTILISATEUR -- soumettre [label="0,n"];
+  UTILISATEUR -- traiter [label="0,n"];
+  UTILISATEUR -- rediger [label="0,n"];
+  UTILISATEUR -- concerner [label="0,n"];
+  UTILISATEUR -- recevoir [label="0,n"];
+  UTILISATEUR -- tracer [label="0,n"];
+  UTILISATEUR -- modifier [label="0,n"];
+  ROLE -- posseder [label="0,n"];
+  SESSION -- ouvrir [label="1,1"];
+  JETON -- detenir [label="1,1"];
+  CONSENTEMENT -- donner [label="1,1"];
+  DEMANDE_EXPORT -- demander [label="1,1"];
+  DEMANDE_ORGA -- soumettre [label="1,1"];
+  DEMANDE_ORGA -- traiter [label="0,1"];
+  NOTE_ORGA -- rediger [label="1,1"];
+  NOTE_ORGA -- concerner [label="1,1"];
+  NOTIFICATION -- recevoir [label="1,1"];
+  JOURNAL_AUDIT -- tracer [label="1,1"];
+  PARAMETRE -- modifier [label="0,1"];
+}
