@@ -60,6 +60,7 @@ export type RotationOutcome =
 
 interface LockedSession {
   tokenHash: string;
+  previousTokenHash: string | null;
   revokedAt: Date | null;
   expiresAt: Date;
   userId: string;
@@ -190,13 +191,14 @@ export class AuthRepository {
 
   /*
   Rotation of the refresh token (RG-17, Figure 8), in one transaction. The session row is locked
-  (FOR UPDATE): two refreshes with the same token run one after the other, and the second finds a
-  hash that is no longer current. A token that is not the current one closes the session (reuse).
+  (FOR UPDATE): two refreshes with the same token run one after the other, and the second finds it as
+  the previous hash. The previous token closes the session (reuse); any other wrong secret is only refused.
   */
   public async rotateSession(rotation: SessionRotation): Promise<RotationOutcome> {
     return await this.database.transaction(async (transaction) => {
       const [session] = await transaction.query<LockedSession>(
-        `SELECT s.jeton_hash AS "tokenHash", s.date_revocation AS "revokedAt",
+        `SELECT s.jeton_hash AS "tokenHash", s.jeton_hash_precedent AS "previousTokenHash",
+                s.date_revocation AS "revokedAt",
                 s.date_expiration AS "expiresAt", s.id_utilisateur AS "userId", u.pseudo AS "nickname",
                 u.statut_compte::text AS "accountStatus", u.fin_suspension AS "suspensionEndsAt"
          FROM session s JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur
@@ -210,12 +212,18 @@ export class AuthRepository {
       if (session.revokedAt !== null || session.expiresAt.getTime() <= rotation.now.getTime()) {
         return { status: 'CLOSED' };
       }
-      if (session.tokenHash !== rotation.presentedHash) {
+      // The token replaced by the last renewal comes back: stolen or replayed, the session closes.
+      if (session.previousTokenHash === rotation.presentedHash) {
         await transaction.query('UPDATE session SET date_revocation = $2 WHERE id_session = $1', [
           rotation.sessionId,
           rotation.now,
         ]);
         return { status: 'REUSED' };
+      }
+      // A secret never issued for this session (or older than the last renewal): refused, but the session
+      // is left as it is, so that knowing a session id is not enough to close it.
+      if (session.tokenHash !== rotation.presentedHash) {
+        return { status: 'UNKNOWN' };
       }
       const account = { ...session, accountStatus: toAccountStatus(session.accountStatus) };
       if (!isAccountActive(account, rotation.now)) {
@@ -223,7 +231,8 @@ export class AuthRepository {
       }
       // The new token is valid 30 days: the session lasts as long as its cookie (RG-17).
       await transaction.query(
-        `UPDATE session SET jeton_hash = $2, date_derniere_utilisation = $3, date_expiration = $4
+        `UPDATE session SET jeton_hash_precedent = jeton_hash, jeton_hash = $2,
+                date_derniere_utilisation = $3, date_expiration = $4
          WHERE id_session = $1`,
         [rotation.sessionId, rotation.next.tokenHash, rotation.now, rotation.next.expiresAt],
       );

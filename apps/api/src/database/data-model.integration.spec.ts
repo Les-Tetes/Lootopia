@@ -97,6 +97,7 @@ describe('data model: secret columns', () => {
       'posseder.code_role',
       'role.code_role',
       'session.jeton_hash',
+      'session.jeton_hash_precedent',
       'tentative.photo_url', // photo sent as an answer, not a secret
       'utilisateur.avatar_url',
       'utilisateur.mdp_hash',

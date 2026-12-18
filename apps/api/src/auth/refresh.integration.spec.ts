@@ -8,6 +8,7 @@ const auth = useAuthTestApp();
 
 interface SessionRow {
   tokenHash: string;
+  previousTokenHash: string | null;
   lastUsedAt: Date;
   expiresAt: Date;
   revokedAt: Date | null;
@@ -15,7 +16,8 @@ interface SessionRow {
 
 async function readSession(userId: string): Promise<SessionRow> {
   const [session] = await auth.database().query<SessionRow>(
-    `SELECT jeton_hash AS "tokenHash", date_derniere_utilisation AS "lastUsedAt",
+    `SELECT jeton_hash AS "tokenHash", jeton_hash_precedent AS "previousTokenHash",
+              date_derniere_utilisation AS "lastUsedAt",
               date_expiration AS "expiresAt", date_revocation AS "revokedAt"
        FROM session WHERE id_utilisateur = $1`,
     [userId],
@@ -55,6 +57,7 @@ describe('POST /auth/refresh: rotation (RG-17)', () => {
     expect(newCookie.split('.', 1)[0]).toBe(player.refreshToken.split('.', 1)[0]);
     const after = await readSession(player.id);
     expect(after.tokenHash).not.toBe(before.tokenHash);
+    expect(after.previousTokenHash).toBe(before.tokenHash);
     expect(after.lastUsedAt.getTime()).toBeGreaterThan(before.lastUsedAt.getTime());
     expect(after.expiresAt.getTime()).toBeGreaterThan(before.expiresAt.getTime());
     expect(after.revokedAt).toBeNull();
@@ -112,9 +115,52 @@ describe('POST /auth/refresh: reused token (RG-17)', () => {
       auth.refresh(player.refreshToken),
     ]);
 
-    const succeeded = responses.filter((response) => response.status === 200);
-    expect(succeeded.length).toBeLessThanOrEqual(1);
-    expect(responses.some((response) => response.status === 401)).toBe(true);
+    const statuses = responses.map((response) => response.status).toSorted((a, b) => a - b);
+    expect(statuses).toEqual([200, 401]);
+    // The second one presents the token the first one replaced: a reuse, the session closes.
+    const session = await readSession(player.id);
+    expect(session.revokedAt).not.toBeNull();
+  });
+
+  it('refresh_twoConcurrentRequestsWithAWrongSecret_leaveTheSessionUsable', async () => {
+    const player = await auth.registeredPlayer();
+    const forged = `${player.refreshToken.split('.', 1)[0] ?? ''}.${'f'.repeat(43)}`;
+
+    const responses = await Promise.all([auth.refresh(forged), auth.refresh(forged)]);
+
+    expect(responses.map((response) => response.status)).toEqual([401, 401]);
+    const valid = await auth.refresh(player.refreshToken);
+    expect(valid.status).toBe(200);
+  });
+});
+
+describe('POST /auth/refresh: secret that was never the previous one (RG-17)', () => {
+  it('refresh_validSessionIdWithUnknownSecret_returns401ClearsCookieAndLeavesTheSession', async () => {
+    const player = await auth.registeredPlayer();
+    const before = await readSession(player.id);
+    const forged = `${player.refreshToken.split('.', 1)[0] ?? ''}.${'f'.repeat(43)}`;
+
+    const response = await auth.refresh(forged);
+
+    expect(response.status).toBe(401);
+    expectClearedCookie(response);
+    expect(await readSession(player.id)).toEqual(before);
+    const valid = await auth.refresh(player.refreshToken);
+    expect(valid.status).toBe(200);
+  });
+
+  it('refresh_tokenTwoRenewalsOld_returns401WithoutClosingTheSession', async () => {
+    const player = await auth.registeredPlayer();
+    const first = await auth.refresh(player.refreshToken);
+    const second = await auth.refresh(refreshCookieOf(first));
+
+    const response = await auth.refresh(player.refreshToken);
+
+    expect(response.status).toBe(401);
+    const session = await readSession(player.id);
+    expect(session.revokedAt).toBeNull();
+    const current = await auth.refresh(refreshCookieOf(second));
+    expect(current.status).toBe(200);
   });
 });
 

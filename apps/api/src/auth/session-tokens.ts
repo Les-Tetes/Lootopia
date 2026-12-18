@@ -48,7 +48,8 @@ export function hashRefreshToken(value: string): string {
 /*
 Value of the refresh cookie: "<session id>.<random secret>". The id names the session to read (one
 lookup by primary key, cahier Figure 8); the hash of the secret is compared with session.jeton_hash.
-A secret that is not the current one of its session is a reused (stolen) token: the session closes.
+The secret replaced by the last renewal (jeton_hash_precedent) is a reused (stolen) token: the session
+closes. Any other secret is refused without touching the session.
 */
 const REFRESH_COOKIE_VALUE =
   /^([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})\.([\w-]{43})$/u;
