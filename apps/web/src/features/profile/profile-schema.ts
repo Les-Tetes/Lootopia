@@ -9,17 +9,15 @@ export const AVATAR_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'imag
 export const AVATAR_RULES_MESSAGE =
   'L’avatar doit être une image JPEG, PNG ou WebP de 5 Mo au plus.';
 
+export function isAcceptableAvatar(file: File): boolean {
+  return AVATAR_TYPES.includes(file.type) && file.size <= MAX_AVATAR_BYTES;
+}
+
 export const profileSchema = z.object({
   // Same rules as at sign-up (CU1.1).
   nickname: registerSchema.shape.nickname,
   // Checked here to answer at once; the API checks the content of the file again.
-  avatar: z
-    .instanceof(File)
-    .refine(
-      (file) => AVATAR_TYPES.includes(file.type) && file.size <= MAX_AVATAR_BYTES,
-      AVATAR_RULES_MESSAGE,
-    )
-    .nullable(),
+  avatar: z.instanceof(File).refine(isAcceptableAvatar, AVATAR_RULES_MESSAGE).nullable(),
   geolocation: z.boolean(),
   notificationsEmail: z.boolean(),
 });

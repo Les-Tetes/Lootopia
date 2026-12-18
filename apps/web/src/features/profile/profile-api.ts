@@ -47,44 +47,76 @@ export async function fetchProfile(signal?: AbortSignal): Promise<Profile> {
 }
 
 /**
-Saves the changes, the nickname first: a nickname already used stops the save before anything else is changed.
-Returns the profile as saved.
+A part of the profile saved by « Enregistrer ».
 */
-export async function saveProfile(changes: ProfileChanges): Promise<Profile | undefined> {
+export type SavedPart = 'nickname' | 'avatar' | 'preferences';
+
+/**
+A request failed after others were saved: `saved` tells which parts are stored, `reason` is the failure.
+*/
+export class PartialSaveError extends Error {
+  public readonly saved: readonly SavedPart[];
+  public readonly reason: unknown;
+
+  public constructor(reason: unknown, saved: readonly SavedPart[]) {
+    super('Some changes were saved before a request failed');
+    this.name = 'PartialSaveError';
+    this.reason = reason;
+    this.saved = saved;
+  }
+}
+
+/**
+Saves the changes, the nickname first: a nickname already used stops the save before anything else is changed.
+`onStepSaved` receives the profile as stored after each request; when a later request fails, the error
+tells which parts were saved (`PartialSaveError`). Returns the profile as saved.
+*/
+export async function saveProfile(
+  changes: ProfileChanges,
+  onStepSaved?: (profile: Profile) => void,
+): Promise<Profile | undefined> {
   let saved: Profile | undefined;
+  const savedParts: SavedPart[] = [];
+  const save = async (part: SavedPart, request: () => Promise<Profile>): Promise<void> => {
+    try {
+      saved = await request();
+    } catch (error: unknown) {
+      throw savedParts.length === 0 ? error : new PartialSaveError(error, savedParts);
+    }
+    savedParts.push(part);
+    onStepSaved?.(saved);
+  };
   if (changes.nickname !== undefined) {
-    saved = await api.request<Profile>('PATCH', '/me', { nickname: changes.nickname });
+    const nickname = changes.nickname;
+    await save('nickname', async () => await api.request<Profile>('PATCH', '/me', { nickname }));
   }
   if (changes.avatar !== undefined) {
     const form = new FormData();
     form.append('file', changes.avatar);
-    saved = await api.request<Profile>('PUT', '/me/avatar', form);
+    await save('avatar', async () => await api.request<Profile>('PUT', '/me/avatar', form));
   }
   if (changes.geolocation !== undefined || changes.notificationsEmail !== undefined) {
-    saved = await api.request<Profile>('PUT', '/me/consents', {
+    const consents = {
       geolocation: changes.geolocation,
       notificationsEmail: changes.notificationsEmail,
-    });
+    };
+    await save(
+      'preferences',
+      async () => await api.request<Profile>('PUT', '/me/consents', consents),
+    );
   }
   return saved;
 }
 
 /**
-Saves the changes and keeps the cached profile in step. When a request fails after others were saved
-(nickname saved, image refused), the cached profile is marked stale: the profile page reads it again.
+Saves the changes and keeps the cached profile in step after each request: when a later request fails
+(nickname saved, image refused), the form compares the inputs with what is really stored.
 */
 export async function saveProfileAndCache(
   queryClient: QueryClient,
   changes: ProfileChanges,
 ): Promise<void> {
-  try {
-    const saved = await saveProfile(changes);
-    if (saved !== undefined) {
-      queryClient.setQueryData(profileQueryKey(), saved);
-    }
-  } catch (error: unknown) {
-    // `refetchType: 'none'`: the form keeps the profile it started from until the user leaves it.
-    await queryClient.invalidateQueries({ queryKey: profileQueryKey(), refetchType: 'none' });
-    throw error;
-  }
+  await saveProfile(changes, (profile) => {
+    queryClient.setQueryData(profileQueryKey(), profile);
+  });
 }

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { pathSegment } from '@/lib/api-client';
 
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 
 export interface ProtectedImageProperties {
   /**
@@ -12,9 +12,18 @@ export interface ProtectedImageProperties {
   fileId: string;
   alt: string;
   className?: string;
+  /**
+  Shown instead of the failure message when the file cannot be loaded.
+  */
+  fallback?: ReactNode;
 }
 
-function LoadedImage({ fileId, alt, className }: Readonly<ProtectedImageProperties>): JSX.Element {
+function LoadedImage({
+  fileId,
+  alt,
+  className,
+  fallback,
+}: Readonly<ProtectedImageProperties>): JSX.Element {
   const [source, setSource] = useState<string | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
 
@@ -46,6 +55,9 @@ function LoadedImage({ fileId, alt, className }: Readonly<ProtectedImageProperti
 
   if (source !== null) {
     return <img src={source} alt={alt} className={className} />;
+  }
+  if (hasFailed && fallback !== undefined) {
+    return <>{fallback}</>;
   }
   if (hasFailed) {
     return (

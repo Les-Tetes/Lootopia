@@ -10,17 +10,19 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 
 import { aProfile } from '@/features/profile/profile-test-data';
 import { api } from '@/lib/api';
 
 import { ProfilePage } from './ProfilePage';
 
+import type { AnyRouter } from '@tanstack/react-router';
+
 const request = jest.spyOn(api, 'request');
 const requestBlob = jest.spyOn(api, 'requestBlob');
 
-async function renderPage(url: string): Promise<void> {
+async function renderPageWithoutWaiting(url: string): Promise<AnyRouter> {
   const rootRoute = createRootRoute();
   const profileRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -40,7 +42,14 @@ async function renderPage(url: string): Promise<void> {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  await screen.findByRole('status');
+  return router;
+}
+
+async function renderPage(url: string): Promise<AnyRouter> {
+  const router = await renderPageWithoutWaiting(url);
   await screen.findByRole('heading', { level: 1 });
+  return router;
 }
 
 afterEach(() => {
@@ -60,7 +69,7 @@ describe('ProfilePage', () => {
     expect(screen.getByRole('link', { name: 'Modifier mon profil' }).getAttribute('href')).toBe(
       '/profile/edit',
     );
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 
   it('render_profileWithAvatar_showsTheAvatarImage', async () => {
@@ -80,7 +89,32 @@ describe('ProfilePage', () => {
 
     await renderPage('/profile?saved=true');
 
+    const status = await screen.findByRole('status');
+    await waitFor(() => {
+      expect(status.textContent).toBe('Votre profil a été enregistré.');
+    });
+  });
+
+  it('render_afterSave_removesTheParameterSoThatAReloadDoesNotConfirmAgain', async () => {
+    request.mockResolvedValue(aProfile());
+
+    const router = await renderPage('/profile?saved=true');
+
+    await waitFor(() => {
+      expect(router.state.location.href).toBe('/profile');
+    });
     expect(screen.getByRole('status').textContent).toBe('Votre profil a été enregistré.');
+  });
+
+  it('render_loading_announcesItInTheLiveRegion', async () => {
+    request.mockReturnValue(
+      new Promise(() => {
+        // never settles
+      }),
+    );
+    await renderPageWithoutWaiting('/profile');
+
+    expect(screen.getByRole('status').textContent).toBe('Chargement du profil…');
   });
 
   it('render_loadingFailed_saysSo', async () => {

@@ -59,8 +59,9 @@ test('le joueur modifie son pseudo', async ({ page }) => {
   await page.getByLabel('Pseudo').fill('Pirate');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
 
-  await expect(page).toHaveURL('/profile?saved=true');
   await expect(page.getByRole('status')).toHaveText('Votre profil a été enregistré.');
+  // The confirmation is shown once: the parameter leaves the address.
+  await expect(page).toHaveURL('/profile');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pirate');
 });
 
@@ -76,4 +77,33 @@ test('quitter le formulaire modifié demande confirmation', async ({ page }) => 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Continuer la saisie' }).click();
   await expect(page.getByLabel('Pseudo')).toHaveValue('Pirate');
+});
+
+test('le dialogue de sortie se ferme avec Échap et rend le focus au lien', async ({ page }) => {
+  await stubApi(page);
+  await signInAndOpenTheForm(page);
+  await page.getByLabel('Pseudo').fill('Pirate');
+  const back = page.getByRole('link', { name: '← Profil' });
+  await back.click();
+  await expect(page.getByRole('button', { name: 'Continuer la saisie' })).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Continuer la saisie' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  await expect(back).toBeFocused();
+  await expect(page.getByLabel('Pseudo')).toHaveValue('Pirate');
+});
+
+test('enregistrer sans modification ne confirme rien', async ({ page }) => {
+  await stubApi(page);
+  await signInAndOpenTheForm(page);
+
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+
+  await expect(page).toHaveURL('/profile');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explorateur');
+  await expect(page.getByRole('status')).toBeEmpty();
 });

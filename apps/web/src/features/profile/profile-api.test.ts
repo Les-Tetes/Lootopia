@@ -4,7 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { startSession } from '@/features/auth/auth-session';
 import { api } from '@/lib/api';
 
-import { profileQueryKey, saveProfile, saveProfileAndCache } from './profile-api';
+import { PartialSaveError, profileQueryKey, saveProfile, saveProfileAndCache } from './profile-api';
 import { aProfile } from './profile-test-data';
 
 const request = jest.spyOn(api, 'request');
@@ -70,18 +70,32 @@ describe('saveProfileAndCache', () => {
     expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
   });
 
-  it('saveProfileAndCache_laterRequestFails_marksTheCachedProfileStale', async () => {
+  it('saveProfileAndCache_laterRequestFails_keepsTheProfileSavedSoFar', async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(profileQueryKey(), aProfile());
     request.mockResolvedValueOnce(aProfile({ nickname: 'Pirate' }));
     request.mockRejectedValueOnce(new Error('image refused'));
     const avatar = new File(['not an image'], 'avatar.png', { type: 'image/png' });
 
-    await expect(saveProfileAndCache(queryClient, { nickname: 'Pirate', avatar })).rejects.toThrow(
-      'image refused',
-    );
+    await expect(
+      saveProfileAndCache(queryClient, { nickname: 'Pirate', avatar }),
+    ).rejects.toBeInstanceOf(PartialSaveError);
 
-    expect(queryClient.getQueryState(profileQueryKey())?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryData(profileQueryKey())).toEqual(aProfile({ nickname: 'Pirate' }));
+  });
+});
+
+describe('saveProfile: partial save', () => {
+  it('saveProfile_laterRequestFails_tellsWhichPartsAreSaved', async () => {
+    request.mockResolvedValueOnce(aProfile({ nickname: 'Pirate' }));
+    request.mockRejectedValueOnce(new Error('image refused'));
+    const avatar = new File(['x'], 'avatar.png', { type: 'image/png' });
+
+    await expect(saveProfile({ nickname: 'Pirate', avatar })).rejects.toMatchObject({
+      name: 'PartialSaveError',
+      saved: ['nickname'],
+      reason: new Error('image refused'),
+    });
   });
 });
 
