@@ -183,9 +183,12 @@ accepted; the login updates `derniere_connexion_le`.
   development server from a phone on a LAN address, set `PWA_ORIGIN` to that address.
 - **PWA.** At the first route of a page load, the PWA calls `/auth/refresh` once, so a reload keeps the user logged in
   (a visitor without session stays on the public pages). On a 401 of any other route, the API client renews once and
-  sends the call again; a second 401 is not renewed (no loop). A refused renewal (401, 403) clears the session and
-  loads `/login`; a network error keeps it. Concurrent renewals share one request, and the tabs of the browser take
+  sends the call again; a second 401 is not renewed (no loop) and, like a refused renewal (401, 403), clears the
+  session and loads `/login`. A network error, a 5xx or a 429 keeps the session, without redirect (offline use). Concurrent renewals share one request, and the tabs of the browser take
   turns through the Web Locks API, so that two tabs never present the same token (which would close the session).
+  Web Locks exist in secure contexts only (https, localhost): over plain http on a LAN address, two tabs refreshing
+  together can still close the session. A refresh whose answer is lost (network cut after the server committed)
+  leaves the old token in the browser: the next refresh is then taken for a reuse and closes the session.
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,
