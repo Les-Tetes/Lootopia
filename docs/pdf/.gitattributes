@@ -1,0 +1,2 @@
+# The script runs in bash: a CRLF checkout (core.autocrlf on Windows) would break it.
+*.sh text eol=lf
