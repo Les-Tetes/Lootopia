@@ -10,7 +10,9 @@ outside the version prefix for the supervision: `GET /health`.
 
 ## Errors
 
-Every error is answered as *Problem Details* (RFC 9457) with the type `application/problem+json`:
+Every error is answered as *Problem Details* (RFC 9457) with the type `application/problem+json`,
+under `/api/v1` and outside it: an unknown route (for example `GET /nope`) answers a 404 problem, never
+an HTML page:
 
 ```json
 {
@@ -25,7 +27,8 @@ Every error is answered as *Problem Details* (RFC 9457) with the type `applicati
 ```
 
 - `title` is the HTTP status text, `instance` the request path, without the query string (which may
-  carry personal data; it is also removed from the `detail` of an unknown route).
+  carry personal data). An unknown route answers the fixed `detail` "The requested route does not
+  exist.", which never repeats the request.
 - `code` is a stable application code. By default it is derived from the status (`NOT_FOUND`,
   `CONFLICT`...); a module gives its own code in the exception body:
   `throw new ConflictException({ code: 'HUNT_LOCKED', detail: 'The hunt is locked.' })`.
