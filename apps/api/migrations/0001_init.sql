@@ -350,8 +350,6 @@ CREATE TABLE "obtenir" (
 );
 
 -- CreateIndex
-
--- CreateIndex
 CREATE UNIQUE INDEX "session_jeton_hash_key" ON "session"("jeton_hash");
 
 -- CreateIndex
@@ -474,10 +472,6 @@ CREATE INDEX "badge_id_chasse_idx" ON "badge"("id_chasse");
 
 -- CreateIndex
 CREATE INDEX "obtenir_id_badge_idx" ON "obtenir"("id_badge");
-
--- AddForeignKey
-
--- AddForeignKey
 
 -- AddForeignKey
 ALTER TABLE "session" ADD CONSTRAINT "session_id_utilisateur_fkey" FOREIGN KEY ("id_utilisateur") REFERENCES "utilisateur"("id_utilisateur") ON DELETE RESTRICT ON UPDATE CASCADE;

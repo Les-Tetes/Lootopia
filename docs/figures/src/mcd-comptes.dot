@@ -19,16 +19,12 @@ graph G {
     <tr><td align="left">avatar_url</td><td align="left"><font color="#5b6780">text</font></td></tr>
     <tr><td align="left">solde_couronnes</td><td align="left"><font color="#5b6780">integer</font></td></tr>
     <tr><td align="left">statut_compte</td><td align="left"><font color="#5b6780">statut_compte</font></td></tr>
+    <tr><td align="left">role</td><td align="left"><font color="#5b6780">smallint</font></td></tr>
     <tr><td align="left">fin_suspension</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
     <tr><td align="left">motif_sanction</td><td align="left"><font color="#5b6780">text</font></td></tr>
     <tr><td align="left">cgu_acceptees_le</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
     <tr><td align="left">derniere_connexion_le</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
     <tr><td align="left">date_creation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
-  </table>>];
-  ROLE [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
-    <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>ROLE</b></font></td></tr>
-    <tr><td align="left"><b><u>code_role</u></b></td><td align="left"><font color="#5b6780">text</font></td></tr>
-    <tr><td align="left">libelle</td><td align="left"><font color="#5b6780">text</font></td></tr>
   </table>>];
   SESSION [label=<<table border="1" color="#7a8499" cellborder="0" cellspacing="0" cellpadding="2">
     <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>SESSION</b></font></td></tr>
@@ -106,7 +102,6 @@ graph G {
   </table>>];
   node [shape=ellipse, style=filled, fillcolor="#fcf3df", color="#c8881a", fontcolor="#5b4a1a"];
 
-  posseder [label="POSSÉDER"];
   ouvrir [label="OUVRIR"];
   detenir [label="DÉTENIR"];
   donner [label="DONNER"];
@@ -118,7 +113,6 @@ graph G {
   recevoir [label="RECEVOIR"];
   tracer [label="TRACER"];
   modifier [label="MODIFIER (admin)"];
-  posseder -- UTILISATEUR [label="1,n"];
   ouvrir -- UTILISATEUR [label="0,n"];
   detenir -- UTILISATEUR [label="0,n"];
   donner -- UTILISATEUR [label="0,n"];
@@ -130,7 +124,6 @@ graph G {
   recevoir -- UTILISATEUR [label="0,n"];
   UTILISATEUR -- tracer [label="0,n"];
   UTILISATEUR -- modifier [label="0,n"];
-  ROLE -- posseder [label="0,n"];
   SESSION -- ouvrir [label="1,1"];
   JETON -- detenir [label="1,1"];
   CONSENTEMENT -- donner [label="1,1"];

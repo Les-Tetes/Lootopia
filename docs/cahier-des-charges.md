@@ -1642,17 +1642,17 @@ Postcondition
 
 ## 7.1 Modèle conceptuel
 
-Le modèle compte vingt-quatre relations, auxquelles s'ajoute une table technique (§ 7.2). Pour rester lisible à l'impression, il est présenté en deux vues qui partagent l'entité UTILISATEUR : les comptes, la sécurité et l'administration d'une part (Figure 2), les chasses et le jeu d'autre part (Figure 3). Chaque attribut y porte son type PostgreSQL, détaillé dans le schéma relationnel du § 7.2 ; les sources Graphviz des deux figures sont dans `docs/figures/src`.
+Le modèle compte vingt-deux relations, auxquelles s'ajoute une table technique (§ 7.2). Pour rester lisible à l'impression, il est présenté en deux vues qui partagent l'entité UTILISATEUR : les comptes, la sécurité et l'administration d'une part (Figure 2), les chasses et le jeu d'autre part (Figure 3). Chaque attribut y porte son type PostgreSQL, détaillé dans le schéma relationnel du § 7.2 ; les sources Graphviz des deux figures sont dans `docs/figures/src`.
 
 | **Vue** | **Entités** | **Associations porteuses de données** |
 |--------------|--------------------------------------------|-----------------|
-| Figure 2 – Comptes, sécurité et administration | UTILISATEUR, ROLE, SESSION, JETON, CONSENTEMENT, DEMANDE_EXPORT, DEMANDE_ORGA, NOTE_ORGA, NOTIFICATION, JOURNAL_AUDIT, PARAMETRE | – |
+| Figure 2 – Comptes, sécurité et administration | UTILISATEUR, SESSION, JETON, CONSENTEMENT, DEMANDE_EXPORT, DEMANDE_ORGA, NOTE_ORGA, NOTIFICATION, JOURNAL_AUDIT, PARAMETRE | – |
 | Figure 3 – Chasses et jeu | UTILISATEUR (rappel), CHASSE, ETAPE, INDICE, OPTION_QCM, PARTICIPATION, TENTATIVE, BADGE, SIGNALEMENT | FILTRER, VALIDER, RÉVÉLER, OBTENIR |
 
 Les cardinalités suivent la notation Merise : elles se lisent du côté de l'entité. « 0,n » près d'UTILISATEUR, sur l'association OUVRIR, signifie qu'un utilisateur ouvre de zéro à plusieurs sessions ; « 1,1 » près de SESSION, qu'une session appartient à un utilisateur et à un seul.
 
 ::: paysage
-![Figure 2 – Modèle conceptuel de données : comptes, sécurité et administration](figures/mcd-comptes.svg){.fig-page alt="Modèle conceptuel, première vue : UTILISATEUR, ROLE, SESSION, JETON, CONSENTEMENT, DEMANDE_EXPORT, DEMANDE_ORGA, NOTE_ORGA, NOTIFICATION, JOURNAL_AUDIT et PARAMETRE, avec leurs attributs et le type PostgreSQL de chacun, leurs associations et cardinalités."}
+![Figure 2 – Modèle conceptuel de données : comptes, sécurité et administration](figures/mcd-comptes.svg){.fig-page alt="Modèle conceptuel, première vue : UTILISATEUR, SESSION, JETON, CONSENTEMENT, DEMANDE_EXPORT, DEMANDE_ORGA, NOTE_ORGA, NOTIFICATION, JOURNAL_AUDIT et PARAMETRE, avec leurs attributs et le type PostgreSQL de chacun, leurs associations et cardinalités."}
 :::
 
 ::: paysage
