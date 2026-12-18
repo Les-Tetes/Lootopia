@@ -1,0 +1,487 @@
+/* Print stylesheet of the PDF documents (docs/pdf/build-pdf.sh, rendered by Chrome).
+   The running header text is set by template.html from the document metadata. */
+
+:root {
+  --accent: #17406b;
+  --accent-light: #2f6fae;
+  --border: #d3d9e0;
+  --shade: #f3f6f9;
+  --muted: #5b6672;
+  --text: #1c2430;
+  --low: #dff0e1;
+  --moderate: #fdf0c8;
+  --high: #f8d3cf;
+}
+
+@page {
+  size: A4;
+  margin: 22mm 18mm 20mm;
+
+  @top-left {
+    font:
+      7.5pt 'Segoe UI',
+      Arial,
+      sans-serif;
+    color: var(--muted);
+    vertical-align: bottom;
+    padding-bottom: 3mm;
+  }
+
+  @bottom-right {
+    content: counter(page) ' / ' counter(pages);
+    font:
+      7.5pt 'Segoe UI',
+      Arial,
+      sans-serif;
+    color: var(--muted);
+    vertical-align: top;
+    padding-top: 3mm;
+  }
+}
+
+/* The cover page has no margin, header nor page number. */
+@page :first {
+  margin: 0;
+
+  @top-left {
+    content: none;
+  }
+
+  @bottom-right {
+    content: none;
+  }
+}
+
+@page paysage {
+  size: A4 landscape;
+  margin: 18mm 16mm 16mm;
+}
+
+html {
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.5;
+  color: var(--text);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ Cover */
+
+.couverture {
+  display: flex;
+  flex-direction: column;
+  height: 297mm;
+  break-after: page;
+}
+
+.couverture .bandeau {
+  display: flex;
+  align-items: flex-end;
+  height: 95mm;
+  padding: 0 22mm 9mm;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+}
+
+.couverture .type-document {
+  margin: 0;
+  font-size: 11pt;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.couverture .corps {
+  flex: 1;
+  padding: 22mm 22mm 0;
+}
+
+.couverture .titre {
+  margin: 0;
+  font-size: 46pt;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.couverture .description {
+  max-width: 130mm;
+  margin: 8mm 0 0;
+  padding-left: 5mm;
+  font-size: 13pt;
+  line-height: 1.4;
+  color: var(--muted);
+  border-left: 3px solid var(--accent-light);
+}
+
+.cartouche {
+  display: grid;
+  grid-template-columns: 28mm 1fr;
+  gap: 2.5mm 6mm;
+  margin: 0 22mm 22mm;
+  padding: 7mm 8mm;
+  font-size: 9pt;
+  background: var(--shade);
+  border-top: 3px solid var(--accent);
+}
+
+.cartouche dt {
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 7.5pt;
+  padding-top: 0.6mm;
+}
+
+.cartouche dd {
+  margin: 0;
+}
+
+/* ------------------------------------------------------ Table of contents */
+
+.sommaire {
+  break-after: page;
+}
+
+.sommaire ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sommaire h1 {
+  margin-bottom: 5mm;
+}
+
+.sommaire li {
+  margin: 0;
+}
+
+.sommaire > ul > li {
+  margin-top: 1.8mm;
+}
+
+.sommaire > ul > li > a {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.sommaire ul ul {
+  padding-left: 7mm;
+}
+
+.sommaire ul ul a {
+  font-size: 8.5pt;
+}
+
+/* Title, dotted leader, then the page number written by toc-pages.py. */
+.sommaire a {
+  display: flex;
+  align-items: baseline;
+  gap: 2mm;
+  padding: 0.15mm 0;
+  line-height: 1.4;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sommaire a[data-page]::before {
+  content: '';
+  flex: 1;
+  order: 1;
+  border-bottom: 1px dotted #9aa5b1;
+}
+
+.sommaire a[data-page]::after {
+  content: attr(data-page);
+  order: 2;
+  min-width: 7mm;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- Headings */
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--accent);
+  line-height: 1.25;
+  break-after: avoid;
+  break-inside: avoid;
+}
+
+h1 {
+  margin: 0 0 8mm;
+  padding-bottom: 3mm;
+  font-size: 22pt;
+  font-weight: 700;
+  border-bottom: 3px solid var(--accent);
+}
+
+main > h1,
+.nouvelle-page {
+  break-before: page;
+}
+
+h2 {
+  margin: 9mm 0 3mm;
+  font-size: 14pt;
+  font-weight: 650;
+}
+
+h3 {
+  margin: 7mm 0 2.5mm;
+  padding-left: 2.5mm;
+  font-size: 11pt;
+  font-weight: 650;
+  border-left: 3px solid var(--accent-light);
+}
+
+/* Bold paragraphs used as small titles ("Scénario nominal"). */
+p > strong:only-child {
+  color: var(--accent);
+}
+
+p,
+li {
+  orphans: 3;
+  widows: 3;
+}
+
+p {
+  margin: 0 0 2.5mm;
+}
+
+ul,
+ol {
+  margin: 0 0 3mm;
+  padding-left: 6mm;
+}
+
+li {
+  margin-bottom: 1mm;
+}
+
+li::marker {
+  color: var(--accent-light);
+}
+
+/* An introduction ending with a colon stays with what it introduces. */
+p:has(+ table),
+p:has(+ div),
+p:has(+ figure),
+p:has(+ ul),
+p:has(+ ol) {
+  break-after: avoid;
+}
+
+a {
+  color: var(--accent-light);
+  text-decoration: none;
+}
+
+.underline,
+u {
+  text-decoration: underline;
+  text-underline-offset: 1.5px;
+}
+
+code {
+  font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+  font-size: 0.88em;
+  padding: 0.2mm 0.8mm;
+  background: var(--shade);
+  border-radius: 2px;
+}
+
+pre {
+  margin: 3mm 0 5mm;
+  padding: 4mm 5mm;
+  font-size: 8pt;
+  line-height: 1.45;
+  background: var(--shade);
+  border-left: 3px solid var(--accent-light);
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+}
+
+/* ------------------------------------------------------------------ Tables */
+
+table {
+  width: 100%;
+  margin: 3mm 0 6mm;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.4;
+}
+
+thead {
+  display: table-header-group;
+}
+
+th,
+td {
+  padding: 1.6mm 2.2mm;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--accent);
+  border-bottom: none;
+}
+
+th strong {
+  font-weight: 600;
+}
+
+tbody tr:nth-child(even) td {
+  background: var(--shade);
+}
+
+tr {
+  break-inside: avoid;
+}
+
+td.nowrap {
+  white-space: nowrap;
+}
+
+/* --------------------------------------------- Use case cards (::: fiche) */
+
+.fiche dl {
+  display: grid;
+  grid-template-columns: 30mm 1fr;
+  margin: 2mm 0 5mm;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  break-inside: avoid;
+}
+
+.fiche dt,
+.fiche dd {
+  margin: 0;
+  padding: 1.6mm 2.5mm;
+  border-bottom: 1px solid var(--border);
+}
+
+.fiche dt {
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--shade);
+}
+
+.fiche dt:last-of-type,
+.fiche dd:last-of-type {
+  border-bottom: none;
+}
+
+.fiche dd ul,
+.fiche dd p {
+  margin: 0;
+}
+
+.fiche dd ul {
+  padding-left: 4mm;
+}
+
+/* ---------------------------------- Criticality matrix (::: matrice, § 10.1)
+   Rows: gravity 4 to 1; columns 2 to 5: probability 1 to 4.
+   Criticality = gravity x probability: low 1-3, moderate 4-8, high 9-16. */
+
+.matrice table {
+  table-layout: fixed;
+}
+
+.matrice td,
+.matrice th {
+  height: 13mm;
+  text-align: center;
+  vertical-align: middle;
+  border: 2px solid #ffffff;
+}
+
+.matrice td:first-child,
+.matrice th:first-child {
+  width: 24%;
+  text-align: left;
+  color: var(--accent);
+  background: var(--shade);
+}
+
+.matrice tbody tr td {
+  background: var(--moderate);
+  font-weight: 600;
+}
+
+.matrice tbody tr:nth-child(1) td:nth-child(4),
+.matrice tbody tr:nth-child(1) td:nth-child(5),
+.matrice tbody tr:nth-child(2) td:nth-child(4),
+.matrice tbody tr:nth-child(2) td:nth-child(5) {
+  background: var(--high);
+}
+
+.matrice tbody tr:nth-child(2) td:nth-child(2),
+.matrice tbody tr:nth-child(3) td:nth-child(2),
+.matrice tbody tr:nth-child(4) td:nth-child(2),
+.matrice tbody tr:nth-child(4) td:nth-child(3),
+.matrice tbody tr:nth-child(4) td:nth-child(4) {
+  background: var(--low);
+}
+
+/* --------------------------------------------- Landscape pages (::: paysage) */
+
+.paysage {
+  page: paysage;
+}
+
+.registre table {
+  font-size: 7.5pt;
+}
+
+/* ----------------------------------------------------------------- Figures */
+
+figure {
+  margin: 5mm 0 7mm;
+  text-align: center;
+  break-inside: avoid;
+}
+
+figure img {
+  max-width: 100%;
+}
+
+figcaption {
+  margin-top: 3mm;
+  font-size: 8.5pt;
+  font-style: italic;
+  color: var(--muted);
+}
+
+img.fig-tall {
+  max-height: 215mm;
+}
+
+img.fig-seq {
+  max-height: 205mm;
+}
+
+img.fig-page {
+  max-height: 155mm;
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="$if(lang)$$lang$$else$fr$endif$">
+  <head>
+    <meta charset="utf-8" />
+    <title>$if(title)$$title$$else$$pagetitle$$endif$$if(subtitle)$ – $subtitle$$endif$</title>
+    $for(css)$
+    <link rel="stylesheet" href="$css$" />
+    $endfor$
+    <style>
+      /* Running header: the document title, taken from its metadata. */
+      @page {
+        @top-left {
+          content: '$if(title)$$title$$else$$pagetitle$$endif$$if(subtitle)$ · $subtitle$$endif$';
+        }
+      }
+    </style>
+  </head>
+  <body>
+    $if(title)$
+    <header class="couverture">
+      <div class="bandeau">
+        <p class="type-document">$if(subtitle)$$subtitle$$endif$</p>
+      </div>
+      <div class="corps">
+        <p class="titre">$title$</p>
+        $if(description)$
+        <p class="description">$description$</p>
+        $endif$
+      </div>
+      <dl class="cartouche">
+        $if(client)$
+        <dt>Client</dt>
+        <dd>$client$</dd>
+        $endif$ $if(objet)$
+        <dt>Objet</dt>
+        <dd>$objet$</dd>
+        $endif$ $if(version)$
+        <dt>Version</dt>
+        <dd>$version$</dd>
+        $endif$ $if(equipe)$
+        <dt>Équipe</dt>
+        <dd>$equipe$</dd>
+        $endif$
+      </dl>
+    </header>
+    $endif$ $if(toc)$
+    <nav class="sommaire">
+      <h1>Sommaire</h1>
+      $table-of-contents$
+    </nav>
+    $endif$
+    <main>$body$</main>
+  </body>
+</html>
