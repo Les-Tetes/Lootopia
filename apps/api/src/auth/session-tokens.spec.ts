@@ -9,7 +9,9 @@ import {
   AccessTokenService,
   accessTokenJwtOptions,
   createRefreshToken,
+  formatRefreshToken,
   hashRefreshToken,
+  parseRefreshToken,
   REFRESH_TOKEN_LIFETIME_MS,
 } from './session-tokens';
 
@@ -103,5 +105,36 @@ describe('AccessTokenService', () => {
     );
 
     await expect(service().verify(token)).resolves.toBeUndefined();
+  });
+});
+
+describe('parseRefreshToken (RG-17)', () => {
+  const SESSION_ID = '0b8f5c1e-3c1a-4c55-9d1e-2f7a1b6c9d00';
+  const SECRET_VALUE = `${'A'.repeat(42)}_`;
+
+  it('parseRefreshToken_formattedValue_returnsSessionIdAndSecretHash', () => {
+    const actual = parseRefreshToken(formatRefreshToken(SESSION_ID, SECRET_VALUE));
+
+    expect(actual).toEqual({ sessionId: SESSION_ID, secretHash: hashRefreshToken(SECRET_VALUE) });
+  });
+
+  it('parseRefreshToken_createdToken_roundTrips', () => {
+    const token = createRefreshToken(new Date());
+
+    expect(parseRefreshToken(formatRefreshToken(SESSION_ID, token.value))?.secretHash).toBe(
+      token.hash,
+    );
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['secret only (cookie of an older version)', SECRET_VALUE],
+    ['not a uuid', `not-a-uuid.${SECRET_VALUE}`],
+    ['short secret', `${SESSION_ID}.${SECRET_VALUE.slice(1)}`],
+    ['long secret', `${SESSION_ID}.${SECRET_VALUE}A`],
+    ['secret with a forbidden character', `${SESSION_ID}.${SECRET_VALUE.slice(1)}+`],
+  ])('parseRefreshToken_%s_returnsUndefined', (_case, value) => {
+    expect(parseRefreshToken(value)).toBeUndefined();
   });
 });

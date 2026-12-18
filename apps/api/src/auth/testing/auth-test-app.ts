@@ -7,7 +7,7 @@ import { afterAll, beforeAll } from '@jest/globals';
 import { Controller, Get, Module, Req } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { createTestEnvironment } from '../../config/testing/test-environment';
+import { createTestEnvironment, TEST_PWA_ORIGIN } from '../../config/testing/test-environment';
 import { configureApp } from '../../configure-app';
 import { DatabaseService } from '../../database/database.service';
 import { readTestDatabaseUrl } from '../../database/testing/test-database-url';
@@ -56,6 +56,13 @@ export interface RegisteredPlayer {
   id: string;
   email: string;
   accessToken: string;
+  // Value of the refresh_token cookie set by the sign-up.
+  refreshToken: string;
+}
+
+// Value of the refresh_token cookie of a Set-Cookie header ('' when it is cleared or missing).
+export function refreshCookieOf(response: Response): string {
+  return /refresh_token=([^;]*)/u.exec(response.headers.get('set-cookie') ?? '')?.[1] ?? '';
 }
 
 export interface AuthTestApp {
@@ -66,6 +73,8 @@ export interface AuthTestApp {
   registration: (overrides?: Record<string, unknown>) => Record<string, unknown>;
   post: (path: string, body: unknown) => Promise<Response>;
   getProtected: (accessToken: string) => Promise<Response>;
+  // POST /auth/refresh as the PWA sends it: its Origin, and the cookie when there is one.
+  refresh: (refreshToken?: string, origin?: string) => Promise<Response>;
   registeredPlayer: () => Promise<RegisteredPlayer>;
 }
 
@@ -80,6 +89,35 @@ async function deleteAccounts(database: DatabaseService, emails: string[]): Prom
     await transaction.query('DELETE FROM posseder WHERE id_utilisateur = ANY($1)', [ids]);
     await transaction.query('DELETE FROM utilisateur WHERE id_utilisateur = ANY($1)', [ids]);
   });
+}
+
+function startedApp(app: INestApplication | undefined): INestApplication {
+  if (app === undefined) {
+    throw new Error('The test API is only available inside a test.');
+  }
+  return app;
+}
+
+async function postRefresh(
+  url: string,
+  refreshToken: string | undefined,
+  origin = TEST_PWA_ORIGIN,
+): Promise<Response> {
+  const headers: Record<string, string> = { Origin: origin };
+  if (refreshToken !== undefined) {
+    headers['Cookie'] = `refresh_token=${refreshToken}`;
+  }
+  return await fetch(url, { method: 'POST', headers });
+}
+
+async function readRegisteredPlayer(email: string, response: Response): Promise<RegisteredPlayer> {
+  const json = (await response.json()) as { accessToken: string; user: { id: string } };
+  return {
+    id: json.user.id,
+    email,
+    accessToken: json.accessToken,
+    refreshToken: refreshCookieOf(response),
+  };
 }
 
 // Starts the API before the tests of the calling file, deletes their accounts and stops it after.
@@ -100,12 +138,7 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     await deleteAccounts(state.app.get(DatabaseService), state.emails);
     await state.app.close();
   });
-  const database = (): DatabaseService => {
-    if (state.app === undefined) {
-      throw new Error('The test API is only available inside a test.');
-    }
-    return state.app.get(DatabaseService);
-  };
+  const database = (): DatabaseService => startedApp(state.app).get(DatabaseService);
   const url = (path: string): string => `${state.baseUrl}${path}`;
   const uniqueEmail = (): string => {
     const email = `player-${randomUUID()}@example.test`;
@@ -130,11 +163,20 @@ export function useAuthTestApp(environment: Partial<Environment> = {}): AuthTest
     await fetch(url('/api/v1/test-protected'), {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+  const refresh = async (refreshToken?: string, origin?: string): Promise<Response> =>
+    await postRefresh(url('/api/v1/auth/refresh'), refreshToken, origin);
   const registeredPlayer = async (): Promise<RegisteredPlayer> => {
     const body = registration();
-    const response = await post('/auth/register', body);
-    const json = (await response.json()) as { accessToken: string; user: { id: string } };
-    return { id: json.user.id, email: String(body['email']), accessToken: json.accessToken };
+    return await readRegisteredPlayer(String(body['email']), await post('/auth/register', body));
   };
-  return { database, url, uniqueEmail, registration, post, getProtected, registeredPlayer };
+  return {
+    database,
+    url,
+    uniqueEmail,
+    registration,
+    post,
+    getProtected,
+    refresh,
+    registeredPlayer,
+  };
 }

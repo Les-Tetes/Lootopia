@@ -20,7 +20,7 @@ describe('POST /auth/register (CU1.1)', () => {
     expect(typeof json['accessToken']).toBe('string');
     expect(JSON.stringify(json)).not.toContain('refresh');
     const cookie = response.headers.get('set-cookie') ?? '';
-    expect(cookie).toMatch(/^refresh_token=[\w-]{43};/u);
+    expect(cookie).toMatch(/^refresh_token=[\da-f-]{36}\.[\w-]{43};/u);
     expect(cookie).toContain('Path=/api/v1/auth');
     expect(cookie).toContain('HttpOnly');
     // The test app is built with isRefreshCookieSecure: false, as in development.

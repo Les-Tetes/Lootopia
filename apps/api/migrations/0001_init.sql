@@ -63,6 +63,8 @@ CREATE TABLE "posseder" (
 CREATE TABLE "session" (
     "id_session" UUID NOT NULL DEFAULT gen_random_uuid(),
     "jeton_hash" TEXT NOT NULL,
+    -- Hash of the token replaced by the last renewal: presented again, it reveals a reuse (RG-17).
+    "jeton_hash_precedent" TEXT,
     "agent_utilisateur" TEXT,
     "date_creation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "date_derniere_utilisation" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

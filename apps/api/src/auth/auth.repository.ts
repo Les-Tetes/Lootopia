@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 
 import { DatabaseService } from '../database/database.service';
 
-import { toAccountStatus } from './account-status';
+import { isAccountActive, toAccountStatus } from './account-status';
 
 import type { AccountStatus } from './account-status';
 
@@ -41,6 +41,30 @@ export interface SessionAccount {
   revokedAt: Date | null;
   expiresAt: Date;
   accountStatus: AccountStatus;
+  suspensionEndsAt: Date | null;
+}
+
+export interface SessionRotation {
+  sessionId: string;
+  // SHA-256 of the secret read in the cookie.
+  presentedHash: string;
+  next: Omit<NewSession, 'userAgent'>;
+  now: Date;
+}
+
+// Why a refresh is refused, or the user of the renewed session.
+export type RotationOutcome =
+  | { status: 'ROTATED'; user: { id: string; nickname: string; roles: string[] } }
+  | { status: 'UNKNOWN' | 'CLOSED' | 'REUSED' | 'INACTIVE' };
+
+interface LockedSession {
+  isCurrentToken: boolean;
+  isPreviousToken: boolean;
+  revokedAt: Date | null;
+  expiresAt: Date;
+  userId: string;
+  nickname: string | null;
+  accountStatus: string;
   suspensionEndsAt: Date | null;
 }
 
@@ -153,5 +177,73 @@ export class AuthRepository {
     return row === undefined
       ? undefined
       : { ...row, accountStatus: toAccountStatus(row.accountStatus) };
+  }
+
+  /*
+  Rotation of the refresh token (RG-17, Figure 8), in one transaction. The session row is locked
+  (FOR NO KEY UPDATE, no foreign key points at session): two refreshes with the same token run one after the other, and the second finds it as
+  the previous hash. The secret is compared in SQL: hashes never reach the application. A plain
+  comparison is enough: it compares SHA-256 hashes of 256 random bits, and timing on a hash says nothing usable
+  about the secret. The roles come back
+  in the UPDATE (read again at each refresh: a role granted or withdrawn applies then). The previous token closes the session (reuse); any other wrong secret is only refused.
+  */
+  public async rotateSession(rotation: SessionRotation): Promise<RotationOutcome> {
+    return await this.database.transaction(async (transaction) => {
+      const [session] = await transaction.query<LockedSession>(
+        `SELECT s.jeton_hash = $2 AS "isCurrentToken", s.jeton_hash_precedent = $2 AS "isPreviousToken",
+                s.date_revocation AS "revokedAt",
+                s.date_expiration AS "expiresAt", s.id_utilisateur AS "userId", u.pseudo AS "nickname",
+                u.statut_compte::text AS "accountStatus", u.fin_suspension AS "suspensionEndsAt"
+         FROM session s JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur
+         WHERE s.id_session = $1
+         FOR NO KEY UPDATE OF s`,
+        [rotation.sessionId, rotation.presentedHash],
+      );
+      if (session === undefined) {
+        return { status: 'UNKNOWN' };
+      }
+      if (session.revokedAt !== null || session.expiresAt.getTime() <= rotation.now.getTime()) {
+        return { status: 'CLOSED' };
+      }
+      // The token replaced by the last renewal comes back: stolen or replayed, the session closes.
+      if (session.isPreviousToken) {
+        await transaction.query('UPDATE session SET date_revocation = $2 WHERE id_session = $1', [
+          rotation.sessionId,
+          rotation.now,
+        ]);
+        return { status: 'REUSED' };
+      }
+      // A secret never issued for this session (or older than the last renewal): refused, but the session
+      // is left as it is, so that knowing a session id is not enough to close it.
+      if (!session.isCurrentToken) {
+        return { status: 'UNKNOWN' };
+      }
+      const account = { ...session, accountStatus: toAccountStatus(session.accountStatus) };
+      if (!isAccountActive(account, rotation.now)) {
+        return { status: 'INACTIVE' };
+      }
+      // The new token is valid 30 days: the session lasts as long as its cookie (RG-17).
+      const [rotated] = await transaction.query<{ roles: string[] }>(
+        `UPDATE session SET jeton_hash_precedent = jeton_hash, jeton_hash = $2,
+                date_derniere_utilisation = $3, date_expiration = $4
+         WHERE id_session = $1
+         RETURNING ARRAY(SELECT code_role FROM posseder WHERE id_utilisateur = $5 ORDER BY code_role)::text[] AS "roles"`,
+        [
+          rotation.sessionId,
+          rotation.next.tokenHash,
+          rotation.now,
+          rotation.next.expiresAt,
+          session.userId,
+        ],
+      );
+      return {
+        status: 'ROTATED',
+        user: {
+          id: session.userId,
+          nickname: session.nickname ?? '',
+          roles: requiredRow(rotated).roles,
+        },
+      };
+    });
   }
 }

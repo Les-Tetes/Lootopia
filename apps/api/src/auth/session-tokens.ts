@@ -34,7 +34,7 @@ export interface AccessTokenClaims {
 }
 
 export interface NewRefreshToken {
-  // Sent to the client only, in the cookie.
+  // Random secret, sent to the client only, in the cookie after the session id.
   value: string;
   // Stored in SESSION.jeton_hash.
   hash: string;
@@ -43,6 +43,32 @@ export interface NewRefreshToken {
 
 export function hashRefreshToken(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+/*
+Value of the refresh cookie: "<session id>.<random secret>". The id names the session to read (one
+lookup by primary key, cahier Figure 8); the hash of the secret is compared with session.jeton_hash.
+The secret replaced by the last renewal (jeton_hash_precedent) is a reused (stolen) token: the session
+closes. Any other secret is refused without touching the session.
+*/
+const REFRESH_COOKIE_VALUE =
+  /^([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})\.([\w-]{43})$/u;
+
+export interface PresentedRefreshToken {
+  sessionId: string;
+  secretHash: string;
+}
+
+export function formatRefreshToken(sessionId: string, secret: string): string {
+  return `${sessionId}.${secret}`;
+}
+
+// Undefined for a value that cannot be a refresh token (missing, truncated, forged format).
+export function parseRefreshToken(value = ''): PresentedRefreshToken | undefined {
+  const [, sessionId, secret] = REFRESH_COOKIE_VALUE.exec(value) ?? [];
+  return sessionId === undefined || secret === undefined
+    ? undefined
+    : { sessionId, secretHash: hashRefreshToken(secret) };
 }
 
 export function createRefreshToken(now: Date): NewRefreshToken {

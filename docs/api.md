@@ -140,7 +140,7 @@ lives in `apps/api/src/files/`.
 Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). The code lives in `apps/api/src/auth/`.
 
 - **Deny by default.** A global guard (`AuthGuard`) protects every route. A public route says so with `@Public()`:
-  `POST /auth/register`, `POST /auth/login` and `GET /health`. On every other route the guard checks the access token
+  `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh` and `GET /health`. On every other route the guard checks the access token
   (`Authorization: Bearer <token>`, scheme in any case), then reads the session by its id: it must not be revoked nor expired, it must
   belong to the user of the token, and the account must be active (not banned, not suspended until a later date).
   Otherwise: 401 with the code `UNAUTHENTICATED`. A revoked session is therefore refused at the next request. The
@@ -148,10 +148,10 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
 - **Tokens.** The access token is a JWT signed with `JWT_SECRET` (HS256 only, at least 32 characters, see
   `apps/api/.env.example`), valid 15 minutes, with the claims `sub` (user id), `roles` and `sid` (session id), issuer `lootopia-api` and audience `lootopia-pwa`
   (another JWT signed with the same secret is refused). The
-  refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` (`HttpOnly`,
+  refresh token is 32 random bytes, valid 30 days, set in the cookie `refresh_token` as `<session id>.<secret>` (`HttpOnly`,
   `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` unless `NODE_ENV` is `development` or `test`, so that a phone
   can use the development server over plain http on a LAN address; unset or any other value keeps it `Secure`); the database keeps only its SHA-256 hash (`session.jeton_hash`). The PWA
-  keeps the access token in memory only. Renewing and closing a session come with tickets P001-011 and P001-013;
+  keeps the access token in memory only. Closing a session (logout) comes with ticket P001-013;
   expired and revoked sessions (with their User-Agent) are purged 7 days later by the scheduled purge of P001-062
   (cahier § 8.7).
 - **Passwords.** Hashed with Argon2id (`@node-rs/argon2`: 19 MiB, 2 passes, 1 thread). Policy (RG-01): 12 characters at
@@ -162,10 +162,44 @@ Sign-up (CU1.1), login (CU1.2) and revocable sessions (RG-17, cahier § 8.3). Th
 | --- | --- | --- | --- |
 | `POST /auth/register` | `email`, `nickname` (3 to 30 letters, digits, `.`, `-`, `_`, no space), `password`, `acceptTerms: true`, `confirmMinimumAge: true` | 201 | 400 `VALIDATION_FAILED` (also for any other field, such as `role`); 409 `REGISTRATION_REFUSED`; 409 `NICKNAME_TAKEN`; 503 `AUTH_BUSY` |
 | `POST /auth/login` | `email`, `password` | 200 | 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_SUSPENDED` (`reason`, `suspensionEndsAt`) or `ACCOUNT_BANNED` (`reason`); 503 `AUTH_BUSY` |
+| `POST /auth/refresh` | none (cookie `refresh_token`, header `Origin`) | 200 | 401 `UNAUTHENTICATED` (cookie cleared); 403 `ORIGIN_REFUSED` |
 
-Both answer `{ accessToken, expiresIn: 900, user: { id, nickname, roles } }` and set the refresh cookie. The account is
+All three answer `{ accessToken, expiresIn: 900, user: { id, nickname, roles } }` and set the refresh cookie. The account is
 created with the Player role only (`JOUEUR`); `cgu_acceptees_le` records when the terms and the age (RG-19) were
 accepted; the login updates `derniere_connexion_le`.
+
+- **Renewal (RG-17, cahier § 8.3, Figure 8).** `POST /auth/refresh` reads the session named by the cookie, under a
+  row lock (`SELECT ... FOR NO KEY UPDATE`, one transaction), and compares the SHA-256 of the secret (in SQL, hashes are not read back) with
+  `session.jeton_hash`. If it matches, the token is replaced (single use): the old hash moves to
+  `jeton_hash_precedent`, then new `jeton_hash`, `date_derniere_utilisation` and `date_expiration` (30 days from now,
+  like the new cookie: the expiry slides, team decision), new access token with the roles read again. If the secret is
+  the one replaced by the last renewal (`jeton_hash_precedent`), the token is reused: the session is closed
+  (`date_revocation`), so neither the thief nor the owner can renew it, and both log in again. Any other secret
+  (never issued for that session, or older than the last renewal) answers 401 without touching the session: knowing a
+  session id is not enough to close it. Two refreshes with the same token run one after the other: the second finds
+  it as the previous hash and closes the session. An unknown, revoked or expired session, or an account that is not
+  active (RG-13), answers 401 too. Every 401 clears the cookie. A refresh whose answer is lost (network cut after the
+  server committed) leaves the replaced token in the browser: the next refresh is a reuse and closes the session
+  (kept strict on purpose, team decision: no grace period).
+- **CSRF.** The route reads a cookie: besides `SameSite=Strict`, it answers only when the `Origin` header equals
+  `PWA_ORIGIN`; a missing or other origin gets 403 `ORIGIN_REFUSED` and the session is not touched. To open the
+  development server from a phone on a LAN address, set `PWA_ORIGIN` to that address.
+- **PWA.** At the first route of a page load, the PWA calls `/auth/refresh` once, so a reload keeps the user logged in
+  (a visitor without session stays on the public pages). On a 401 of any other route, the API client renews once and
+  sends the call again; a second 401 is not renewed (no loop) and, like a refused renewal (401, 403), clears the
+  session and loads `/login`. A network error, a 5xx or a 429 keeps the session, without redirect (offline use). Concurrent renewals share one request, and the tabs of the browser take
+  turns through the Web Locks API, so that two tabs never present the same token (which would close the session).
+  Web Locks exist in secure contexts only (https, localhost): in development over plain http on a LAN address (a
+  phone on `http://192.168.x.x:5173`), two tabs refreshing together can still close the session; log in again, or
+  keep one tab open (accepted, team decision).
+  A flag `lootopia.session` in `localStorage` (no secret) records that the browser holds a session: without it, a page
+  load sends no refresh (a visitor never waits for, nor causes a 401). When `localStorage` is blocked, every page load
+  tries the refresh. The flag holds no identifier: setting it by hand only sends one refresh, which the cookie decides. While the session is restored the PWA shows a
+  « Chargement… » status; a restore that fails for lack of network or server shows a notice with « Réessayer » (and
+  retries when the network returns; a login or a renewal clears it, and only a retry that brings the session back
+  reloads the page). A closed session loads `/login?session=expired` (message « Votre session a
+  expiré », focused) and is announced to the other tabs through a `BroadcastChannel`; a refused public call never
+  redirects a visitor. No return path to the previous page yet (not in the cahier).
 
 - **Load.** Password hashing (Argon2) runs on the shared thread pool, so at most 3 run at once: 1 for sign-ups and 2 for
   logins, each with its own queue of 100. Past a queue, the request answers 503 `AUTH_BUSY` with `Retry-After: 5`,

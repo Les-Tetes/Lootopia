@@ -7,8 +7,9 @@ import {
 } from '@tanstack/react-router';
 
 import { RootLayout } from '@/components/RootLayout';
-import { PageRouteError, RouteError, RoutePending } from '@/components/RouteError';
+import { PageRouteError, RootPending, RouteError, RoutePending } from '@/components/RouteError';
 import { getSessionUser, homePathFor } from '@/features/auth/auth-session';
+import { restoreSession } from '@/features/auth/session-refresh';
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
 import { HomePage } from '@/pages/HomePage';
@@ -16,7 +17,10 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 
 // Pages fail inside their layout's <main> (RouteError); the root and the layouts fail on a whole page (PageRouteError).
 // Routes declared in code (no file-based routing): the whole tree stays readable in this file.
+// Before the first page: the session comes back after a reload (RG-17), once per page load.
 const rootRoute = createRootRoute({
+  beforeLoad: restoreSession,
+  pendingComponent: RootPending,
   component: RootLayout,
   notFoundComponent: NotFoundPage,
   errorComponent: PageRouteError,
@@ -52,6 +56,9 @@ const registerRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/login',
+  // `?session=expired`: the user comes back from a closed session (see `navigation.goToLogin`).
+  validateSearch: (search: Record<string, unknown>): { session?: 'expired' } =>
+    search['session'] === 'expired' ? { session: 'expired' } : {},
   beforeLoad: redirectSignedInUser,
   component: lazyRouteComponent(async () => await import('@/pages/LoginPage'), 'LoginPage'),
 });

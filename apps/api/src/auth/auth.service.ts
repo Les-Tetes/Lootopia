@@ -10,6 +10,8 @@ import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
   AccessTokenService,
   createRefreshToken,
+  formatRefreshToken,
+  parseRefreshToken,
 } from './session-tokens';
 
 import type { LoginCandidate, NewSession } from './auth.repository';
@@ -36,6 +38,14 @@ export interface OpenedSession {
 // CU1.2: the same answer whether the e-mail matches no account or the password is wrong.
 function invalidCredentials(): UnauthorizedException {
   return new UnauthorizedException({ code: 'INVALID_CREDENTIALS', detail: 'Invalid credentials.' });
+}
+
+// Every refused refresh: the PWA only learns that it must log in again (same answer as the guard).
+function sessionRefused(): UnauthorizedException {
+  return new UnauthorizedException({
+    code: 'UNAUTHENTICATED',
+    detail: 'A valid session is required.',
+  });
 }
 
 // CU1.1: the message does not say that the address is used; it invites to log in.
@@ -105,7 +115,10 @@ export class AuthService {
       }),
       expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
       user,
-      refreshToken: { value: refreshToken.value, expiresAt: refreshToken.expiresAt },
+      refreshToken: {
+        value: formatRefreshToken(sessionId, refreshToken.value),
+        expiresAt: refreshToken.expiresAt,
+      },
     };
   }
 
@@ -161,5 +174,29 @@ export class AuthService {
     );
     const user = { id: candidate.id, nickname: candidate.nickname ?? '', roles };
     return await this.openedSession(user, sessionId, refreshToken);
+  }
+
+  /*
+  Renewal of a session (RG-17, Figure 8): the cookie's token is replaced by a new one (single use)
+  and a new access token is signed. A reused token closes the session; a closed or expired session,
+  an inactive account or an unknown token answer 401.
+  */
+  public async refresh(cookieValue: string | undefined): Promise<OpenedSession> {
+    const presented = parseRefreshToken(cookieValue);
+    if (presented === undefined) {
+      throw sessionRefused();
+    }
+    const now = new Date();
+    const next = createRefreshToken(now);
+    const outcome = await this.repository.rotateSession({
+      sessionId: presented.sessionId,
+      presentedHash: presented.secretHash,
+      next: { tokenHash: next.hash, expiresAt: next.expiresAt },
+      now,
+    });
+    if (outcome.status !== 'ROTATED') {
+      throw sessionRefused();
+    }
+    return await this.openedSession(outcome.user, presented.sessionId, next);
   }
 }

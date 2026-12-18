@@ -34,6 +34,7 @@ graph G {
     <tr><td bgcolor="#dce6f5" colspan="2"><font point-size="10" color="#1b2f5b"><b>SESSION</b></font></td></tr>
     <tr><td align="left"><b><u>id_session</u></b></td><td align="left"><font color="#5b6780">uuid</font></td></tr>
     <tr><td align="left">jeton_hash</td><td align="left"><font color="#5b6780">text</font></td></tr>
+    <tr><td align="left">jeton_hash_precedent</td><td align="left"><font color="#5b6780">text</font></td></tr>
     <tr><td align="left">agent_utilisateur</td><td align="left"><font color="#5b6780">text</font></td></tr>
     <tr><td align="left">date_creation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
     <tr><td align="left">date_derniere_utilisation</td><td align="left"><font color="#5b6780">timestamptz(3)</font></td></tr>
