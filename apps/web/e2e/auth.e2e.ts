@@ -34,13 +34,13 @@ async function stubLogin(page: Page): Promise<void> {
   });
 }
 
-test('un visiteur crée son compte puis arrive sur le catalogue', async ({ page }) => {
+test('un visiteur crée son compte puis arrive sur son accueil', async ({ page }) => {
   await page.route('**/api/v1/auth/register', async (route: Route) => {
     await route.fulfill({ status: 201, json: session('Explorateur') });
   });
   await page.goto('/');
 
-  await page.getByRole('link', { name: 'Créer un compte' }).click();
+  await page.getByRole('link', { name: "Commencer l'aventure" }).click();
   await page.getByLabel('Adresse e-mail').fill('nouveau@example.test');
   await page.getByLabel('Pseudo').fill('Explorateur');
   await page.getByLabel('Mot de passe').fill('Chasse-au-tresor-2026');
@@ -49,13 +49,11 @@ test('un visiteur crée son compte puis arrive sur le catalogue', async ({ page 
   await expect(page.getByText(/servent à gérer votre compte/)).toBeVisible();
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
 
-  await expect(page).toHaveURL('/hunts');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Catalogue des chasses' }),
-  ).toBeVisible();
+  await expect(page).toHaveURL('/home');
+  await expect(page.getByRole('heading', { level: 1, name: 'Bonjour Explorateur' })).toBeVisible();
 });
 
-test('le joueur de test se connecte et arrive sur le catalogue', async ({ page }) => {
+test('le joueur de test se connecte et arrive sur son accueil', async ({ page }) => {
   await stubLogin(page);
   await page.goto('/login');
 
@@ -63,7 +61,7 @@ test('le joueur de test se connecte et arrive sur le catalogue', async ({ page }
   await page.getByLabel('Mot de passe').fill(TEST_PLAYER.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
 
-  await expect(page).toHaveURL('/hunts');
+  await expect(page).toHaveURL('/home');
   const token = await page.evaluate(
     () => JSON.stringify(localStorage) + JSON.stringify(sessionStorage),
   );
@@ -107,7 +105,7 @@ test('la limite de débit s’affiche en français', async ({ page }) => {
   );
 });
 
-test('un joueur connecté qui revient sur le formulaire est renvoyé au catalogue', async ({
+test('un joueur connecté qui revient sur la page de présentation est renvoyé à son accueil', async ({
   page,
 }) => {
   await stubLogin(page);
@@ -115,13 +113,12 @@ test('un joueur connecté qui revient sur le formulaire est renvoyé au catalogu
   await page.getByLabel('Adresse e-mail').fill(TEST_PLAYER.email);
   await page.getByLabel('Mot de passe').fill(TEST_PLAYER.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
-  await expect(page).toHaveURL('/hunts');
+  await expect(page).toHaveURL('/home');
 
-  await page.getByRole('link', { name: 'Accueil' }).click();
-  await expect(page.getByRole('link', { name: 'Créer un compte' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Accéder à mon espace' }).click();
+  await page.getByRole('link', { name: 'Lootopia' }).click();
 
-  await expect(page).toHaveURL('/hunts');
+  await expect(page).toHaveURL('/home');
+  await expect(page.getByRole('link', { name: "Commencer l'aventure" })).toHaveCount(0);
 });
 
 test('un envoi refusé place le focus sur le premier champ en erreur', async ({ page }) => {

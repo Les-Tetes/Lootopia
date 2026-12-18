@@ -3,15 +3,15 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  redirect,
 } from '@tanstack/react-router';
 
 import { RootLayout } from '@/components/RootLayout';
 import { PageRouteError, RouteError, RoutePending } from '@/components/RouteError';
-import { getSessionUser, homePathFor } from '@/features/auth/auth-session';
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
-import { HomePage } from '@/pages/HomePage';
+import { VisitorLayout } from '@/layouts/VisitorLayout';
+import { redirectSignedInUser, requireSignedInUser } from '@/lib/route-guards';
+import { LandingPage } from '@/pages/LandingPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
 // Pages fail inside their layout's <main> (RouteError); the root and the layouts fail on a whole page (PageRouteError).
@@ -22,43 +22,67 @@ const rootRoute = createRootRoute({
   errorComponent: PageRouteError,
 });
 
-// Player template (mobile, bottom navigation)
+// Landing page of a visitor (mockup J01): a whole page, without the player header and bar.
+const landingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  beforeLoad: redirectSignedInUser,
+  component: LandingPage,
+});
+
+// Sign-up and login forms (mockup J02): header only. CU1.1: a signed-in user has no access to them.
+const visitorLayoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'visitor',
+  component: VisitorLayout,
+  errorComponent: PageRouteError,
+});
+// The forms (TanStack Form, Zod) stay out of the entry chunk.
+const registerRoute = createRoute({
+  getParentRoute: () => visitorLayoutRoute,
+  path: '/register',
+  beforeLoad: redirectSignedInUser,
+  component: lazyRouteComponent(async () => await import('@/pages/RegisterPage'), 'RegisterPage'),
+});
+const loginRoute = createRoute({
+  getParentRoute: () => visitorLayoutRoute,
+  path: '/login',
+  beforeLoad: redirectSignedInUser,
+  component: lazyRouteComponent(async () => await import('@/pages/LoginPage'), 'LoginPage'),
+});
+
+// Player template (mobile, header and bottom navigation)
 const playerLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'player',
   component: PlayerLayout,
   errorComponent: PageRouteError,
 });
-const homeRoute = createRoute({
+// Home of a signed-in player (mockup J03).
+const playerHomeRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
-  path: '/',
-  component: HomePage,
+  path: '/home',
+  beforeLoad: requireSignedInUser,
+  component: lazyRouteComponent(
+    async () => await import('@/pages/PlayerHomePage'),
+    'PlayerHomePage',
+  ),
 });
-// CU1.1: a signed-in user has no access to the sign-up or login forms.
-function redirectSignedInUser(): void {
-  const user = getSessionUser();
-  if (user !== null) {
-    // `throw: true`: TanStack Router throws the redirect itself.
-    redirect({ to: homePathFor(user.roles), throw: true });
-  }
-}
-// The forms (TanStack Form, Zod) stay out of the entry chunk.
-const registerRoute = createRoute({
-  getParentRoute: () => playerLayoutRoute,
-  path: '/register',
-  beforeLoad: redirectSignedInUser,
-  component: lazyRouteComponent(async () => await import('@/pages/RegisterPage'), 'RegisterPage'),
-});
-const loginRoute = createRoute({
-  getParentRoute: () => playerLayoutRoute,
-  path: '/login',
-  beforeLoad: redirectSignedInUser,
-  component: lazyRouteComponent(async () => await import('@/pages/LoginPage'), 'LoginPage'),
-});
+// Explicit empty screens until their tickets: catalogue (P001-040), « Mes chasses », profile.
 const catalogueRoute = createRoute({
   getParentRoute: () => playerLayoutRoute,
   path: '/hunts',
   component: lazyRouteComponent(async () => await import('@/pages/CataloguePage'), 'CataloguePage'),
+});
+const myHuntsRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/my-hunts',
+  component: lazyRouteComponent(async () => await import('@/pages/MyHuntsPage'), 'MyHuntsPage'),
+});
+const profileRoute = createRoute({
+  getParentRoute: () => playerLayoutRoute,
+  path: '/profile',
+  component: lazyRouteComponent(async () => await import('@/pages/ProfilePage'), 'ProfilePage'),
 });
 // Demo page and its form libraries: registered in development only, so the production build drops them.
 const designSystemRoutes = import.meta.env.DEV
@@ -96,11 +120,13 @@ const adminRoute = createRoute({
 });
 
 export const routeTree = rootRoute.addChildren([
+  landingRoute,
+  visitorLayoutRoute.addChildren([registerRoute, loginRoute]),
   playerLayoutRoute.addChildren([
-    homeRoute,
-    registerRoute,
-    loginRoute,
+    playerHomeRoute,
     catalogueRoute,
+    myHuntsRoute,
+    profileRoute,
     ...designSystemRoutes,
   ]),
   backOfficeLayoutRoute.addChildren([organizerRoute, adminRoute]),

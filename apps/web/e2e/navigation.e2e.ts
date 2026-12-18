@@ -20,9 +20,9 @@ test('le lien « Aller au contenu » est le premier élément atteint au clavier
 });
 
 test('le lien « Design system » est absent de la navigation de production', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/hunts');
 
-  await expect(page.getByRole('link', { name: 'Accueil' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Chasses', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Design system' })).toHaveCount(0);
 });
 
