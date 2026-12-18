@@ -2,6 +2,8 @@
 // tables, column types, reference data and defaults created by the migrations.
 import { describe, expect, it } from '@jest/globals';
 
+import { Role } from '../auth/roles';
+
 import {
   countRows,
   createPlayerAndHunt,
@@ -14,7 +16,7 @@ import {
 const database = useTestDatabase();
 
 describe('data model: schema created by the migrations', () => {
-  it('creates the 25 tables of § 7.2', async () => {
+  it('creates the 22 relations and the technical table of § 7.2', async () => {
     const { rows } = await database.pool().query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' AND table_name <> 'migration_schema'
@@ -111,6 +113,26 @@ describe('data model: reference data inserted by the migrations', () => {
       await expect(tx.query('UPDATE utilisateur SET role = 3')).rejects.toMatchObject({
         code: '23514',
       });
+    });
+  });
+
+  it('accepts every value of the Role enum, so that the CHECK and roles.ts stay in step', async () => {
+    await database.inRolledBackTransaction(async (tx) => {
+      const userId = await createUser(tx);
+      for (const role of Object.values(Role)) {
+        const updated = await tx.query<{ role: number }>(
+          'UPDATE utilisateur SET role = $2 WHERE id_utilisateur = $1 RETURNING role',
+          [userId, role],
+        );
+        expect(updated.rows[0]?.role).toBe(role);
+      }
+      const unknownRole = Math.max(...Object.values(Role)) + 1;
+      await expect(
+        tx.query('UPDATE utilisateur SET role = $2 WHERE id_utilisateur = $1', [
+          userId,
+          unknownRole,
+        ]),
+      ).rejects.toMatchObject({ code: '23514' });
     });
   });
 
