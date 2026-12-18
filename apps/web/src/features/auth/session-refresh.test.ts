@@ -4,10 +4,10 @@ import { getAccessToken, setAccessToken } from '@/lib/access-token';
 import { navigation } from '@/lib/navigation';
 
 import { getSessionUser, startSession } from './auth-session';
+import { isRestoreFailed } from './restore-failure';
 import { hasSessionHint, markSessionHint } from './session-hint';
 import {
   canReplayAfterRenewal,
-  isRestoreFailed,
   leaveClosedSession,
   refreshSession,
   restoreSession,

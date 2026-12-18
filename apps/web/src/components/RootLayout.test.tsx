@@ -11,11 +11,27 @@ import {
 } from '@tanstack/react-router';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { useEffect } from 'react';
 
+import { startSession } from '@/features/auth/auth-session';
+import { isRestoreFailed } from '@/features/auth/restore-failure';
 import { markSessionHint } from '@/features/auth/session-hint';
-import { isRestoreFailed, restoreSession } from '@/features/auth/session-refresh';
+import { restoreSession } from '@/features/auth/session-refresh';
 
 import { RootLayout } from './RootLayout';
+
+import type { JSX } from 'react';
+
+// Counts the mounts of the page, to see when the layout starts it again.
+const pageMounts = { count: 0 };
+function HomePage(): JSX.Element {
+  useEffect(() => {
+    pageMounts.count += 1;
+  }, []);
+  return <p>Accueil</p>;
+}
+
+const USER = { id: 'user-1', nickname: 'Explorer', roles: ['JOUEUR'] };
 
 // jsdom has no `fetch`: the mock is installed on the global object.
 const fetchMock = jest.fn<typeof fetch>();
@@ -26,7 +42,7 @@ async function renderApp(): Promise<void> {
   const home = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: () => <p>Accueil</p>,
+    component: HomePage,
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([home]),
@@ -39,6 +55,7 @@ async function renderApp(): Promise<void> {
 beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockRejectedValue(new TypeError('offline'));
+  pageMounts.count = 0;
   localStorage.clear();
   markSessionHint();
 });
@@ -73,5 +90,36 @@ describe('RootLayout session notice', () => {
     });
 
     expect(fetchMock.mock.calls).toHaveLength(callsBefore + 1);
+  });
+
+  it('retry_sessionBack_remountsThePageOnce', async () => {
+    await restoreSession();
+    await renderApp();
+    // jsdom has no `Response` either: only what the API client reads.
+    const body = JSON.stringify({ accessToken: 'new-token', expiresIn: 900, user: USER });
+    const bodyText = Promise.resolve(body);
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => await bodyText,
+    } as Response);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+
+    await screen.findByText('Accueil');
+    expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull();
+    expect(pageMounts.count).toBe(2);
+  });
+
+  it('failureCleared_byASessionStartedElsewhere_hidesTheNoticeWithoutRemountingThePage', async () => {
+    await restoreSession();
+    await renderApp();
+
+    act(() => {
+      startSession({ accessToken: 'token', expiresIn: 900, user: USER });
+    });
+
+    expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull();
+    expect(pageMounts.count).toBe(1);
   });
 });

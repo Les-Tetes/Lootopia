@@ -9,7 +9,7 @@ export function markSessionHint(): void {
   try {
     localStorage.setItem(HINT_KEY, '1');
   } catch {
-    // Storage unavailable: the refresh is attempted only after an API call answers 401.
+    // Storage unavailable: each page load tries the refresh (isSessionHintUnavailable).
   }
 }
 
@@ -26,5 +26,15 @@ export function hasSessionHint(): boolean {
     return localStorage.getItem(HINT_KEY) !== null;
   } catch {
     return false;
+  }
+}
+
+// Storage blocked (private mode, disabled): the flag cannot say anything, so the page load tries the refresh.
+export function isSessionHintUnavailable(): boolean {
+  try {
+    localStorage.getItem(HINT_KEY);
+    return false;
+  } catch {
+    return true;
   }
 }

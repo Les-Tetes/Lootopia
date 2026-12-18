@@ -193,9 +193,11 @@ accepted; the login updates `derniere_connexion_le`.
   phone on `http://192.168.x.x:5173`), two tabs refreshing together can still close the session; log in again, or
   keep one tab open (accepted, team decision).
   A flag `lootopia.session` in `localStorage` (no secret) records that the browser holds a session: without it, a page
-  load sends no refresh (a visitor never waits for, nor causes a 401). While the session is restored the PWA shows a
+  load sends no refresh (a visitor never waits for, nor causes a 401). When `localStorage` is blocked, every page load
+  tries the refresh. The flag holds no identifier: setting it by hand only sends one refresh, which the cookie decides. While the session is restored the PWA shows a
   « Chargement… » status; a restore that fails for lack of network or server shows a notice with « Réessayer » (and
-  retries when the network returns). A closed session loads `/login?session=expired` (message « Votre session a
+  retries when the network returns; a login or a renewal clears it, and only a retry that brings the session back
+  reloads the page). A closed session loads `/login?session=expired` (message « Votre session a
   expiré », focused) and is announced to the other tabs through a `BroadcastChannel`; a refused public call never
   redirects a visitor. No return path to the previous page yet (not in the cahier).
 

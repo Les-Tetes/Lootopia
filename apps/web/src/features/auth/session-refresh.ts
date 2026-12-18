@@ -7,7 +7,8 @@ import { ApiError } from '@/lib/api-error';
 import { navigation } from '@/lib/navigation';
 
 import { endSession, getSessionUser, startSession } from './auth-session';
-import { hasSessionHint } from './session-hint';
+import { setRestoreFailed } from './restore-failure';
+import { hasSessionHint, isSessionHintUnavailable } from './session-hint';
 
 import type { AuthResponse } from './auth-session';
 
@@ -57,36 +58,6 @@ function announceSessionEnd(): void {
   channel.current?.postMessage(SESSION_ENDED);
 }
 
-/*
-The restore failed for a reason that says nothing about the session (network, 5xx, 429): the screens show
-the visitor state, so the user is told and can retry (also automatically when the network comes back).
-*/
-const restoreFailure: { failed: boolean; listeners: Set<() => void> } = {
-  failed: false,
-  listeners: new Set(),
-};
-
-function setRestoreFailed(isFailed: boolean): void {
-  if (restoreFailure.failed === isFailed) {
-    return;
-  }
-  restoreFailure.failed = isFailed;
-  for (const listener of restoreFailure.listeners) {
-    listener();
-  }
-}
-
-export function subscribeRestoreFailed(listener: () => void): () => void {
-  restoreFailure.listeners.add(listener);
-  return () => {
-    restoreFailure.listeners.delete(listener);
-  };
-}
-
-export function isRestoreFailed(): boolean {
-  return restoreFailure.failed;
-}
-
 async function requestRefresh(): Promise<RefreshOutcome> {
   try {
     startSession(
@@ -94,7 +65,6 @@ async function requestRefresh(): Promise<RefreshOutcome> {
         async () => await refreshClient.request<AuthResponse>('POST', '/auth/refresh'),
       ),
     );
-    setRestoreFailed(false);
     return 'refreshed';
   } catch (error: unknown) {
     // 401: no valid session; 403: the request did not come from the PWA. Other errors (network, 5xx, 429)
@@ -131,24 +101,32 @@ export async function refreshSession(): Promise<RefreshOutcome> {
 
 /**
 At the first route of the page load: takes the session back after a reload, once. A visitor who never signed
-in on this browser (no flag) is not asked anything and stays on the public pages.
+in on this browser (no flag) is not asked anything and stays on the public pages. When the flag cannot be read
+(storage blocked), the refresh is tried: the cookie alone says whether there is a session.
 */
 export async function restoreSession(): Promise<void> {
   openChannel();
   // Only the first route of the page load: a sign-in made since then must not be renewed again.
-  state.restored ??= hasSessionHint() ? refreshSession() : Promise.resolve('anonymous');
+  if (state.restored !== null) {
+    await state.restored;
+    return;
+  }
+  const canHoldSession = hasSessionHint() || isSessionHintUnavailable();
+  state.restored = canHoldSession ? refreshSession() : Promise.resolve('anonymous');
+  // Told once, when this first restore settles: a later navigation must not show it again after a renewal.
   if ((await state.restored) === 'failed') {
     setRestoreFailed(true);
   }
 }
 
 /**
-The retry offered after a failed restore: the same refresh, never blocking a page.
+The retry offered after a failed restore: the same refresh, never blocking a page. Resolves its outcome.
 */
-export async function retryRestore(): Promise<void> {
+export async function retryRestore(): Promise<RefreshOutcome> {
   const outcome = await refreshSession();
   state.restored = Promise.resolve(outcome);
   setRestoreFailed(outcome === 'failed');
+  return outcome;
 }
 
 /**

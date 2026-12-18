@@ -1,5 +1,6 @@
 import { getAccessToken, setAccessToken } from '@/lib/access-token';
 
+import { setRestoreFailed } from './restore-failure';
 import { clearSessionHint, markSessionHint } from './session-hint';
 
 /**
@@ -30,6 +31,8 @@ export function startSession(response: AuthResponse): void {
   setAccessToken(response.accessToken);
   session.user = response.user;
   markSessionHint();
+  // A session is open (login, sign-up or renewal): the notice of a failed restore no longer applies.
+  setRestoreFailed(false);
 }
 
 // The session was refused (expired, revoked, token reused): nothing of it stays in memory.
