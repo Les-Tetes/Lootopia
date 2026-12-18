@@ -10,7 +10,8 @@ import { PageRouteError, RouteError, RoutePending } from '@/components/RouteErro
 import { BackOfficeLayout } from '@/layouts/BackOfficeLayout';
 import { PlayerLayout } from '@/layouts/PlayerLayout';
 import { VisitorLayout } from '@/layouts/VisitorLayout';
-import { redirectSignedInUser, requireSignedInUser } from '@/lib/route-guards';
+import { Role } from '@/lib/roles';
+import { redirectSignedInUser, requireRole, requireSignedInUser } from '@/lib/route-guards';
 import { LandingPage } from '@/pages/LandingPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
@@ -104,7 +105,7 @@ const designSystemRoutes = import.meta.env.DEV
     ]
   : [];
 
-// Organizer and administrator template (computer, side navigation)
+// Organizer and administrator template (computer, side navigation). Each space requires its own role (P001-014).
 const backOfficeLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'back-office',
@@ -114,6 +115,7 @@ const backOfficeLayoutRoute = createRoute({
 const organizerRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,
   path: '/organizer',
+  beforeLoad: requireRole(Role.Organizer),
   component: lazyRouteComponent(
     async () => await import('@/pages/OrganizerHomePage'),
     'OrganizerHomePage',
@@ -122,6 +124,7 @@ const organizerRoute = createRoute({
 const adminRoute = createRoute({
   getParentRoute: () => backOfficeLayoutRoute,
   path: '/admin',
+  beforeLoad: requireRole(Role.Administrator),
   component: lazyRouteComponent(async () => await import('@/pages/AdminHomePage'), 'AdminHomePage'),
 });
 

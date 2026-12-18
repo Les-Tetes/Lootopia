@@ -4,7 +4,8 @@ import { isRedirect } from '@tanstack/react-router';
 import { startSession } from '@/features/auth/auth-session';
 import { setAccessToken } from '@/lib/access-token';
 
-import { redirectSignedInUser, requireSignedInUser } from './route-guards';
+import { Role } from './roles';
+import { redirectSignedInUser, requireRole, requireSignedInUser } from './route-guards';
 
 function signIn(roles: string[]): void {
   startSession({
@@ -55,5 +56,41 @@ describe('requireSignedInUser', () => {
     signIn(['JOUEUR']);
 
     expect(redirectOf(requireSignedInUser)).toBeNull();
+  });
+});
+
+describe('requireRole', () => {
+  it('requireRole_visitor_redirectsToLogin', () => {
+    expect(redirectOf(requireRole(Role.Administrator))).toBe('/login');
+  });
+
+  it('requireRole_playerOnAdministration_redirectsToTheirHome', () => {
+    signIn(['JOUEUR']);
+
+    expect(redirectOf(requireRole(Role.Administrator))).toBe('/home');
+  });
+
+  it('requireRole_playerOnOrganizerSpace_redirectsToTheirHome', () => {
+    signIn(['JOUEUR']);
+
+    expect(redirectOf(requireRole(Role.Organizer))).toBe('/home');
+  });
+
+  it('requireRole_organizerOnAdministration_redirectsToTheOrganizerSpace', () => {
+    signIn(['JOUEUR', 'ORGANISATEUR']);
+
+    expect(redirectOf(requireRole(Role.Administrator))).toBe('/organizer');
+  });
+
+  it('requireRole_administratorWithoutOrganizerOnOrganizerSpace_redirectsToAdministration', () => {
+    signIn(['ADMINISTRATEUR', 'JOUEUR']);
+
+    expect(redirectOf(requireRole(Role.Organizer))).toBe('/admin');
+  });
+
+  it('requireRole_userWithTheRole_letsThePageOpen', () => {
+    signIn(['JOUEUR', 'ORGANISATEUR']);
+
+    expect(redirectOf(requireRole(Role.Organizer))).toBeNull();
   });
 });
