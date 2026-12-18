@@ -1,9 +1,8 @@
-/*
-  Warnings:
+-- Baseline of the Lootopia schema (specification § 7.2 and § 7.3): the state left by the two Prisma
+-- migrations 20261215143945_init and 20261216105351_data_model, written as one SQL file.
+-- A database already migrated by Prisma records this file as applied without running it
+-- (see src/database/migration-runner.ts); an empty database runs it.
 
-  - You are about to drop the `version_schema` table. If the table is not empty, all the data it contains will be lost.
-
-*/
 -- CreateEnum
 CREATE TYPE "statut_compte" AS ENUM ('ACTIF', 'SUSPENDU', 'BANNI', 'ANONYMISE');
 
@@ -25,8 +24,6 @@ CREATE TYPE "statut_participation" AS ENUM ('EN_ATTENTE', 'ACCEPTEE', 'REFUSEE',
 -- CreateEnum
 CREATE TYPE "statut_tentative" AS ENUM ('EN_ATTENTE', 'CORRECTE', 'INCORRECTE');
 
--- DropTable
-DROP TABLE "version_schema";
 
 -- CreateTable
 CREATE TABLE "role" (
@@ -584,7 +581,7 @@ ALTER TABLE "obtenir" ADD CONSTRAINT "obtenir_id_utilisateur_fkey" FOREIGN KEY (
 -- AddForeignKey
 ALTER TABLE "obtenir" ADD CONSTRAINT "obtenir_id_badge_fkey" FOREIGN KEY ("id_badge") REFERENCES "badge"("id_badge") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Constraints that Prisma cannot express (specification § 7.3, RG-24), added by hand.
+-- Constraints of the specification (§ 7.3, RG-24) beyond keys and foreign keys.
 
 -- E-mail addresses are unique whatever their case (Alice@x.fr and alice@x.fr collide).
 CREATE UNIQUE INDEX "utilisateur_email_lower_key" ON "utilisateur"(lower("email"));
