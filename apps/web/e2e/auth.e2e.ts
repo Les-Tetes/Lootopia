@@ -132,3 +132,48 @@ test('un envoi refusé place le focus sur le premier champ en erreur', async ({ 
   await expect(page.getByLabel('Adresse e-mail')).toBeFocused();
   await expect(page.getByText('Saisissez votre adresse e-mail.')).toBeVisible();
 });
+
+// RG-17: the access token is lost on a reload; the PWA gets a new one from the refresh cookie.
+async function stubRefresh(page: Page, isLoggedIn: () => boolean): Promise<string[]> {
+  const origins: string[] = [];
+  await page.route('**/api/v1/auth/refresh', async (route: Route) => {
+    origins.push(route.request().headers()['origin'] ?? '');
+    if (isLoggedIn()) {
+      await route.fulfill({ status: 200, json: session('Joueur de test') });
+      return;
+    }
+    await route.fulfill({
+      status: 401,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 401, title: 'Unauthorized', code: 'UNAUTHENTICATED' }),
+    });
+  });
+  return origins;
+}
+
+test('le joueur connecté recharge la page et reste connecté', async ({ page, baseURL }) => {
+  const state = { isLoggedIn: false };
+  const origins = await stubRefresh(page, () => state.isLoggedIn);
+  await stubLogin(page);
+  await page.goto('/login');
+  await page.getByLabel('Adresse e-mail').fill(TEST_PLAYER.email);
+  await page.getByLabel('Mot de passe').fill(TEST_PLAYER.password);
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page).toHaveURL('/hunts');
+  state.isLoggedIn = true;
+
+  await page.reload();
+  await page.getByRole('link', { name: 'Accueil' }).click();
+
+  await expect(page.getByRole('link', { name: 'Accéder à mon espace' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Créer un compte' })).toHaveCount(0);
+  expect(origins.at(-1)).toBe(baseURL);
+});
+
+test('sans session valide, un rechargement laisse le visiteur déconnecté', async ({ page }) => {
+  await stubRefresh(page, () => false);
+
+  await page.goto('/');
+
+  await expect(page.getByRole('link', { name: 'Créer un compte' })).toBeVisible();
+});
